@@ -752,6 +752,7 @@ fn Game.construct(mut g: Game, id: u64) {
     g.ents[e.tgt].hp = std.num.min(o.hp + now - was, o.maxhp)
     if o.prog + 1 >= need {
         g.ents[e.tgt].built = true
+        g.ents[e.tgt].prog = 0 // from here on it counts training time
         if o.kind == TOWN { g.players[e.owner].settled = true }
         g.emit(EV_BUILT, (o.kind * 4 + o.owner).to_i32(), o.x, o.y)
         g.after_build(id, e.tgt)

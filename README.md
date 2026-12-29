@@ -23,7 +23,9 @@ Open `web/index.html` in a browser. No server needed.
 | `sim/sim.blood` | The 20 Hz step |
 | `sim/ai.blood` | The French |
 | `sim/api.blood` | What the page can call |
-| `web/art.js`, `web/game.js` | Sprites (drawn in code), input and HUD |
+| `web/art.js` | Sprites, drawn in code |
+| `web/hud.js` | HUD stone, oak, parchment and map frame, also drawn in code |
+| `web/game.js` | Input, rendering and HUD logic |
 | `web/realm.js` | Built output: the wasm as base64 |
 
 ## Build and test

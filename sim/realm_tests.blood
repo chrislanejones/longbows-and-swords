@@ -116,4 +116,14 @@ test "six villagers raise the first Town Centre" {
     for id in g.live {
         if g.ents[id].kind == VILLAGER { assert g.free(tile(g.ents[id].x), tile(g.ents[id].y)) }
     }
+    // The first villager takes the full training time.
+    let town: Vec<u32> = []
+    for id in g.live {
+        if g.ents[id].owner == BRITISH && g.ents[id].kind == TOWN { town.push(id.to_u32()) }
+    }
+    assert g.command(5, VILLAGER.to_i32(), 0, 0, town) == 0
+    for _i in 0..(stats(VILLAGER).time - 20) { g.step() }
+    assert g.players[0].trained == 0
+    for _i in 0..40 { g.step() }
+    assert g.players[0].trained == 1
 }
