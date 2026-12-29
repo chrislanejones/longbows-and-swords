@@ -45,15 +45,16 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         if e.kind == TOWN { town = 1 }
         if g.queues[id].contains(AGE_UP) { ageing = 1 }
     }
-    let row: [i32; 28] = [
+    let row: [i32; 29] = [
         g.tick, p.food, p.wood, p.gold, p.pop, p.cap, if p.feudal { 1 } else { 0 }, g.over,
         idle, g.res_ver, if f.feudal { 1 } else { 0 }, p.kills, p.lost, foes, army, ageing,
         p.razed, p.trained, p.gathered, f.razed, f.trained, f.gathered, mill, f.pop, town, if g.rung { 1 } else { 0 },
         if g.yielded { 1 } else { 0 }, if p.ruin > HOLD_OUT / 2 { 1 } else { 0 },
+        BALLOONS - p.balloons,
     ]
-    for i in 0..std.num.min(28u64, out.len()) { out[i] = row[i] }
+    for i in 0..std.num.min(29u64, out.len()) { out[i] = row[i] }
     std.hot.box_put<Game>(h, move g)
-    28
+    29
 }
 
 fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
@@ -120,7 +121,8 @@ pub fn game_resources(h: u64, mut out: [i32]) -> u32 {
     n.to_u32()
 }
 
-/// Arrows and stones in flight as (sx, sy, tx, ty) * 256, age and duration in ticks, 1 for a stone.
+/// Arrows and stones in flight as (sx, sy, tx, ty) * 256, age and duration in ticks, and flags:
+/// 1 a stone, 2 let go from a balloon, 4 aimed at one.
 @export("game_shots")
 pub fn game_shots(h: u64, mut out: [i32]) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
@@ -133,7 +135,7 @@ pub fn game_shots(h: u64, mut out: [i32]) -> u32 {
         out[n * 7 + 3] = (s.ty * 256.0).to_i32()
         out[n * 7 + 4] = s.t
         out[n * 7 + 5] = s.dur
-        out[n * 7 + 6] = if s.rock { 1 } else { 0 }
+        out[n * 7 + 6] = (if s.rock { 1 } else { 0 }) + (if g.ents[s.src].kind == BALLOON { 2 } else { 0 }) + (if g.ents[s.tgt].kind == BALLOON { 4 } else { 0 })
         n += 1
     }
     std.hot.box_put<Game>(h, move g)
@@ -378,7 +380,8 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         }
         if t != 0 && op == 1 {
             let o = g.ents[t]
-            if o.owner == FRENCH {
+            // Those who cannot reach a balloon just walk to where it hangs.
+            if o.owner == FRENCH && can_hit(e.kind, o.kind) {
                 g.order_attack(id, t)
                 continue
             }

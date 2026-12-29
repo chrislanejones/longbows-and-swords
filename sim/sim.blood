@@ -41,6 +41,7 @@ pub fn Game.pay(mut g: Game, owner: u32, kind: u32, sign: i32) {
     g.players[owner].food += s.food * sign
     g.players[owner].wood += s.wood * sign
     g.players[owner].gold += s.gold * sign
+    if kind == BALLOON { g.players[owner].balloons -= sign }
 }
 
 // ---- movement ------------------------------------------------------------------------------
@@ -148,13 +149,13 @@ fn Game.separate(mut g: Game) {
         let a = g.live[i]
         i += 1
         let ea = g.ents[a]
-        if !ea.alive || ea.size != 0 { continue }
+        if !ea.alive || ea.size != 0 || ea.kind == BALLOON { continue }
         let j = i
         while j < n {
             let b = g.live[j]
             j += 1
             let eb = g.ents[b]
-            if eb.size != 0 || !eb.alive { continue }
+            if eb.size != 0 || !eb.alive || eb.kind == BALLOON { continue }
             let dx = eb.x - ea.x
             let dy = eb.y - ea.y
             if dx > 0.5 || dx < -0.5 || dy > 0.5 || dy < -0.5 { continue }
@@ -209,6 +210,12 @@ pub fn Game.order_stop(mut g: Game, id: u64) { g.reset_order(id, IDLE) }
 
 pub fn Game.order_move(mut g: Game, id: u64, x: f32, y: f32) {
     g.reset_order(id, MOVE)
+    if g.ents[id].kind == BALLOON {
+        // No path to find up there: fly() leans that way.
+        g.ents[id].gx = x
+        g.ents[id].gy = y
+        return
+    }
     let (fx, fy) = g.nearest_free(tile(x), tile(y))
     let same = fx == tile(x) && fy == tile(y)
     g.go_to(id, if same { x } else { fx.to_f32() + 0.5 }, if same { y } else { fy.to_f32() + 0.5 })
@@ -222,6 +229,13 @@ pub fn Game.order_attack_move(mut g: Game, id: u64, x: f32, y: f32) {
 }
 
 pub fn Game.order_attack(mut g: Game, id: u64, t: u64) {
+    let o = g.ents[t]
+    // A spy takes no orders to fight: he drifts over for a look.
+    if g.ents[id].kind == BALLOON {
+        g.order_move(id, o.x, o.y)
+        return
+    }
+    if !can_hit(g.ents[id].kind, o.kind) { return }
     g.reset_order(id, ATTACK)
     g.ents[id].tgt = t
 }
@@ -557,11 +571,12 @@ pub fn Game.acquire(g: Game, id: u64, r: f32) -> u64 {
     for t in g.live {
         let o = g.ents[t]
         if o.owner == e.owner || !o.alive || o.hold != 0 { continue }
-        if scouting && !is_army(o.kind) { continue }
+        if scouting && !is_army(o.kind) && o.kind != BALLOON { continue }
+        if !can_hit(e.kind, o.kind) { continue }
         let d = g.gap(e.x, e.y, t)
         if d > r { continue }
         let score = d
-        if o.kind == VILLAGER { score += 3.0 }
+        if o.kind == VILLAGER || o.kind == BALLOON { score += 3.0 }
         if is_building(o.kind) { score += 20.0 }
         if o.kind == FARM { score += 20.0 }
         if score < bd {
@@ -602,7 +617,8 @@ fn Game.hurt(mut g: Game, id: u64, dmg: i32, src: u64) {
     g.ents[id].hp -= dmg
     let e = g.ents[id]
     let p = g.players[e.owner]
-    if g.tick - p.alarm_tick > 160 || dist(p.alarm_x, p.alarm_y, e.x, e.y) > 14.0 {
+    // Shots at a balloon far from home are no reason to sound the alarm.
+    if e.kind != BALLOON && (g.tick - p.alarm_tick > 160 || dist(p.alarm_x, p.alarm_y, e.x, e.y) > 14.0) {
         if g.tick - p.alarm_tick > 160 { g.emit(EV_ALARM, e.owner.to_i32(), e.x, e.y) }
         g.players[e.owner].alarm_tick = g.tick
         g.players[e.owner].alarm_x = e.x
@@ -622,7 +638,7 @@ fn Game.hurt(mut g: Game, id: u64, dmg: i32, src: u64) {
     if is_army(e.kind) && e.st == IDLE && g.alive(src) && is_unit(g.ents[src].kind) { g.order_attack(id, src) }
     // Villagers defend themselves against anyone within arm's reach, then go back to work.
     let busy = e.st == GATHER || e.st == RETURN
-    if e.kind == VILLAGER && (busy || e.st == IDLE) && g.alive(src) && is_unit(g.ents[src].kind) && g.gap(e.x, e.y, src) < 1.6 {
+    if e.kind == VILLAGER && (busy || e.st == IDLE) && g.alive(src) && is_unit(g.ents[src].kind) && can_hit(e.kind, g.ents[src].kind) && g.gap(e.x, e.y, src) < 1.6 {
         g.order_attack(id, src)
         g.ents[id].guard = if busy { 2 } else { 1 }
     }
@@ -777,6 +793,84 @@ fn Game.fly_shots(mut g: Game) {
         if s.t >= s.dur { g.hurt(s.tgt, s.dmg, s.src) } else { keep.push(s) }
     }
     g.shots = move keep
+}
+
+// ---- balloons ------------------------------------------------------------------------------
+
+/// Somewhere to look next: for the player the nearest of a few places never seen, or not seen lately.
+fn Game.lookout(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    let best: f32 = 99999.0
+    // The computer keeps no map of what it has seen, so its spy wanders.
+    let tries: i32 = if e.owner == BRITISH { 24 } else { 1 }
+    for _i in 0..tries {
+        let x = 4 + g.rand(N - 8)
+        let y = 4 + g.rand(N - 8)
+        let fx = x.to_f32() + 0.5
+        let fy = y.to_f32() + 0.5
+        let seen = g.fog[at(x, y)]
+        let score = dist(e.x, e.y, fx, fy) + (if seen == 0 { 0.0 } else if seen == 1 { 60.0 } else { 120.0 })
+        if score < best {
+            best = score
+            g.ents[id].gx = fx
+            g.ents[id].gy = fy
+        }
+    }
+}
+
+/// Drift over anything, scout without being told to, and now and then lob a stone at somebody below.
+/// An order only sets the heading: it steers badly, and goes back to scouting once it is roughly there.
+fn Game.fly(mut g: Game, id: u64) {
+    let near = dist(g.ents[id].x, g.ents[id].y, g.ents[id].gx, g.ents[id].gy) < 2.5
+    if g.ents[id].st != IDLE && (near || g.ents[id].timer > 1400) { g.reset_order(id, IDLE) }
+    if g.ents[id].st == IDLE && (near || g.ents[id].timer == 0 || g.ents[id].timer > 700) {
+        g.lookout(id)
+        g.ents[id].timer = 0
+    }
+    g.ents[id].timer += 1
+    let e = g.ents[id]
+    let d = std.f32.max(dist(e.x, e.y, e.gx, e.gy), 0.1)
+    let wind = (g.tick.to_f32() * 0.017 + id.to_f32() * 1.7).sin() * GUST
+    let vx = e.dx + (e.gx - e.x) / d * HELM - e.dy * wind
+    let vy = e.dy + (e.gy - e.y) / d * HELM + e.dx * wind
+    let l = (vx * vx + vy * vy).sqrt()
+    if l > 0.01 {
+        vx = vx / l
+        vy = vy / l
+    }
+    let step = stats(BALLOON).speed / TPS.to_f32()
+    let edge = N.to_f32() - 1.0
+    g.ents[id].dx = vx
+    g.ents[id].dy = vy
+    g.ents[id].x = clampf(e.x + vx * step, 1.0, edge)
+    g.ents[id].y = clampf(e.y + vy * step, 1.0, edge)
+    g.ents[id].px = e.x
+    g.ents[id].py = e.y
+    g.ents[id].moving = true
+    if e.cd > 0 || (g.tick + id.to_i32()) % 5 != 0 { return }
+    let t: u64 = 0
+    let bd = stats(BALLOON).range
+    for k in g.live {
+        let o = g.ents[k]
+        if o.owner == e.owner || !o.alive || o.size > 0 || o.hold != 0 { continue }
+        let far = dist(e.x, e.y, o.x, o.y)
+        if far < bd {
+            bd = far
+            t = k
+        }
+    }
+    if t == 0 { return }
+    let o = g.ents[t]
+    g.ents[id].cd = stats(BALLOON).cd
+    let shot = Shot { sx: e.x, sy: e.y, tx: o.x, ty: o.y, tgt: t, src: id, dmg: damage(BALLOON, o.kind, e.owner), dur: 14, rock: true }
+    if g.rand(SPY_AIM) != 0 {
+        // Wide of the mark: the stone lands in the grass and hurts nobody.
+        shot.tgt = 0
+        shot.tx = o.x + (if g.rand(2) == 0 { 0.9 } else { -0.9 }) + g.rand(10).to_f32() * 0.1 - 0.45
+        shot.ty = o.y + g.rand(24).to_f32() * 0.1 - 1.15
+    }
+    g.shots.push(shot)
+    g.emit(EV_ARROW, shot.dur, e.x, e.y)
 }
 
 // ---- work ----------------------------------------------------------------------------------
@@ -1237,10 +1331,10 @@ pub fn Game.plan_at(g: Game, x: i32, y: i32) -> i32 {
 
 // ---- buildings -----------------------------------------------------------------------------
 
-/// 0 ok, 1-3 short of food/wood/gold, 6 needs the Feudal Age, 7 queue full, 9 already done.
+/// 0 ok, 1-3 short of food/wood/gold, 6 needs the Feudal Age, 7 queue full, 9 already done, 11 no balloons left.
 pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     let e = g.ents[b]
-    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP)) || (e.kind == BARRACKS && is_blade(kind)) || (e.kind == RANGE && is_bow(kind))
+    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || kind == BALLOON)) || (e.kind == BARRACKS && is_blade(kind)) || (e.kind == RANGE && is_bow(kind))
     if !e.alive || !e.built || !fits { return 5 }
     // Each age trains its own soldiers.
     if kind == SWORDSMAN || kind == ARCHER {
@@ -1253,6 +1347,7 @@ pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
             if g.ents[t].owner == e.owner && g.ents[t].alive && g.queues[t].contains(AGE_UP) { return 9 }
         }
     }
+    if kind == BALLOON && g.players[e.owner].balloons >= BALLOONS { return 11 }
     let s = g.short_of(e.owner, kind)
     if s != 0 { return s }
     if g.queues[b].len() >= 10 { return 7 }
@@ -1432,6 +1527,10 @@ pub fn Game.step(mut g: Game) {
         }
         g.ents[id].moving = false
         if e.cd > 0 { g.ents[id].cd -= 1 }
+        if e.kind == BALLOON {
+            g.fly(id)
+            continue
+        }
         // Caught where a building now stands: step out of it before anything else.
         if e.hold == 0 && g.paths[id].len() == 0 && !g.free(tile(e.x), tile(e.y)) {
             let gx = e.gx

@@ -170,6 +170,11 @@ pub fn Game.think(mut g: Game, o: u32) {
     if town != 0 && !feudal && !ageing && vills >= 15 && barracks > 0 && g.players[o].food >= 500 && (!easy || g.tick > 10800) {
         let _ = g.enqueue(town, AGE_UP)
     }
+    // A spy goes up once the town can spare the cloth. The second is kept for later.
+    let sent = g.players[o].balloons
+    if town != 0 && !ageing && sent < BALLOONS && g.tick > AI_LAUNCH * (1 + sent * 2) && g.count(o, BALLOON, false) == 0 && g.queues[town].len() < 2 && !g.queues[town].contains(BALLOON) && g.players[o].wood >= 220 && g.players[o].gold >= 130 {
+        let _ = g.enqueue(town, BALLOON)
+    }
     let saving = !feudal && !ageing && vills >= 15 && army >= 5
     for b in g.live.clone() {
         let e = g.ents[b]
