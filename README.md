@@ -3,7 +3,7 @@
 </h1>
 
 <p align="center">
-  <strong><a href="https://longbows-and-swords.vercel.app/web/">Play on Vercel</a></strong>
+  <strong><a href="https://longbows-and-swords.vercel.app/">Play on Vercel</a></strong>
   · <a href="https://github.com/chrislanejones/longbows-and-swords">GitHub</a>
   · <a href="https://codeberg.org/chrislanejones/longbows-and-swords">Codeberg</a>
 </p>
