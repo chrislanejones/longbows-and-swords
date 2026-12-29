@@ -3,7 +3,7 @@
 'use strict';
 const Ground = (() => {
   const NAMES = ['grass', 'dry', 'meadow', 'road', 'bank', 'water', 'rock', 'cobbles'], M = NAMES.length, TW = 1024, RES = 2; // textures repeat every 512 world pixels
-  const GRASS = 0, DRY = 1, MEADOW = 2, ROAD = 3, BANK = 4, WATER = 5, ROCK = 6, COBBLES = 7, OF = [GRASS, DRY, MEADOW, ROAD, WATER, BANK, ROCK]; // by the sim's numbers
+  const GRASS = 0, DRY = 1, MEADOW = 2, ROAD = 3, BANK = 4, WATER = 5, ROCK = 6, COBBLES = 7, OF = [GRASS, DRY, MEADOW, ROAD, WATER, BANK, ROCK, WATER]; // by the sim's numbers
   const CW = 512, CH = 256, GX = 4, GY = 2, MQ = 8; // a chunk and a cell of the grid, in world pixels; MQ street squares to a tile
   let tex = [];
   const load = () => Promise.all(NAMES.map(async (name, i) => { // colour, with the height of each spot kept where alpha would be
@@ -38,15 +38,16 @@ const Ground = (() => {
       for (let t = .35; t < 3; t += .35) sun = Math.min(sun, 1 - (high(x + t * .134, y + t * .99) - h0 - t * T * 1.07 * .8 - 1) / 9); sun = Math.max(0, Math.min(1, sun)); lit[j * LS + i] = Math.min(1.24, (.36 + .95 * face * sun) / 1.055);
     }
 
-    // What lies where. Water is also blurred, which gives its depth.
-    const wet = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let s = 0, n = 0; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const u = Math.max(0, Math.min(N - 1, x + a)), w = Math.max(0, Math.min(N - 1, y + b)); s += terrain[w * N + u] === 4; n++; } wet[y * N + x] = s / n; }
+    // What lies where. Water is also blurred, which gives its depth; the fords (7) are so shallow that the bed shows.
+    const wet = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let s = 0, n = 0; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const u = Math.max(0, Math.min(N - 1, x + a)), w = Math.max(0, Math.min(N - 1, y + b)); const t = terrain[w * N + u]; s += t === 4 ? 1 : t === 7 ? .3 : 0; n++; } wet[y * N + x] = s / n; }
     const MS = N * MQ; let streets = new Uint8Array(MS * MS * 2); // how much dirt road and how much cobble the town has laid
 
     // ---- small plants and stones, standing wherever nothing is built ----
+    const ford = (x, y) => { for (let b = Math.max(0, y - 2); b <= Math.min(N - 1, y + 2); b++) for (let a = Math.max(0, x - 2); a <= Math.min(N - 1, x + 2); a++) if (terrain[b * N + a] === 7) return true; return false; };
     const decor = []; const free = (x, y) => terrain[(y | 0) * N + (x | 0)], put = (kind, n, x, y) => decor.push({ x, y, X: (x - y) * 32, Y: (x + y) * 16 - high(x, y), s: Art.thing(kind + '.' + n) }), any = n => rnd() * n | 0;
     for (let i = 0; i < N * N * .55; i++) {
       const x = rnd() * N, y = rnd() * N, t = free(x, y), wild = ns(x * .4 + 11, y * .4), wood = trees[(y | 0) * N + (x | 0)];
-      if (t === 6 || t === 3 || t === 4) continue; if (t === 5) { if (wild > .42) for (let k = 0; k < 3; k++) put('reed', any(3), x + rnd() * .8, y + rnd() * .8); continue; }
+      if (t === 6 || t === 3 || t === 4 || t === 7) continue; if (t === 5) { if (wild > .42 && !ford(x | 0, y | 0)) for (let k = 0; k < 3; k++) put('reed', any(3), x + rnd() * .8, y + rnd() * .8); continue; }
       if (wood) { if (rnd() < .5) put('fern', any(3), x, y); else put('tuft', any(2) * 2, x, y); } else if (t === 2 && rnd() < .5) put('flower', any(4), x, y); else if (wild > .5) put('tuft', t === 1 ? 1 + any(2) * 2 : any(2) * 2, x, y); else if (rnd() < .12) put('flower', any(4), x, y);
     }
     decor.sort((a, b) => a.Y - b.Y);
@@ -91,7 +92,7 @@ const Ground = (() => {
             else {
               let top = 0; for (let i = 0; i < n; i++) { const m = ACT[i], v = (W8[o * M + m] * (1 - u) + W8[o1 * M + m] * u) * s + (W8[o2 * M + m] * (1 - u) + W8[o3 * M + m] * u) * t, z = v < .02 ? 0 : v * (1 + tex[m][k + 3] / 150) + (m === WATER ? .1 : 0); SCORE[i] = z; if (z > top) top = z; }
               top -= soft; let sum = 0; cr = cg = cb = 0; for (let i = 0; i < n; i++) { const e = SCORE[i] - top; if (e <= 0 || !SCORE[i]) continue; const m = ACT[i], T = tex[m]; let a = T[k], b = T[k + 1], c = T[k + 2];
-                if (river) { const d = (DEEP[o] * (1 - u) + DEEP[o1] * u) * s + (DEEP[o2] * (1 - u) + DEEP[o3] * u) * t; if (m === WATER) { let z = (d - .42) * 2.6; z = z < .3 ? .3 : z > 1 ? 1 : z; const P = tex[BANK], f = 1 - z; a = a * z + P[k] * .5 * f; b = b * z + P[k + 1] * .66 * f; c = c * z + P[k + 2] * .72 * f; } else { const f = 1 - .42 * Math.min(1, d * 1.7); a *= f; b *= f; c *= f; } }
+                if (river) { const d = (DEEP[o] * (1 - u) + DEEP[o1] * u) * s + (DEEP[o2] * (1 - u) + DEEP[o3] * u) * t; if (m === WATER) { let z = (d - .42) * 2.6; z = z > 1 ? 1 : z > .3 ? z : d < .25 ? .1 : z > 0 ? .3 : .1 + (d - .25) * 1.18; const P = tex[BANK], f = 1 - z; a = a * z + P[k] * .5 * f; b = b * z + P[k + 1] * .66 * f; c = c * z + P[k + 2] * .72 * f; } else { const f = 1 - .42 * Math.min(1, d * 1.7); a *= f; b *= f; c *= f; } }
                 cr += a * e; cg += b * e; cb += c * e; sum += e; }
               cr /= sum; cg /= sum; cb /= sum;
             }

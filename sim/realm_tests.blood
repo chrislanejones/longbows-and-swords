@@ -388,3 +388,202 @@ test "a villager struck at work fights back and returns to it, and a pitchfork b
     assert dealt[0] == 4
     assert dealt[1] == 6
 }
+
+test "nobody is left standing in a building that goes up around them" {
+    let g = field()
+    let chop = g.place(TREE, GAIA, 24, 21)
+    let v = g.spawn(VILLAGER, BRITISH, 23.5, 21.5)
+    let w = g.spawn(SWORDSMAN, BRITISH, 21.5, 21.5)
+    g.order_gather(v, chop)
+    // Marching right through the spot when the walls appear.
+    g.order_move(w, 40.0, 21.5)
+    for _i in 0..12 { g.step() }
+    assert g.ents[v].st == GATHER && g.ents[w].st == MOVE
+    let hall = g.found(BARRACKS, BRITISH, 21, 20)
+    for _i in 0..60 {
+        g.step()
+    }
+    for id in [v, w] { assert g.free(tile(g.ents[id].x), tile(g.ents[id].y)) }
+    // Both carry on with what they were told to do.
+    assert g.ents[v].st == GATHER && g.ents[v].tgt == chop
+    for _i in 0..500 { g.step() }
+    assert dist(g.ents[w].x, g.ents[w].y, 40.0, 21.5) < 1.0
+    assert g.alive(hall)
+}
+
+test "a building dropped across a long straight march is walked round, not through" {
+    let g = field()
+    let _ = g.place(HOUSE, BRITISH, 4, 60)
+    let w = g.spawn(SWORDSMAN, BRITISH, 10.5, 30.5)
+    g.order_move(w, 50.5, 30.5)
+    for _i in 0..20 { g.step() }
+    let _ = g.place(BARRACKS, BRITISH, 20, 29)
+    let _ = g.place(HOUSE, BRITISH, 32, 30)
+    for _i in 0..800 {
+        g.step()
+        assert g.free(tile(g.ents[w].x), tile(g.ents[w].y))
+    }
+    assert dist(g.ents[w].x, g.ents[w].y, 50.5, 30.5) < 1.0
+}
+
+/// A courtyard with no way out: four halls corner to corner.
+fn courtyard(mut g: Game, owner: u32) {
+    for (x, y) in [(20i32, 20i32), (23, 20), (26, 20), (20, 23), (26, 23), (20, 26), (23, 26), (26, 26)] { let _ = g.place(BARRACKS, owner, x, y) }
+}
+
+test "people walled in by their own town slip out through a building, but the enemy cannot" {
+    let g = field()
+    courtyard(mut g, BRITISH)
+    let v = g.spawn(VILLAGER, BRITISH, 24.5, 24.5)
+    let s = g.spawn(SWORDSMAN, BRITISH, 23.5, 24.5)
+    let f = g.spawn(VILLAGER, FRENCH, 25.5, 23.5)
+    let tree = g.place(TREE, GAIA, 40, 24)
+    g.order_gather(v, tree)
+    g.order_move(s, 12.0, 12.0)
+    g.order_move(f, 40.0, 40.0)
+    for _i in 0..900 { g.step() }
+    assert g.ents[v].carry >= 10 && g.gap(g.ents[v].x, g.ents[v].y, tree) < 1.0
+    assert dist(g.ents[s].x, g.ents[s].y, 12.0, 12.0) < 1.0
+    assert g.ents[f].x > 23.0 && g.ents[f].x < 26.0 && g.ents[f].y > 23.0 && g.ents[f].y < 26.0
+}
+
+test "a crowd ordered through a town all gets there" (seed: u64) {
+    let g = field()
+    g.rng = seed.to_u32() + 5
+    let men: Vec<u64> = []
+    for i in 0..24i32 { men.push(g.spawn(if i % 3 == 0 { VILLAGER } else { SWORDSMAN }, BRITISH, 8.5 + (i % 6).to_f32() * 0.7, 28.5 + (i / 6).to_f32() * 0.7)) }
+    for id in men { g.order_move(id, 48.5, 30.5) }
+    // The town grows while they are on their way.
+    for k in 0..16i32 {
+        for _i in 0..25 { g.step() }
+        let x = 12 + g.rand(30)
+        let y = 22 + g.rand(16)
+        if g.can_place(HOUSE, x, y, BRITISH) { let _ = g.found(if k % 4 == 0 { BARRACKS } else { HOUSE }, BRITISH, x, y) }
+    }
+    for _i in 0..900 { g.step() }
+    for id in men {
+        assert g.free(tile(g.ents[id].x), tile(g.ents[id].y))
+        assert dist(g.ents[id].x, g.ents[id].y, 48.5, 30.5) < 4.5
+    }
+}
+
+test "each river has two shallow crossings, open from bank to bank, and nothing is built in them" (seed: u64) {
+    let g = Game.new(seed.to_u32() + 1, false)
+    let shallows: i32 = 0
+    for y in 0..N {
+        for x in 0..N {
+            if g.terrain[at(x, y)] != T_FORD { continue }
+            shallows += 1
+            assert g.free(x, y) && !g.can_place(HOUSE, x, y, FRENCH)
+            assert g.terrain[at(N - 1 - x, N - 1 - y)] == T_FORD
+        }
+    }
+    assert shallows > 40
+    // From the edge of town through each ford, on both rivers, to its far side and one step out of the water.
+    for run in g.fords {
+        let sum: i32 = 999
+        let fx: i32 = 0
+        let fy: i32 = 0
+        for y in 0..N {
+            for x in 0..N {
+                if g.terrain[at(x, y)] != T_FORD || x + y > N || std.f32.abs((x - y).to_f32() - run) > 1.6 { continue }
+                if x + y < sum {
+                    sum = x + y
+                    fx = x
+                    fy = y
+                }
+            }
+        }
+        assert sum < 999
+        for (ox, oy) in [(1i32, 0i32), (0, 1)] {
+            if inside(fx - ox, fy - oy) { assert g.free(fx - ox, fy - oy) }
+        }
+        for (tx, ty) in [(fx, fy), (N - 1 - fx, N - 1 - fy)] {
+            let p = g.find_path(18, 59, tx, ty, tx, ty)
+            assert p.len() > 0
+            assert p[0] == at(tx, ty).to_u32()
+        }
+    }
+}
+
+test "wading is slower than walking" {
+    let g = field()
+    for x in 20i32..30i32 { g.terrain[at(x, 20)] = T_FORD }
+    for x in 10i32..40i32 { g.terrain[at(x, 24)] = 0 }
+    let _ = g.place(HOUSE, BRITISH, 4, 60)
+    let a = g.spawn(SWORDSMAN, BRITISH, 20.5, 20.5)
+    let b = g.spawn(SWORDSMAN, BRITISH, 20.5, 24.5)
+    g.order_move(a, 29.5, 20.5)
+    g.order_move(b, 29.5, 24.5)
+    for _i in 0..60 { g.step() }
+    assert g.ents[a].x > 21.5 && g.ents[a].x < g.ents[b].x - 1.0
+}
+
+/// A French town of the given size, and a British one that is in no danger.
+fn towns(houses: i32) -> Game {
+    let g = field()
+    for o in 0..2u32 {
+        let x: i32 = if o == 0 { 10 } else { 50 }
+        let _ = g.place(TOWN, o, x, 10)
+        let _ = g.place(BARRACKS, o, x, 16)
+        for i in 0..houses { let _ = g.place(HOUSE, o, x + i % 5 * 3, 22 + i / 5 * 3) }
+        for i in 0..10i32 { let _ = g.spawn(VILLAGER, o, x.to_f32() + i.to_f32(), 34.5) }
+        g.players[o].settled = true
+    }
+    // Nobody lifts a finger: only the count matters here.
+    g.players[1].wood = 0
+    g.players[1].food = 0
+    g
+}
+
+/// Take away everything one side has but a few houses and villagers.
+fn lay_waste(mut g: Game, o: u32) {
+    let homes: i32 = 0
+    let folk: i32 = 0
+    for id in g.live.clone() {
+        let e = g.ents[id]
+        if e.owner != o || !e.alive { continue }
+        if e.kind == HOUSE && homes < 2 {
+            homes += 1
+            continue
+        }
+        if e.kind == VILLAGER && folk < 2 {
+            folk += 1
+            continue
+        }
+        g.kill(id)
+    }
+}
+
+test "the French surrender once most of their town and people are gone, but not at the first loss" {
+    let g = towns(10)
+    for _i in 0..300 { g.step() }
+    assert g.over == 0 && g.players[1].ruin == 0
+    // Half the town burnt is not the end.
+    for id in g.live.clone() {
+        if g.ents[id].owner == FRENCH && g.ents[id].kind == HOUSE && id % 2 == 0 { g.kill(id) }
+    }
+    for _i in 0..300 { g.step() }
+    assert g.over == 0
+    lay_waste(mut g, FRENCH)
+    for _i in 0..100 { g.step() }
+    assert g.over == 0 && g.players[1].ruin > 0
+    for _i in 0..100 { g.step() }
+    assert g.over == 1 && g.yielded
+}
+
+test "the player is only asked, may fight on, and may forfeit" {
+    let g = towns(10)
+    for _i in 0..20 { g.step() }
+    lay_waste(mut g, BRITISH)
+    for _i in 0..600 { g.step() }
+    assert g.over == 0 && g.players[0].ruin > HOLD_OUT
+    // Back on their feet, they are no longer counted out.
+    for i in 0..20i32 { let _ = g.spawn(SWORDSMAN, BRITISH, 10.5 + i.to_f32(), 40.5) }
+    g.step()
+    assert g.players[0].ruin == 0
+    let nobody: Vec<u32> = []
+    assert g.command(14, 0, 0, 0, nobody) == 0
+    assert g.over == 2 && g.yielded
+    assert g.command(14, 0, 0, 0, nobody) == 5
+}

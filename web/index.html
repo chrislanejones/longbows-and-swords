@@ -43,6 +43,7 @@ button:focus-visible{outline:3px solid #fff3c9;outline-offset:2px}
 #turntable{width:min(560px,100%)}#turntable .card{padding:16px 26px 20px;position:relative}#turntable h2{font:600 40px/1 "Grenze Gotisch",serif;color:#5d1210;margin:0}#turntable p{margin:2px 0 12px}
 #stage{position:relative;aspect-ratio:1;max-height:56vh;margin:0 auto;box-shadow:0 0 0 2px #2a1804,0 0 0 5px #c4943a,0 0 0 6px #2a1804;background:radial-gradient(circle at 50% 42%,#96a362,#465228)}#film{display:block;width:100%;height:100%;cursor:grab;touch-action:none}#film:active{cursor:grabbing}#turnbad{position:absolute;inset:auto 0 45%;color:#fff6df}
 #turnrow{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:18px}#turnrow button{min-height:42px;min-width:84px;padding:0 14px;color:var(--cream);font-weight:700;text-shadow:0 1px 2px #000}#turnclose{position:absolute;right:14px;top:14px;min-height:36px;padding:0 12px;color:var(--cream);font-weight:700}#turncount{min-width:76px;color:var(--fade);font-variant-numeric:lining-nums}
+#yield .card h1{font-size:clamp(34px,7vw,52px)}#yieldrow{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center;margin-top:20px}#yieldrow .quiet{margin:0;min-height:54px;min-width:120px;font-size:19px}
 .quiet{margin-top:14px;min-height:42px;padding:0 20px;color:var(--cream);font-weight:700;text-shadow:0 1px 2px #000}
 @media(max-width:1180px){#facebox em{top:66px}}
 #face{display:block;width:112px;height:112px;background:radial-gradient(circle at 50% 40%,#a3b168,#56642f);box-shadow:0 0 0 2px #2a1804,0 0 0 5px #c4943a,0 0 0 6px #2a1804,0 3px 6px 6px rgba(60,30,6,.35)}
@@ -113,7 +114,7 @@ table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:19px}th{c
 <div id="start" class="veil"><div class="rim"><div class="card scroll">
   <div class="arms"><canvas class="arm" data-c="0"></canvas><canvas class="arm" data-c="1"></canvas></div>
   <h1>Longbows &amp; Swords</h1>
-  <p>Five villagers, a slinger to scout, a forest, and the French across the map. Build a Town Centre, grow a town, then raze every French building before they raze yours.</p>
+  <p>Five villagers, a slinger to scout, a forest, and the French across the map. Build a Town Centre, grow a town, then break the French before they break you. A side that has lost nearly everything surrenders.</p>
   <ul class="keys" id="keys"></ul>
   <button class="go" id="go">Lead the British</button><br><button class="quiet bevel" id="models2">See every model turn</button>
 </div></div></div>
@@ -121,6 +122,10 @@ table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:19px}th{c
   <button id="turnclose" class="bevel">Close</button><h2 id="turnname"></h2><p id="turnnote"></p>
   <div id="stage"><video id="film" loop muted playsinline></video><div id="turnbad" hidden>This model could not be loaded.</div></div>
   <div id="turnrow"><button id="turnprev" class="bevel">Previous</button><button id="turnplay" class="bevel">Hold</button><span id="turncount"></span><button id="turnnext" class="bevel">Next</button></div>
+</div></div></div>
+<div id="yield" class="veil" role="alertdialog" aria-modal="true" aria-labelledby="yieldh" aria-describedby="yieldp" hidden><div class="rim"><div class="card scroll">
+  <h1 id="yieldh">Your town is nearly lost</h1><p id="yieldp">Most of your buildings and people are gone. The battle waits while you decide.</p>
+  <div id="yieldrow"><button class="go" id="fighton">Fight on</button><button class="quiet bevel" id="forfeit">Forfeit</button></div>
 </div></div></div>
 <div id="end" class="veil" hidden><div class="rim"><div class="card scroll"><div class="arms"><canvas class="arm" id="endarm" data-c="0"></canvas></div><h1 id="endh"></h1><p id="endp"></p><table id="tally"></table><button class="go" id="again">New battle</button></div></div></div>
 <script src="realm.js"></script>

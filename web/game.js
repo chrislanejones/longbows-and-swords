@@ -42,8 +42,8 @@ function command(op, a, b, c, ids) {
 }
 
 // ---- state mirrored from the sim ----
-let info = new Int32Array(25), ents = new Map(), list = [], res = [], resVer = -1, resAt = new Map(), shots = [], spots = [], fells = new Set(), planN = 1, fog = new Uint8Array(N * N), terrain, ground;
-let sel = new Set(), groups = {}, placing = 0, aiming = false, playing = false, paused = false, speed = 1, over = false, acc = 0, seed = 1, cam = { x: 0, y: 0, z: 1 }, alarmAt = null, clock = 0;
+let info = new Int32Array(28), gone = [], ents = new Map(), list = [], res = [], resVer = -1, resAt = new Map(), shots = [], spots = [], fells = new Set(), planN = 1, fog = new Uint8Array(N * N), terrain, ground;
+let sel = new Set(), groups = {}, placing = 0, aiming = false, playing = false, paused = false, speed = 1, over = false, acc = 0, seed = 1, cam = { x: 0, y: 0, z: 1 }, alarmAt = null, clock = 0, asking = false, asked = false;
 let fx = [];
 const fogA = new Float32Array(N * N).fill(1);
 
@@ -55,11 +55,11 @@ function foodJob(e, now) {
 }
 const lookOf = id => (id * 5 + (id >> 3)) % 8; // who a villager is; odd ones are women
 function read() {
-  X.game_info(H, small, 26); info = i32(small, 26).slice();
+  X.game_info(H, small, 28); info = i32(small, 28).slice();
   const n = X.game_ents(H, buf, 100000), v = i32(buf, n * STRIDE), next = new Map(); list = [];
   for (let i = 0; i < n; i++) {
     const o = i * STRIDE, id = v[o], old = ents.get(id), x = v[o + 3] / 256, y = v[o + 4] / 256;
-    const e = { id, kind: v[o + 1], owner: v[o + 2], x, y, px: old ? old.x : x, py: old ? old.y : y, hp: v[o + 5], maxhp: v[o + 6], st: v[o + 7], dx: v[o + 8], dy: v[o + 9], carry: v[o + 10], ck: v[o + 11], prog: v[o + 12], built: v[o + 13], amount: v[o + 14], size: v[o + 15], q: v[o + 16], moving: v[o + 17], cd: v[o + 18], rally: v[o + 19], fork: v[o + 20], swing: old ? old.swing : 0, tool: old ? old.tool : 0, food: old ? old.food : 3, flip: old ? old.flip : false, face: old ? old.face : id * 2.4 % 6.28 - 3.14 };
+    const e = { id, kind: v[o + 1], owner: v[o + 2], x, y, px: old ? old.x : x, py: old ? old.y : y, hp: v[o + 5], maxhp: v[o + 6], st: v[o + 7], dx: v[o + 8], dy: v[o + 9], carry: v[o + 10], ck: v[o + 11], prog: v[o + 12], built: v[o + 13], amount: v[o + 14], size: v[o + 15], q: v[o + 16], moving: v[o + 17], cd: v[o + 18], rally: v[o + 19], fork: v[o + 20], swing: old ? old.swing : 0, tool: old ? old.tool : 0, food: old ? old.food : 3, flip: old ? old.flip : false, dead: v[o + 5] > 0 ? 0 : old && old.dead || clock, face: old ? old.face : id * 2.4 % 6.28 - 3.14 };
     if (old && e.cd > old.cd) e.swing = clock;
     const sx = e.dx - e.dy; if (e.kind < 10 && (e.dx || e.dy) || e.kind === K.DEER && e.moving && e.hp > 0) { // turn towards the heading: 0 faces the viewer, a quarter turn is screen right
       const to = Math.atan2(sx, e.dx + e.dy), by = Math.atan2(Math.sin(to - e.face), Math.cos(to - e.face)); e.face = old ? Math.atan2(Math.sin(e.face + by * .45), Math.cos(e.face + by * .45)) : to; e.flip = e.face < 0;
@@ -67,6 +67,7 @@ function read() {
     if (e.kind === 1 && !e.moving) { if (e.st === 3 && !e.ck) e.food = foodJob(e, next); e.tool = e.st === 5 ? 4 : e.st === 3 ? (e.ck === 1 ? 1 : e.ck === 2 ? 2 : e.cd > 0 ? 5 : e.food) : e.st === 2 ? 8 + e.fork : e.st === 7 ? 1 : 0; }
     next.set(id, e); list.push(e);
   }
+  gone = []; for (const e of ents.values()) if (e.kind < 10 && !next.has(e.id)) gone.push(e);
   ents = next;
   for (const id of sel) if (!ents.has(id) && !resAt.has(id)) sel.delete(id);
   if (info[9] !== resVer) {
@@ -81,14 +82,15 @@ function read() {
   X.game_map(H, 1, mapBuf, N * N); fog.set(new Uint8Array(X.memory.buffer, mapBuf, N * N));
 }
 // The kind of tree is the page's own affair: the sim only knows that wood stands there.
-const nearWater = (x, y) => { for (let b = Math.max(0, y - 3); b <= Math.min(N - 1, y + 3); b++) for (let a = Math.max(0, x - 3); a <= Math.min(N - 1, x + 3); a++) if (terrain[b * N + a] === 4) return true; return false; };
+const nearWater = (x, y) => { for (let b = Math.max(0, y - 3); b <= Math.min(N - 1, y + 3); b++) for (let a = Math.max(0, x - 3); a <= Math.min(N - 1, x + 3); a++) if (terrain[b * N + a] === 4 || terrain[b * N + a] === 7) return true; return false; };
+const ford = (x, y) => terrain[(y | 0) * N + (x | 0)] === 7;
 const treeAt = (x, y) => Art.grows(x | 0, y | 0, seed & 0xffff, nearWater(x | 0, y | 0)), leanOf = v => (v * 7 % 5 - 2) * 2;
 function events() {
   const n = X.game_events(H, buf, 6400), v = i32(buf, n * 4).slice();
   if (!playing) return;
   for (let i = 0; i < n; i++) {
     const [t, a, x, y] = [v[i * 4], v[i * 4 + 1], v[i * 4 + 2] / 16, v[i * 4 + 3] / 16], near = onScreen(x, y);
-    if (t === 1) { const k = a >> 2, o = a & 3; if (k < 10) { fx.push({ t: 'body', k, o, x, y, at: clock, life: 9000, flip: Math.random() < .5 }); if (near) Snd.play('die'); } else { fx.push(k === K.FARM ? { t: 'field', x, y, at: clock, life: 20000 } : { t: 'rubble', k, o, x, y, at: clock, life: 60000 }); smoke(x, y, 18, STATS[k].size); if (near) Snd.play('crash'); if (o === 1) say(`French ${NAME[k].toLowerCase()} destroyed`); else if (k !== K.FARM) say(`Your ${NAME[k].toLowerCase()} has fallen`, 1); } }
+    if (t === 1) { const k = a >> 2, o = a & 3; if (k < 10) { dies(k, o, x, y); if (near) Snd.play('die'); } else { fx.push(k === K.FARM ? { t: 'field', x, y, at: clock, life: 20000 } : { t: 'rubble', k, o, x, y, at: clock, life: 60000 }); if (k === K.FARM) smoke(x, y, 18, STATS[k].size); else collapse(x, y, STATS[k].size); if (near) Snd.play('crash'); if (o === 1) say(`French ${NAME[k].toLowerCase()} destroyed`); else if (k !== K.FARM) say(`Your ${NAME[k].toLowerCase()} has fallen`, 1); } }
     if (t === 2 && near) Snd.play('clash'); if (t === 3 && near) Snd.play('bow'); if (t === 8 && near) Snd.play('chop'); if (t === 9 && near) Snd.play('pick'); if (t === 11 && near) Snd.play('hammer');
     if (t === 12) { const v = treeAt(x, y); fx.push({ t: 'fell', v, x, y, at: clock, life: 1500 }, { t: 'stump', v, x, y, at: clock, life: 60000 }); Birds.startle(x, y); if (near) Snd.play('fell'); }
     if (t === 4 && a === 0) { const quiet = alarmAt && clock - alarmAt[3] < 20000; alarmAt = [x, y, clock, quiet ? alarmAt[3] : clock]; if (quiet) continue; say('You are under attack! Space takes you there.', 1); Snd.play('alarm'); }
@@ -97,6 +99,17 @@ function events() {
     if (t === 7) { say(a ? 'The French have reached the Second Age' : 'Second Age! Your soldiers take up swords and longbows.', a); Snd.play('horn'); }
     if (t === 10 && a === 0) say('A farm lies fallow: no wood to reseed it', 1);
   }
+}
+// Whoever died keeps the face and the heading they had, and falls over backwards.
+function dies(k, o, x, y) {
+  const i = gone.findIndex(e => e.kind === k && e.owner === o && Math.hypot(e.x - x, e.y - y) < 1.2), e = i < 0 ? { id: x * 7 + y * 3 | 0, face: Math.random() * 6.28 - 3.14 } : gone.splice(i, 1)[0];
+  fx.push({ t: 'body', k, o, x, y, at: clock, life: 16000, face: e.face, look: k === 1 ? lookOf(e.id) : 0, seed: e.id });
+  for (let n = 0; n < 7; n++) fx.push({ t: 'drop', x, y, at: clock + n * 14, life: 420 + Math.random() * 160, vx: (Math.random() - .5) * 34, vy: (Math.random() - .5) * 15, up: 16 + Math.random() * 22, r: 1 + Math.random() * .8 });
+}
+// A house comes down: dust rolls out all round, and splinters and stones fly.
+function collapse(x, y, size) {
+  for (let i = 0; i < size * 16; i++) { const a = Math.random() * 6.28, r = size * (.25 + Math.random() * .3); fx.push({ t: 'dust', x: x + Math.cos(a) * r, y: y + Math.sin(a) * r, vx: (Math.cos(a) - Math.sin(a)) * 26, vy: (Math.cos(a) + Math.sin(a)) * 13, at: clock + 150 + Math.random() * 900, life: 1500 + Math.random() * 1500, r: 13 + Math.random() * 12 }); }
+  for (let i = 0; i < size * 8; i++) { const a = Math.random() * 6.28, v = 16 + Math.random() * 26; fx.push({ t: 'bit', x: x + (Math.random() - .5) * size * .7, y: y + (Math.random() - .5) * size * .7, vx: Math.cos(a) * v, vy: Math.sin(a) * v * .5, up: 30 + Math.random() * 45, from: 12 + Math.random() * 34, at: clock + Math.random() * 650, life: 2600, spin: Math.random() * 9 - 4.5, w: 3 + Math.random() * 6, c: ['#6d4524', '#8a5b2f', '#4a3119', '#9b9181', '#b9573a'][i % 5] }); }
 }
 function smoke(x, y, n, r) { for (let i = 0; i < n; i++) fx.push({ t: 'puff', x: x + (Math.random() - .5) * r, y: y + (Math.random() - .5) * r, at: clock + i * 30, life: 1400, r: 6 + Math.random() * 8 }); }
 function say(t, bad) { const d = document.createElement('div'); d.textContent = t; if (bad) d.className = 'bad'; $('say').append(d); while ($('say').childElementCount > 5) $('say').firstChild.remove(); setTimeout(() => d.remove(), 5000); }
@@ -165,10 +178,28 @@ function unitSprite(e) {
   const load = e.kind === 1 && e.carry > 4 && anim === 1 ? [{ 3: 1, 6: 4, 7: 5 }[e.food], 2, 3][e.ck] : 0;
   return Art.person(e.kind, e.owner, anim, f, e.kind === 1 ? e.tool : 0, load, Math.round(Math.abs(e.face) / (Math.PI / 4)), e.kind === 1 ? lookOf(e.id) : 0);
 }
+// Blood spreads under the fallen, darkens, and soaks away. Rivers carry it off at once.
+function pool(x, y, age, left, big, seed) {
+  const k = Math.min(1, age / 3200) ** .6; if (k <= 0 || left <= 0) return; const dry = Math.min(1, age / 11000); g.globalAlpha = .62 * Math.min(1, left);
+  g.fillStyle = `rgb(${118 - dry * 48 | 0},${14 + dry * 8 | 0},${14 + dry * 4 | 0})`; g.beginPath(); for (let i = 0; i < 5; i++) { const a = seed * 1.7 + i * 2.3, d = big * k * (i ? .62 : 0), r = big * k * (i ? .34 + (seed * 13 + i * 29) % 10 / 34 : .8), X = x + Math.cos(a) * d, Y = y + Math.sin(a) * d * .5; g.moveTo(X + r, Y); g.ellipse(X, Y, r, r * .48, 0, 0, 7); } g.fill(); g.globalAlpha = 1;
+}
+const FALL = 720;
+function drawBody(e, x, y) {
+  const age = clock - e.at, u = age / e.life, f = Math.min(7, age / FALL * 8 | 0), s = Art.fallen(e.k, e.o, f, Math.round(Math.abs(e.face) / (Math.PI / 4)), e.look), k = f / 7;
+  g.save(); g.globalAlpha = Math.min(1, (1 - u) * 5); g.translate(x, y); if (e.face < 0) g.scale(-1, 1);
+  if (s) { const a = Math.abs(e.face), bx = -Math.sin(a) * 13 * k, by = -Math.cos(a) * 6.5 * k; g.save(); g.globalAlpha *= .34; g.translate(bx + 1, by); g.rotate(Math.atan2(by, bx || .01)); Art.blob(g, 0, 0, 7 + 9 * k * Math.max(.5, Math.sin(a)), 4 + 1.5 * k, '#100c08'); g.restore(); Art.put(g, s, 0, 0, true); }
+  else { g.translate(9 * k, -3 * k); g.rotate(-k * 1.5); Art.put(g, Art.person(e.k, e.o, 0, 0, 0, 0, 2, e.look), 0, 0); }
+  g.restore();
+}
+// Shallow water closes round the ankles of whoever wades.
+function wade(e, x, y) {
+  Art.blob(g, x, y + .5, 7.5, 2.8, 'rgba(86,122,122,.62)'); g.lineWidth = .8; for (let i = 0; i < (e.moving ? 2 : 1); i++) { const u = (clock / (e.moving ? 900 : 2200) + i * .5 + e.id * .37) % 1; g.strokeStyle = `rgba(222,236,230,${.32 * (1 - u)})`; g.beginPath(); g.ellipse(x, y + .5, 6 + u * 9, 2.4 + u * 4, 0, 0, 7); g.stroke(); }
+}
 function drawUnit(e, x, y) {
   if (sel.has(e.id)) ring(x, y, 11, teamRing(e.owner));
   const s = unitSprite(e);
   if (e.flip) { g.save(); g.translate(x, y); g.scale(-1, 1); Art.put(g, s, 0, 0); g.restore(); } else Art.put(g, s, x, y);
+  if (ford(e.x, e.y)) wade(e, x, y);
 }
 // Redraw only the part of a friendly unit hidden by a roof or canopy.
 // Compositing works on file:// too, where reading back atlas pixels is blocked.
@@ -199,6 +230,7 @@ function drawDeer(e, x, y) {
   if (sel.has(e.id)) ring(x, y, 13, teamRing(2));
   const step = Math.hypot(e.x - e.px, e.y - e.py), dir = Math.round(e.face / (Math.PI / 4)) & 7, stag = e.id % 5 < 2; if (step) e.bounds = step > .06;
   let f = 0; if (e.hp > 0 && !e.moving) { let t = (clock + e.id * 1370) % 8800; while (t >= GRAZE[f]) t -= GRAZE[f++]; }
+  if (e.hp <= 0 && !ford(e.x, e.y)) pool(x + 3, y - 1, clock - e.dead, 1, 11, e.id);
   Art.put(g, e.hp <= 0 ? Art.deer(stag, 3, 0, dir) : e.moving ? Art.deer(stag, e.bounds ? 2 : 1, clock / (e.bounds ? 70 : 105) | 0, dir) : Art.deer(stag, 0, f, dir), x, y);
 }
 const GRAZE = [1500, 1000, 1100, 90, 90, 900, 800, 900, 800, 1420, 100, 100]; // how long a deer keeps each pose, 8.8 seconds in all
@@ -223,8 +255,17 @@ function burn(s, x, y, hurt, id) {
 }
 // The burnt shell drops into its own ruins, which smoulder and then fade.
 function ruin(f, x, y, u) {
-  const age = clock - f.at, k = Math.min(1, age / 1300), s = at(f.k, f.o, f.x, f.y, 6), old = at(f.k, f.o, f.x, f.y, 5); g.globalAlpha = Math.min(1, (1 - u) * 5) * Math.min(1, .2 + k * 1.2); Art.put(g, s, x, y); g.globalAlpha = 1;
-  if (k < 1 && old.img.ok) { const d = k * k * old.oy * .9, cut = Math.min(old.ph - 1, d * old.ph / old.h | 0); g.globalAlpha = 1 - k * k; g.drawImage(old.img.img, old.x, old.y, old.pw, old.ph - cut, x - old.ox + Math.sin(age / 28) * 1.6 * (1 - k), y - old.oy + d, old.w, old.h * (1 - cut / old.ph)); g.globalAlpha = 1; }
+  const age = clock - f.at, k = Math.min(1, age / 1300), s = at(f.k, f.o, f.x, f.y, 6), old = at(f.k, f.o, f.x, f.y, 5); g.globalAlpha = Math.min(1, (1 - u) * 5) * k; Art.put(g, s, x, y); g.globalAlpha = 1;
+  // It gives way at one side first: each slice shakes, drops behind the edge of its own plot and leans out as it goes.
+  if (age < 1700 && old.img.ok) {
+    const step = 6, k = old.w / old.pw, half = STATS[f.k].size * 32, left = (f.x * 5 + f.y * 3 | 0) % 2;
+    for (let p = 0, i = 0; p < old.pw; p += step, i++) {
+      const pw = Math.min(step, old.pw - p), c = (p + pw / 2) * k - old.ox, side = Math.max(-1, Math.min(1, c / half)), late = ((left ? 1 - side : 1 + side) / 2) * 620 + ((i >> 2) * 37 % 11) * 13, t = Math.max(0, (age - late) / 820); if (t >= 1) continue;
+      const foot = t ? Math.max(0, half * .84 - Math.abs(c)) * .5 : old.h - old.oy, d = t * t * (old.oy + foot), h = Math.min(old.h, old.oy + foot) - d; if (h <= 0) continue;
+      const shake = t ? side * t * t * 5 : Math.sin(age / 24) * Math.min(1.3, age / 300); g.globalAlpha = 1 - t * t * .7; g.drawImage(old.img.img, old.x + p, old.y, pw, h / k, x + p * k - old.ox + shake, y - old.oy + d, pw * k + 1, h);
+    }
+    g.globalAlpha = 1;
+  }
   const heat = 1 - age / 16000; if (heat > 0) burn(s, x, y, heat * .55, f.k);
 }
 
@@ -237,7 +278,7 @@ function layStreets() {
   if (key === roadKey) return; roadKey = key;
   const full = new Uint8Array(N * N), home = new Int32Array(N * N), begun = new Uint8Array(N * N), at = (x, y) => y * N + x, inside = (x, y) => x >= 0 && y >= 0 && x < N && y < N;
   const each = (x, y, n, f) => { for (let b = y; b < y + n; b++) for (let a = x; a < x + n; a++) if (inside(a, b)) f(at(a, b), a, b); };
-  for (let i = 0; i < N * N; i++) if (terrain[i] === 4 || !fog[i]) full[i] = 1;
+  for (let i = 0; i < N * N; i++) if (terrain[i] === 4 || terrain[i] === 7 || !fog[i]) full[i] = 1;
   for (const o of res) full[at(o.x | 0, o.y | 0)] = 1;
   for (const e of list) if (e.size) each(Math.round(e.x - e.size / 2), Math.round(e.y - e.size / 2), e.size, i => full[i] = 1);
   const homes = own.filter(e => isHome(e.kind)).map(e => [Math.round(e.x - 1), Math.round(e.y - 1), 1]).concat(spots.map(s => [s[0], s[1], 0]));
@@ -286,7 +327,7 @@ function draw(dt) {
   if (playing) for (const [a, b, k] of spots) { const x = sx(a + 1, b + 1), y = sy(a + 1, b + 1); if (vis(x, y)) Art.put(g, Art.lot(k), x, y); }
   const items = [];
   fx = fx.filter(f => clock - f.at < f.life);
-  for (const f of fx) { const x = sx(f.x, f.y), y = sy(f.x, f.y), u = (clock - f.at) / f.life; if (u < 0 || !vis(x, y)) continue; if (f.t === 'field' || f.t === 'stump') { g.globalAlpha = Math.min(1, (1 - u) * 4); if (f.t === 'stump') { const s = Art.stump(f.v), a = g.globalAlpha; g.globalAlpha = a * .38; Art.put(g, s.shadow, x + leanOf(f.v), y); g.globalAlpha = a; Art.put(g, s, x + leanOf(f.v), y); } else Art.put(g, Art.farm(0), x, y); g.globalAlpha = 1; } else items.push([f.x + f.y, 3, f, x, y, u]); }
+  for (const f of fx) { const x = sx(f.x, f.y), y = sy(f.x, f.y), u = (clock - f.at) / f.life; if (u < 0 || !vis(x, y)) continue; if (f.t === 'body' && !ford(f.x, f.y)) pool(x - Math.sin(f.face) * 14, y - Math.cos(f.face) * 6 + 2.5, clock - f.at - 350, (1 - u) * 4, 12, f.seed); if (f.t === 'field' || f.t === 'stump') { g.globalAlpha = Math.min(1, (1 - u) * 4); if (f.t === 'stump') { const s = Art.stump(f.v), a = g.globalAlpha; g.globalAlpha = a * .38; Art.put(g, s.shadow, x + leanOf(f.v), y); g.globalAlpha = a; Art.put(g, s, x + leanOf(f.v), y); } else Art.put(g, Art.farm(0), x, y); g.globalAlpha = 1; } else items.push([f.x + f.y, 3, f, x, y, u]); }
   for (const e of list) {
     const wx = e.px + (e.x - e.px) * al, wy = e.py + (e.y - e.py) * al, x = sx(wx, wy), y = sy(wx, wy); if (!vis(x, y)) continue;
     if (e.kind === K.FARM) { if (e.owner === 1) plot(e.x, e.y, 2.94, 'rgba(60,100,220,.7)'); if (sel.has(e.id)) plot(e.x, e.y, 3, teamRing(e.owner)); if (!e.built) { Art.put(g, Art.farm(0), x, y); if (e.prog) bar(x, y - 10, 40, e.prog / 1000, '#e6c65e'); } else Art.put(g, Art.farm(1 + Math.min(3, (250 - e.amount) / 45 | 0) || 1), x, y); continue; }
@@ -321,7 +362,11 @@ function draw(dt) {
     else if (e.t === 'rubble') ruin(e, x, y, u);
     else if (e.t === 'puff') { g.globalAlpha = .5 * (1 - u); Art.blob(g, x, y - u * 34, e.r * (1 + u), e.r * (.8 + u), '#a59b88'); g.globalAlpha = 1; }
     else if (e.t === 'fell') { g.save(); g.translate(x + leanOf(e.v), y); g.rotate(Math.min(1, u * 1.9) ** 2.4 * 1.45 * (e.v % 2 ? 1 : -1)); g.globalAlpha = u > .7 ? (1 - u) / .3 : 1; Art.put(g, Art.tree(e.v), 0, 0); g.restore(); }
-    else if (e.t === 'body') { g.save(); g.globalAlpha = Math.min(1, (1 - u) * 3); g.translate(x, y); if (e.flip) g.scale(-1, 1); g.translate(9, -3); g.rotate(-Math.min(1, u * 25) * 1.5); Art.put(g, Art.person(e.k, e.o, 0, 0, 0, 0, 2, (e.x * 7 + e.y * 3 | 0) % 8), 0, 0); g.restore(); }
+    else if (e.t === 'dust') { const q = 1 - (1 - u) ** 2; g.globalAlpha = .62 * Math.min(1, u * 6) * (1 - u); const w = e.r * (1 + q * 1.5), h = e.r * (.75 + q); g.drawImage(Art.haze().c, x + e.vx * q * 1.4 - w, y + e.vy * q * 1.4 - q * 16 - h, w * 2, h * 2); g.globalAlpha = 1; }
+    else if (e.t === 'bit') { // up, over, and still where it lands
+      const s = (clock - e.at) / 1000, end = (e.up + Math.sqrt(e.up * e.up + 520 * e.from)) / 260, q = Math.min(s, end), h = Math.max(0, e.from + e.up * q - 130 * q * q); g.save(); g.globalAlpha = Math.min(1, (1 - u) * 3); g.translate(x + e.vx * q, y + e.vy * q - h); g.rotate(e.spin * q); g.fillStyle = e.c; g.fillRect(-e.w / 2, -1, e.w, 2); g.restore(); }
+    else if (e.t === 'drop') { const s = u * e.life / 1000; g.globalAlpha = 1 - u * u; Art.blob(g, x + e.vx * s, y + e.vy * s - Math.max(0, 17 + e.up * s - 110 * s * s), e.r, e.r, '#8c1414'); g.globalAlpha = 1; }
+    else if (e.t === 'body') drawBody(e, x, y);
   }
   for (const [ax, ay, bx, by, age, dur, rock] of shots) {
     const p = Math.min(1, (age + al) / dur), at = q => { const x = ax + (bx - ax) * q, y = ay + (by - ay) * q; return [sx(x, y), sy(x, y) - 17 - Math.sin(q * Math.PI) * dur * 1.6 + q * 5]; };
@@ -363,7 +408,7 @@ function ghost() {
 // ---- minimap ----
 const mm = $('mini'), mg = mm.getContext('2d'), mt = document.createElement('canvas'); mt.width = mt.height = N; const mtg = mt.getContext('2d');
 function minimap() {
-  const I = mtg.createImageData(N, N), d = I.data, C = [[112, 139, 58], [147, 146, 72], [88, 126, 50], [190, 160, 108], [70, 130, 150], [190, 172, 118], [122, 114, 100]];
+  const I = mtg.createImageData(N, N), d = I.data, C = [[112, 139, 58], [147, 146, 72], [88, 126, 50], [190, 160, 108], [70, 130, 150], [190, 172, 118], [122, 114, 100], [142, 178, 172]];
   for (let i = 0; i < N * N; i++) { const f = fog[i], c = C[terrain[i]], m = (f === 2 ? 1 : f ? .62 : 0) * (1 + ground.high(i % N + .5, (i / N | 0) + .5) / 110); for (let k = 0; k < 3; k++) d[i * 4 + k] = c[k] * m + 14 * (1 - m); d[i * 4 + 3] = 255; }
   for (const o of res) { const i = (o.y | 0) * N + (o.x | 0); if (!fog[i]) continue; const c = o.kind === K.TREE ? [44, 74, 32] : o.kind === K.GOLD ? [255, 214, 70] : [214, 70, 110], m = fog[i] === 2 ? 1 : .68; for (let k = 0; k < 3; k++) d[i * 4 + k] = c[k] * m; }
   mtg.putImageData(I, 0, 0);
@@ -482,7 +527,7 @@ function ringBell() {
 const goAlarm = () => { const m = mine()[0]; if (alarmAt && clock - alarmAt[2] < 15000) lookAt(alarmAt[0], alarmAt[1]); else if (m) lookAt(m.x, m.y); };
 const allArmy = () => { const a = list.filter(e => e.owner === 0 && e.kind > 1 && e.kind < 6); if (a.length) choose(a.map(e => e.id)); else say('No soldiers yet'); };
 addEventListener('keydown', e => {
-  keys[e.key] = true; if (!playing || over || e.metaKey || e.altKey) return; const k = e.key.toLowerCase();
+  keys[e.key] = true; if (!playing || over || asking || e.metaKey || e.altKey) return; const k = e.key.toLowerCase();
   if (/^arrow/.test(k) || k === ' ') e.preventDefault();
   if (/^\d$/.test(k)) { if (e.ctrlKey) { e.preventDefault(); groups[k] = [...sel]; say(`Group ${k} set`); } else if (groups[k]) { const v = groups[k].filter(i => ents.has(i)); if (v.length && v.every(i => sel.has(i))) { const u = ents.get(v[0]); lookAt(u.x, u.y); } choose(v); } return; }
   if (e.ctrlKey || e.repeat) return;
@@ -495,7 +540,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.key] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.in = false; });
 function scroll(dt) {
-  if (!playing || over) return; let x = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
+  if (!playing || over || asking) return; let x = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
   if (mouse.in && !drag) { if (mouse.x < 8) x--; if (mouse.x > W - 9) x++; if (mouse.y < 5) y--; if (mouse.y > Hh - 5) y++; }
   if (x || y) { cam.x += x * dt * .95 / cam.z; cam.y += y * dt * .75 / cam.z; clampCam(); }
 }
@@ -634,16 +679,21 @@ function fresh(auto) {
   X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); X.game_map(H, 2, mapBuf, (N + 1) * (N + 1)); const land = new Uint8Array(X.memory.buffer, mapBuf, (N + 1) * (N + 1)).slice(), woods = new Uint8Array(N * N), hills = [];
   { const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); for (let i = 0; i < m; i++) if (r[i * 4 + 1] === K.TREE) woods[r[i * 4 + 3] * N + r[i * 4 + 2]] = 1; }
   ground = Ground.make(terrain, land, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (land[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills);
-  glints = []; for (let i = 0; i < N * N; i++) if (terrain[i] === 4 && i % 3 === 0) glints.push([i % N + .5, (i / N | 0) + .5, i * 1.7]);
-  ents = new Map(); resVer = -1; roadKey = ''; streets = { lanes: [], roads: [] }; sel.clear(); rallies.clear(); groups = {}; fx = []; alarmAt = null; placing = 0; aiming = false; over = false; acc = 0; fogA.fill(1); shownKey = whoKey = goalText = '';
+  glints = []; for (let i = 0; i < N * N; i++) if (terrain[i] === 4 && i % 3 === 0 || terrain[i] === 7) glints.push([i % N + .5, (i / N | 0) + .5, i * 1.7]);
+  ents = new Map(); resVer = -1; roadKey = ''; streets = { lanes: [], roads: [] }; sel.clear(); rallies.clear(); groups = {}; fx = []; alarmAt = null; placing = 0; aiming = false; over = asking = asked = false; $('yield').hidden = true; acc = 0; fogA.fill(1); shownKey = whoKey = goalText = '';
   for (const [id, k] of [['gotown', K.TOWN], ['idle', K.VIL], ['touch', K.SWORD]]) icon($(id).querySelector('canvas'), k, 0, 34, 34);
 }
 function begin() {
   Snd.start(); fresh(false); playing = true; paused = false; $('start').hidden = $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = ''; $('pause').textContent = 'Pause';
   read(); resize(); cam.z = W < 760 ? .95 : 1.25; lookAt(16, 56.6); choose(list.filter(e => e.kind === 1 && e.owner === 0).map(e => e.id)); cv.focus();
 }
+// Nearly everything is lost: offer a way out, once. It comes back only if the town recovers and falls again.
+function ask() { asking = asked = true; placing = 0; aiming = false; drag = null; for (const k in keys) keys[k] = false; Snd.play('alarm'); $('yield').hidden = false; $('fighton').focus(); }
+function answer(quit) { if (!asking) return; asking = false; $('yield').hidden = true; if (quit) command(14, 0, 0, 0, []); after(); cv.focus(); }
+$('fighton').onclick = () => answer(false); $('forfeit').onclick = () => answer(true);
+addEventListener('keydown', e => { if (!asking) return; e.stopImmediatePropagation(); if (e.key === 'Escape') answer(false); else if (e.key === 'Tab') { e.preventDefault(); $(document.activeElement === $('fighton') ? 'forfeit' : 'fighton').focus(); } }, true);
 function finish() {
-  over = true; const win = info[7] === 1, m = info[0] / 1200; Snd.play(win ? 'win' : 'lose'); $('endh').textContent = win ? 'Victory' : 'Defeat'; $('endp').textContent = win ? `The last French building fell after ${m.toFixed(0)} minutes.` : `Your town lasted ${m.toFixed(0)} minutes.`; arms($('endarm'), win ? 0 : 1);
+  over = true; const win = info[7] === 1, m = info[0] / 1200; Snd.play(win ? 'win' : 'lose'); $('endh').textContent = win ? 'Victory' : 'Defeat'; $('endp').textContent = win ? info[26] ? `The French surrendered after ${m.toFixed(0)} minutes.` : `The last French building fell after ${m.toFixed(0)} minutes.` : info[26] ? `You yielded after ${m.toFixed(0)} minutes.` : `Your town lasted ${m.toFixed(0)} minutes.`; arms($('endarm'), win ? 0 : 1);
   $('tally').innerHTML = '<tr><th></th><th>British</th><th>French</th></tr>' + [['Enemies killed', info[11], info[12]], ['Buildings razed', info[16], info[19]], ['People trained', info[17], info[20]], ['Resources gathered', info[18], info[21]]].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
   setTimeout(() => { $('end').hidden = false; $('again').focus(); }, 1600);
 }
@@ -652,9 +702,9 @@ let last = performance.now(), n = 0, broken = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(100, now - last); last = now; if (broken) return;
   try {
-    if (!(paused || Turn.shown) || !playing) { clock += dt * (playing ? speed : 1); acc += dt * (playing ? speed : 1); let k = 0; while (acc >= TICK && k < 6) { acc -= TICK; k++; X.game_step(H, 1); read(); events(); } if (k === 6) acc = 0; }
+    if (!(paused || asking || Turn.shown) || !playing) { clock += dt * (playing ? speed : 1); acc += dt * (playing ? speed : 1); let k = 0; while (acc >= TICK && k < 6) { acc -= TICK; k++; X.game_step(H, 1); read(); events(); } if (k === 6) acc = 0; }
     if (!playing) { cam.x += dt * .006; if (info[7]) { demo(); } }
-    scroll(dt); draw(dt); if (playing) { if (n % 6 === 0) refresh(); if (n % 8 === 0) minimap(); if (info[7] && !over) finish(); } n++;
+    scroll(dt); draw(dt); if (playing) { if (n % 6 === 0) refresh(); if (n % 8 === 0) minimap(); if (info[7] && !over) finish(); else if (!info[27]) asked = false; else if (!asked && !over) ask(); } n++;
   } catch (err) { broken = true; console.error(err); $('endh').textContent = 'The game stopped'; $('endp').textContent = 'Something broke in the simulation. Start a new battle to carry on.'; $('tally').innerHTML = ''; $('end').hidden = false; }
 }
 function demo() { fresh(true); X.game_step(H, 6200); read(); X.game_events(H, buf, 6400); fogA.fill(0); cam.z = innerWidth < 760 ? .8 : 1.3; lookAt(16, 56); }

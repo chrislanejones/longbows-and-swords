@@ -24,6 +24,11 @@ pub struct Game {
     pub shots: Vec<Shot>
     pub events: Vec<i32>
     pub over: i32 = 0
+    /// How it ended: 0 by the sword, 1 the loser gave up.
+    pub yielded: bool = false
+    /// Where the two shallows lie along the river, as x - y, and the seed their trails wind by.
+    pub fords: [f32; 2]
+    pub lay: u32 = 0
     /// House spots the player has marked out.
     pub spots: Vec<Spot>
     pub fells: Vec<Fell>
@@ -124,13 +129,37 @@ pub fn Game.stamp_tiles(mut g: Game, id: u64, v: u32) {
 
 pub fn Game.free(g: Game, x: i32, y: i32) -> bool { inside(x, y) && g.block[at(x, y)] == 0 }
 
+/// Whether a tile lies in or right beside the shallows, where the way must stay open.
+pub fn Game.by_ford(g: Game, x: i32, y: i32) -> bool {
+    for oy in -2..3i32 {
+        for ox in -2..3i32 {
+            if inside(x + ox, y + oy) && g.terrain[at(x + ox, y + oy)] == T_FORD { return true }
+        }
+    }
+    false
+}
+
+/// A trail leaves the road in the middle of the map, winds down to each ford and crosses it. No trees or mines grow on it.
+fn Game.on_trail(g: Game, x: i32, y: i32) -> bool {
+    let far = x + y > N - 1
+    let sum = (if far { 2 * (N - 1) - x - y } else { x + y }).to_f32()
+    let run = (if far { y - x } else { x - y }).to_f32()
+    let sway = clampf((sum - 21.0) / 12.0, 0.0, 1.0) * 5.0
+    let apart = ease(((N - 1).to_f32() - sum) / 26.0)
+    for k in 0..2u64 {
+        let bend = (noise(sum * 0.11, 3.0 + k.to_f32() * 9.0, g.lay) - 0.5) * sway
+        if std.f32.abs(run - (g.fords[k] + bend) * apart) < 2.0 { return true }
+    }
+    false
+}
+
 /// Resources go down in point-mirrored pairs, so neither side gets the better land.
 fn Game.twin(mut g: Game, kind: u32, x: i32, y: i32) {
     let mx = N - 1 - x
     let my = N - 1 - y
     if !inside(x, y) || (x == mx && y == my) { return }
     if g.occ[at(x, y)] != 0 || g.occ[at(mx, my)] != 0 { return }
-    if g.terrain[at(x, y)] == 3 || g.terrain[at(mx, my)] == 3 { return }
+    if g.terrain[at(x, y)] == 3 || g.terrain[at(mx, my)] == 3 || g.by_ford(x, y) || g.on_trail(x, y) { return }
     let _ = g.place(kind, GAIA, x, y)
     let _ = g.place(kind, GAIA, mx, my)
 }
@@ -248,7 +277,8 @@ fn Game.raise_hills(mut g: Game, lay: u32) {
                 if h < lo { lo = h }
                 if h > hi { hi = h }
             }
-            if hi - lo < 22 { continue }
+            // A trail climbs through as a pass.
+            if hi - lo < 22 || g.on_trail(x, y) { continue }
             g.terrain[at(x, y)] = T_CLIFF
             g.block[at(x, y)] = WATER_MARK
             g.occ[at(x, y)] = WATER_MARK
@@ -266,6 +296,7 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
         terrain: Vec.filled<u8>(cells, 0)
         land: Vec.filled<u8>(((N + 1) * (N + 1)).to_u64(), 0)
         fog: Vec.filled<u8>(cells, 0)
+        fords: [0.0, 0.0]
         players: [], ais: [], shots: [], events: [], spots: [], fells: []
         heap: []
         cost: Vec.filled<u32>(cells, 0)
@@ -280,7 +311,7 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
     g.queues.push([])
     let lay = g.rng
 
-    // Ground: 0 grass, 1 dry grass, 2 meadow, 3 road, 4 water, 5 river bank, 6 cliff.
+    // Ground: 0 grass, 1 dry grass, 2 meadow, 3 road, 4 water, 5 river bank, 6 cliff, 7 shallows.
     for y in 0..N {
         for x in 0..N {
             let v = noise(x.to_f32() * 0.11, y.to_f32() * 0.11, lay)
@@ -288,15 +319,20 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
             g.terrain[at(x, y)] = t
         }
     }
-    // Two rivers cut across the far corners, away from both towns. Nothing crosses them.
+    // Two rivers cut across the far corners, away from both towns. Each can be waded in two places.
+    g.lay = lay
     let phase = g.rand(60).to_f32() * 0.1
+    let ford_a = -9.0 + hash2(1, 11, lay) * 4.0
+    let ford_b = 5.0 + hash2(2, 11, lay) * 4.0
+    g.fords = [ford_a, ford_b]
     for y in 0..N {
         for x in 0..N {
             let run = (x - y).to_f32()
             let mid = 17.5 + (run * 0.17 + phase).sin() * 2.6 + (run * 0.41).sin() * 1.1
             let off = std.f32.abs((x + y).to_f32() - mid)
             if off > 3.9 { continue }
-            let t = if off < 2.6 { T_WATER } else { T_BANK }
+            let shoal = std.f32.abs(run - ford_a) < 2.7 || std.f32.abs(run - ford_b) < 2.7
+            let t = if off >= 2.6 { T_BANK } else if shoal { T_FORD } else { T_WATER }
             let mx = N - 1 - x
             let my = N - 1 - y
             g.terrain[at(x, y)] = t
@@ -305,6 +341,11 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
                 g.block[at(x, y)] = WATER_MARK
                 g.occ[at(x, y)] = WATER_MARK
                 g.block[at(mx, my)] = WATER_MARK
+                g.occ[at(mx, my)] = WATER_MARK
+            }
+            // Nothing can be built in the shallows, but feet may pass.
+            if t == T_FORD {
+                g.occ[at(x, y)] = WATER_MARK
                 g.occ[at(mx, my)] = WATER_MARK
             }
         }
@@ -327,6 +368,12 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
     }
 
     g.raise_hills(lay)
+    // Feet have worn the trails to the fords thin.
+    for y in 0..N {
+        for x in 0..N {
+            if g.terrain[at(x, y)] < 3 && g.on_trail(x, y) { g.terrain[at(x, y)] = 1 }
+        }
+    }
 
     for o in 0..2u32 {
         g.players.push(Player {})
@@ -480,8 +527,41 @@ fn guess(x: i32, y: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
 
 /// A* to any tile of the rectangle, or to the closest tile it can reach. Next waypoint is last.
 pub fn Game.find_path(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<u32> {
+    let (p, _, _) = g.search(sx, sy, x0, y0, x1, y1, GAIA)
+    p
+}
+
+/// The same for one unit. Shut in by its own side's buildings, it slips out through one rather than stay stuck.
+pub fn Game.find_way(mut g: Game, id: u64, x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<u32> {
+    let e = g.ents[id]
+    let (p, left, walls) = g.search(tile(e.x), tile(e.y), x0, y0, x1, y1, GAIA)
+    g.ents[id].cuts = false
+    if left == 0 || !walls || g.tick < e.shut { return p }
+    let (q, short, _) = g.search(tile(e.x), tile(e.y), x0, y0, x1, y1, e.owner)
+    if short != 0 && short + 30 > left {
+        g.ents[id].shut = g.tick + 60
+        return p
+    }
+    g.ents[id].cuts = true
+    q
+}
+
+/// Whether one side's people may cut through this tile: open ground, or a building of theirs.
+fn Game.lets_by(g: Game, x: i32, y: i32, side: u32) -> bool {
+    if !inside(x, y) { return false }
+    let b = g.block[at(x, y)]
+    if b == 0 { return true }
+    if b == WATER_MARK || side == GAIA { return false }
+    let o = g.ents[b.to_u64()]
+    o.owner == side && is_building(o.kind)
+}
+
+/// The path, how far its end is from the goal, and whether a building stood in the way.
+/// With a `side`, that side's buildings can be walked through, at a price.
+fn Game.search(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, y1: i32, side: u32) -> (Vec<u32>, i32, bool) {
+    let walls = false
     let out: Vec<u32> = []
-    if !inside(sx, sy) { return out }
+    if !inside(sx, sy) { return (out, 0, false) }
     g.stamp += 1
     let st = g.stamp
     g.heap.clear()
@@ -490,8 +570,10 @@ pub fn Game.find_path(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, 
     g.came[start] = start.to_u32()
     g.mark[start] = st
     let best = start
-    let best_h = guess(sx, sy, x0, y0, x1, y1)
-    heap_push(mut g.heap, best_h.to_u64() * 65536 + start)
+    let first = guess(sx, sy, x0, y0, x1, y1)
+    // A path may start inside a building, but never ends in one.
+    let best_h: i32 = if g.block[start] == 0 { first } else { 9999 }
+    heap_push(mut g.heap, first.to_u64() * 65536 + start)
     while g.heap.len() > 0 {
         let top = heap_pop(mut g.heap)
         let node = top % 65536
@@ -501,12 +583,12 @@ pub fn Game.find_path(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, 
         let h = guess(x, y, x0, y0, x1, y1)
         let c = g.cost[node].to_i32()
         if f > c + h { continue }
-        if h < best_h {
+        let under = g.block[node]
+        if h < best_h && under == 0 {
             best_h = h
             best = node
         }
-        if h == 0 { break }
-        let under = g.block[node]
+        if h == 0 && under == 0 { break }
         for oy in -1i32..2i32 {
             for ox in -1i32..2i32 {
                 if ox == 0 && oy == 0 { continue }
@@ -514,10 +596,16 @@ pub fn Game.find_path(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, 
                 let ny = y + oy
                 // A unit caught inside a new building may walk out through it.
                 let trapped = under != 0 && inside(nx, ny) && g.block[at(nx, ny)] == under
-                if !g.free(nx, ny) && !trapped { continue }
+                let open = g.free(nx, ny)
+                if !open && !trapped && !g.lets_by(nx, ny, side) {
+                    if inside(nx, ny) && g.block[at(nx, ny)] != WATER_MARK && is_building(g.ents[g.block[at(nx, ny)].to_u64()].kind) { walls = true }
+                    continue
+                }
                 let diag = ox != 0 && oy != 0
                 if diag && under == 0 && (!g.free(nx, y) || !g.free(x, ny)) { continue }
                 let nc = c + (if diag { 14 } else { 10 })
+                if !open { nc += 40 }
+                if g.terrain[at(nx, ny)] == T_FORD { nc += 7 }
                 let ni = at(nx, ny)
                 if g.mark[ni] == st && g.cost[ni].to_i32() <= nc { continue }
                 g.mark[ni] = st
@@ -533,7 +621,7 @@ pub fn Game.find_path(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, 
         out.push(n.to_u32())
         n = g.came[n].to_u64()
     }
-    out
+    (out, best_h, walls)
 }
 
 /// Whether a unit can walk straight between two points.

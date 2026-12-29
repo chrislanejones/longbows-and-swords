@@ -127,9 +127,10 @@ const Art = (() => {
   const gold = v => thing('gold.' + v % 3), bush = v => thing('bush.' + v % 3), bird = (kind, n) => thing('bird' + kind + '.' + n);
 
   // ---- people: rendered from 3D figures by tools/figures, five facings each and mirrored for the rest ----
-  const FRAMES = [4, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], START = {}, figures = new Map();
-  for (const [group, anims] of [['base', [0, 1, 14]], ['work', [2, 3, 4, 5, 6, 7, 8, 15, 16]], ['load', [9, 10, 11, 12, 13]]]) { let n = 0; for (const a of anims) { START[a] = [group, n]; n += FRAMES[a] * 5; } }
+  const FRAMES = [4, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], START = {}, figures = new Map();
+  for (const [group, anims] of [['base', [0, 1, 14]], ['work', [2, 3, 4, 5, 6, 7, 8, 15, 16]], ['load', [9, 10, 11, 12, 13]], ['fall', [17]]]) { let n = 0; for (const a of anims) { START[a] = [group, n]; n += FRAMES[a] * 5; } }
   const shadow = () => sprite('shadow', 40, 16, 16, 8, g => { shade(g, 5, -.4, 14, 4.6, '#14100a70'); shade(g, 0, 0, 8.5, 3.4, '#100c0880'); });
+  const haze = () => sprite('haze', 64, 64, 32, 32, g => { const q = g.createRadialGradient(0, 0, 2, 0, 0, 32); q.addColorStop(0, '#b9ab90e0'); q.addColorStop(.5, '#b0a28a70'); q.addColorStop(1, '#a89a8200'); g.fillStyle = q; g.fillRect(-32, -32, 64, 64); });
   function frameOf(name, n, scale) {
     const key = name + n, s = need('people/' + name); let f = figures.get(key); if (f) return f;
     const [x, y, w, h, ox, oy] = PEOPLE.sheets[name].slice(n * 6, n * 6 + 6);
@@ -144,6 +145,8 @@ const Art = (() => {
     if (!need('people/' + set + '-' + group).ok) { a = anim === 1 ? 1 : 0; [group, start] = START[a]; }
     return frameOf(set + '-' + group, start + (f % FRAMES[a]) * 5 + dir, PEOPLE.scale);
   }
+  // Struck down: eight frames from standing to lying still. Nothing until its sheet has loaded.
+  function fallen(kind, civ, f, dir, look = 0) { const name = setOf(kind, civ, look) + '-fall'; return need('people/' + name).ok ? frameOf(name, f * 5 + dir, PEOPLE.scale) : null; }
   const portrait = (kind, civ, look = 0) => frameOf('portraits', PEOPLE.sets.indexOf(setOf(kind, civ, look)), PEOPLE.big);
   const first = ['portraits', ...[0, 1, 2, 3, 4, 5].map(v => `v${v}b-base`), 's3b-base', 's4b-base', 's3f-base'].map(n => 'people/' + n).concat('buildings/b2', 'buildings/f2', 'buildings/shadows', 'buildings/farm', 'buildings/flags', 'nature/trees', 'nature/shadows', 'nature/land', 'nature/shade', 'nature/birds', 'nature/stag', 'nature/doe', 'nature/goatmill', 'fire');
 
@@ -157,5 +160,5 @@ const Art = (() => {
   const deer = (stag, anim, f, dir) => beast(stag ? 'stag' : 'doe', FROM[anim] + f % PACES[anim] * 8 + dir);
   const goatMill = f => beast('goatmill', f & 127); // once round in 128 steps
 
-  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, person, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, person, fallen, haze, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();

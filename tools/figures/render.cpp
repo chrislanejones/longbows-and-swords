@@ -123,13 +123,13 @@ static V paint(const Prim& p, V q, F& gloss, F& shine) {
 // ---- people ----
 struct Who { bool woman; int skin, hair, top, panel, legs; int hat; int beard; int kind; }; // kind 0 villager, else soldier
 enum { NONE, STRAWHAT, HOOD, COIF, KERCHIEF, CAP, HELM, KETTLE, BAND, LCAP };
-enum { IDLE, WALK, CHOP, MINE, HOE, HAMMER, HUNT, PICK, BUTCHER, C_GRAIN, C_WOOD, C_GOLD, C_BERRY, C_MEAT, FIGHT, STAB, FORK };
-static const F PI = 3.14159265f;
+enum { IDLE, WALK, CHOP, MINE, HOE, HAMMER, HUNT, PICK, BUTCHER, C_GRAIN, C_WOOD, C_GOLD, C_BERRY, C_MEAT, FIGHT, STAB, FORK, FALL };
+static void move(size_t from, M r, V o); static const F PI = 3.14159265f;
 static V bend(V a, V b, F l1, F l2, V pole, V* end) { V d = b - a; F L = min(len(d), (l1 + l2) * .998f); V u = norm(d); *end = a + u * L; F x = (l1 * l1 - l2 * l2 + L * L) / (2 * L), h = sqrtf(max(l1 * l1 - x * x, 0.f)); return a + u * x + norm(pole - u * dot(pole, u)) * h; }
 
 static void figure(const Who& w, int anim, int f) {
   P.clear(); G = 0; K = 0; const bool W = w.woman, S = w.kind > 0; const F t = f / 8.f * 2 * PI;
-  const bool walk = anim == WALK || (anim >= C_GRAIN && anim <= C_MEAT), kneel = anim == PICK || anim == BUTCHER, act = anim >= CHOP && !walk;
+  const bool walk = anim == WALK || (anim >= C_GRAIN && anim <= C_MEAT), kneel = anim == PICK || anim == BUTCHER, act = anim >= CHOP && !walk && anim != FALL;
   static const F LIFT[8] = {.25f, .55f, .85f, 1, 1, .42f, 0, .07f}; const F up = LIFT[f]; auto at = [&](F low, F high) { return mix(low, high, up); };
   V pel = v(0, .95f, 0), hand[2], foot[2] = {v(-.12f, .08f, -.02f), v(.12f, .08f, .05f)}, kp[2] = {v(-.12f, 0, 1), v(.12f, 0, 1)}, ep[2] = {v(-.55f, -.6f, -.6f), v(.55f, -.6f, -.6f)}; F lean = .03f, turn = 0, tilt = 0, nod = 0, look = 0, fp[2] = {0, 0};
   bool tool = false; V grip{0, 0, 0}, dir{0, 1, 0}; F draw = 0;
@@ -137,6 +137,9 @@ static void figure(const Who& w, int anim, int f) {
   if (anim == IDLE) { F b = sinf(f * PI / 2); pel.y += b * .004f; tilt = .02f; look = b * .12f; if (W && !S) { hand[0] = v(-.03f, 1.0f, .22f); hand[1] = v(.05f, .99f, .23f); ep[0] = v(-1, -.4f, -.2f); ep[1] = v(1, -.4f, -.2f); } }
   if (walk) { F s = sinf(t), c = cosf(t); foot[0] = v(-.09f, .08f + max(0.f, c) * .11f, s * .3f); foot[1] = v(.09f, .08f + max(0.f, -c) * .11f, -s * .3f); fp[0] = s < -.3f ? .5f : s > .5f ? -.25f : 0; fp[1] = -s < -.3f ? .5f : -s > .5f ? -.25f : 0; pel.y = .93f - fabsf(s) * .035f; pel.x = c * .015f; turn = -s * .12f; lean = .08f; hand[0] = v(-.26f, .93f, -s * .27f + .06f); hand[1] = v(.26f, .93f, s * .27f + .06f); }
   if (act && !kneel) { foot[0] = v(-.15f, .08f, -.2f); foot[1] = v(.14f, .08f, .22f); pel.y = .9f; }
+  // Struck down: a start, the knees give, and over backwards to lie with one knee up and the arms flung wide.
+  static const F DROP[8] = {.93f, .86f, .74f, .7f, .76f, .84f, .88f, .88f}, BACK[8] = {.1f, .16f, .36f, .68f, 1.06f, 1.4f, 1.53f, 1.5f}; const F gone = anim == FALL ? f / 7.f : 0;
+  if (anim == FALL) { pel.y = DROP[f]; lean = mix(-.2f, -.02f, gone); turn = .22f * gone; look = .6f * gone; nod = mix(-.3f, .05f, gone); F fling = min(1.f, f / 4.f); hand[0] = mix(v(-.34f, 1.2f, .3f), v(-.56f, 1.3f, -.02f), fling); hand[1] = mix(v(.3f, 1.1f, .34f), v(.5f, .95f, -.04f), fling); ep[0] = v(-1, -.3f, -.2f); ep[1] = v(1, -.3f, -.2f); foot[0] = v(-.14f - .05f * gone, .08f, -.02f); foot[1] = v(.14f + .06f * gone, .08f + .2f * gone, .04f); kp[0] = v(-.4f, 0, 1); kp[1] = v(.35f, 0, 1); }
   F ang = 0; // tool angle above the horizon
   if (anim == CHOP || (anim == FIGHT && w.kind == 3)) { tool = true; lean = at(.42f, -.12f); turn = at(.15f, -.45f); grip = mix(v(-.02f, 1.02f, .38f), v(-.2f, 1.62f, .02f), up); ang = at(-.12f, 2.25f); pel.y = at(.86f, .92f); }
   if (anim == MINE) { tool = true; lean = at(.55f, -.1f); grip = mix(v(-.02f, .9f, .42f), v(-.1f, 1.72f, .06f), up); ang = at(-.62f, 2.2f); pel.y = at(.82f, .92f); }
@@ -240,6 +243,7 @@ static void figure(const Who& w, int anim, int f) {
   if (anim == C_WOOD) { group(rgb(0x6d4a2d), 0); V o = v(-.2f, 1.62f, .04f); for (int i = 0; i < 4; i++) { V q = o + v((i % 2) * .1f - .08f, (i / 2) * .085f + (i % 2) * .01f, (i * 7 % 3) * .03f); rc(LOG, q - v(0, .05f, .46f), q + v(0, .05f, .46f), .05f, .046f); } }
   if (anim == C_GOLD) { group(rgb(0xb0915c), .06f); ball(SACK, ch(-.02f, .2f, -.27f), Rc, v(.19f, .24f, .17f)); rc(SACK, ch(-.04f, .38f, -.2f), ch(-.1f, .44f, .02f), .08f, .035f); group(gold); for (int i = 0; i < 4; i++) ball(GOLD, ch(-.12f + i * .06f, .43f + (i % 2) * .02f, -.22f - (i % 3) * .03f), Rc, v(.035f, .03f, .035f)); }
   if (anim == C_MEAT) { group(rgb(0x8f342c), .05f); ball(MEAT, v(-.2f, 1.64f, -.08f), pitch(PI / 2 + .1f), v(.1f, .22f, .1f)); ball(MEAT, v(-.2f, 1.62f, -.22f), I, v(.11f, .1f, .13f)); group(rgb(0xe9dcc2), .01f); rc(PLAIN, v(-.2f, 1.62f, .08f), v(-.21f, 1.6f, .32f), .026f, .022f); ball(PLAIN, v(-.21f, 1.6f, .33f), I, v(.036f, .034f, .03f)); }
+  if (anim == FALL) { const M R = yaw(.3f * gone) * pitch(-BACK[f]); const V o = v(0, .2f * sinf(BACK[f]) * gone, .75f * gone * gone); move(0, R, o); headC = R * headC + o; headR = R * headR; }
   finish();
 }
 
@@ -293,10 +297,10 @@ int main(int argc, char** argv) {
     {false, 0xd09a72, 0x9c948a, 0x6d4f34, 0, 0x4c4c4e, CAP, 2, 0}, {true, 0xe6b896, 0xb8873f, 0x74507f, 0xe0d4b8, 0, STRAWHAT, 0, 0} };
   if (tame) {} else if (name[0] == 'v') { w = V8[n]; if (n == 1) w.top = fr ? 0x2f4f98 : 0x98282d; }
   else { int k = n == 5 && fr ? 6 : n; w = Who{false, 0xd09a72, 0x4f3220, k == 3 ? (fr ? 0x2c4a8e : 0x90262a) : k == 4 ? 0xb39d74 : fr ? 0x2f4f98 : 0x9c262b, 0, k == 2 ? 0x858e94 : 0x66543c, k == 2 ? HELM : k == 3 ? LCAP : k == 4 ? BAND : k == 5 ? HOOD : KETTLE, k == 4 ? 0 : 1, k}; }
-  vector<int> anims; if (spun) anims = {99}; else if (mill) anims = {0}; else if (tame) anims = {0, 1, 2, 3}; else if (name[0] == 'v') { for (int i = IDLE; i <= C_MEAT; i++) anims.push_back(i); anims.push_back(STAB); anims.push_back(FORK); } else anims = {IDLE, WALK, FIGHT};
-  const F PX = 23 * scale; const int TALL = tame ? 88 : 70, FEET = tame ? 62 : 56; const F FAR = tame ? 5 : 3; const V Lc = norm(v(-.62f, .82f, .5f)), Fc = norm(v(.8f, .25f, .35f)); static const F AX[5] = {.5f, .2f, .6f, .8f, .4f}, AY[5] = {.5f, .4f, .15f, .6f, .85f};
+  vector<int> anims; if (spun) anims = {99}; else if (mill) anims = {0}; else if (tame) anims = {0, 1, 2, 3}; else if (name[0] == 'v') { for (int i = IDLE; i <= C_MEAT; i++) anims.push_back(i); anims.push_back(STAB); anims.push_back(FORK); anims.push_back(FALL); } else anims = {IDLE, WALK, FIGHT, FALL};
+  const F PX = 23 * scale; const F FAR = tame ? 5 : 3; const V Lc = norm(v(-.62f, .82f, .5f)), Fc = norm(v(.8f, .25f, .35f)); static const F AX[5] = {.5f, .2f, .6f, .8f, .4f}, AY[5] = {.5f, .4f, .15f, .6f, .85f};
   FILE* out = fopen(argv[2], "wb");
-  for (int an : anims) { if (only >= 0 && an != only) continue; const int WIDE = tame ? 124 : an == FORK ? 100 : spun ? 64 : 58, WD = WIDE * scale, HT = TALL * scale, OX = WD / 2, OY = FEET * scale; vector<unsigned char> img(WD * HT * 4); const bool ground = tame || spun; int frames = mill ? 128 : spun ? 96 : tame ? (an == 0 ? 12 : an == 3 ? 1 : 8) : an == IDLE ? 4 : 8; const int dirs = mill || spun ? 1 : tame ? 8 : 5; for (int f = 0; f < frames; f++) { if (oneF >= 0 && f != oneF) continue; if (mill) goatMill(f * 2 * PI / 128, f * 2 * PI / 16); else if (tame) animal(name, spun ? 0 : an, spun ? 0 : f); else figure(w, spun ? IDLE : an, spun ? 0 : f); for (int d = 0; d < dirs; d++) { if (oneD >= 0 && d != oneD) continue;
+  for (int an : anims) { if (only >= 0 && an != only) continue; const int TALL = tame || an == FALL ? 88 : 70, FEET = tame || an == FALL ? 62 : 56; const int WIDE = tame || an == FALL ? 124 : an == FORK ? 100 : spun ? 64 : 58, WD = WIDE * scale, HT = TALL * scale, OX = WD / 2, OY = FEET * scale; vector<unsigned char> img(WD * HT * 4); const bool ground = tame || spun; int frames = mill ? 128 : spun ? 96 : tame ? (an == 0 ? 12 : an == 3 ? 1 : 8) : an == IDLE ? 4 : 8; const int dirs = mill || spun ? 1 : tame ? 8 : 5; for (int f = 0; f < frames; f++) { if (oneF >= 0 && f != oneF) continue; if (mill) goatMill(f * 2 * PI / 128, f * 2 * PI / 16); else if (tame) animal(name, spun ? 0 : an, spun ? 0 : f); else figure(w, spun ? IDLE : an, spun ? 0 : f); for (int d = 0; d < dirs; d++) { if (oneD >= 0 && d != oneD) continue;
     const M view = yaw(spun && !mill ? -f * 2 * PI / 96 : d * PI / 4); const F s30 = .5f, c30 = .8660254f; const V fw = inv(view, v(0, -s30, -c30)), upv = inv(view, v(0, c30, -s30)), rt = inv(view, v(1, 0, 0)), L = inv(view, Lc), Fl = inv(view, Fc), eye = fw * -1;
     vector<unsigned char> near(WD * HT, ground); for (const Prim& p : P) if (!p.cut) { F r = (p.rad + p.k * .3f + .03f) * PX, cx = OX + dot(p.mid, rt) * PX, cy = OY - dot(p.mid, upv) * PX; for (int y = max(0, int(cy - r)); y < min(HT, int(cy + r) + 2); y++) for (int x = max(0, int(cx - r)); x < min(WD, int(cx + r) + 2); x++) if ((x - cx) * (x - cx) + (y - cy) * (y - cy) < (r + 1) * (r + 1)) near[y * WD + x] = 1; }
     for (int py = 0; py < HT; py++) for (int px = 0; px < WD; px++) { V sum{0, 0, 0}; F cov = 0; if (!near[py * WD + px]) { memset(&img[(py * WD + px) * 4], 0, 4); continue; }

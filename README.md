@@ -12,7 +12,8 @@ Open `web/index.html` in a browser. No server needed.
 
 - Start with five villagers, a slinger to scout with, and no buildings. Build the Town Centre first, then houses for population.
 - Food comes from berries, deer and farms; wood from trees; gold from mines.
-- The land has hills to cross, cliffs that block the way and two rivers. Buildings need nearly level ground.
+- The land has hills to cross, cliffs that block the way and two rivers. Each river has two fords, less than a foot deep.
+  Wading is slow. Buildings need nearly level ground.
 - Villagers struck at work fight back, then return to it: farmers with pitchforks, everyone else with a dagger.
 - **Models** shows every person, building, animal, tree and rock on a turntable. So does a click on a portrait.
 - First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade:
@@ -23,7 +24,8 @@ Open `web/index.html` in a browser. No server needed.
   between. Trees in the way are cleared first. Roads run from each block and building to the Town Centre.
   Blocks of 6 × 6 and up have apartments in the middle, which hold 10. The population limit is 600 (100 for the French).
 - **B** rings the town bell: every villager runs to the nearest shelter. Ring again and they go back to their jobs.
-- You win when every French building is gone.
+- You win when every French building is gone, or when the French surrender. They give up once about 80% of their town
+  and army is lost. If that happens to you, the game stops and asks: fight on, or forfeit.
 
 ## Layout
 

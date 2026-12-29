@@ -66,6 +66,10 @@ pub const T_ROAD: u8 = 3
 pub const T_WATER: u8 = 4
 pub const T_BANK: u8 = 5
 pub const T_CLIFF: u8 = 6
+/// Shallows, less than a foot deep: people wade across, but nothing is built there.
+pub const T_FORD: u8 = 7
+/// Wading pace, as a share of walking pace.
+pub const WADE: f32 = 0.6
 /// The most a building's plot may rise, in pixels of height.
 pub const STEEP: i32 = 9
 pub const WATER_MARK: u32 = 4_000_000_000
@@ -184,6 +188,19 @@ pub fn accepts(k: u32, res: u32) -> bool {
     k == TOWN || (k == MILL && res == R_FOOD) || (k == LUMBER && res == R_WOOD) || (k == MINING && res == R_GOLD)
 }
 
+/// What a finished building or a person counts for when judging how much of a side is left: its price in tens.
+pub fn worth(k: u32) -> i32 {
+    let s = stats(k)
+    (s.food + s.wood + s.gold) / 10
+}
+
+/// A side is beaten once no more than this share of its best days is left, in percent. It has recovered at twice that.
+pub const BEATEN: i32 = 20
+/// Too small to surrender: a side has to have been a town first.
+pub const TOWN_WORTH: i32 = 60
+/// How long it holds out in ruins before it gives up, in ticks.
+pub const HOLD_OUT: i32 = 160
+
 /// Archer reach. The British longbow tradition is worth one extra tile.
 pub fn reach_of(kind: u32, owner: u32) -> f32 {
     let r = stats(kind).range
@@ -267,6 +284,10 @@ pub struct Ent {
     pub fork: bool = false
     /// A villager hitting back: 1 was idle, 2 has work to return to.
     pub guard: u32 = 0
+    /// Walled in, and on the way out through a building of its own side.
+    pub cuts: bool = false
+    /// No use looking for such a way out again before this tick.
+    pub shut: i32 = 0
 }
 
 @derive(Copy)
@@ -302,6 +323,9 @@ pub struct Player {
     pub alarm_tick: i32 = -9999
     pub alarm_x: f32 = 0.0
     pub alarm_y: f32 = 0.0
+    /// The most this side's town and people have ever been worth, and for how many ticks it has lain in ruins.
+    pub peak: i32 = 0
+    pub ruin: i32 = 0
 }
 
 @derive(Copy)
