@@ -45,6 +45,8 @@ pub const RETURN: u32 = 4
 pub const BUILD: u32 = 5
 /// Walking to shelter in a building, or already inside it.
 pub const GARRISON: u32 = 6
+/// Felling a tree that stands in the way of a marked block.
+pub const CLEAR: u32 = 7
 
 pub const EV_DEATH: i32 = 1
 pub const EV_HIT: i32 = 2
@@ -138,6 +140,18 @@ pub struct Spot {
     pub plan: i32
 }
 
+/// A tree to fell for a marked block. `edge`: it only blocks the street around the block, so it can wait.
+@derive(Copy)
+pub struct Fell {
+    pub id: u64
+    pub plan: i32
+    pub edge: bool
+}
+
+/// Clearing is quick but wasteful: the site keeps most of the timber.
+pub const CLEAR_TIME: i32 = 80
+pub const CLEAR_WOOD: i32 = 4
+
 /// How many villagers can shelter in a building and fight from it.
 pub fn room_in(k: u32) -> i32 {
     if k == TOWN { 15 } else if k == BARRACKS || k == RANGE { 10 } else { 0 }
@@ -148,6 +162,9 @@ pub const SHELTER_CD: i32 = 55
 /// How many the computer keeps indoors during a raid.
 pub const SHELTER_AI: i32 = 5
 pub fn shelter_shot(feudal: bool) -> (f32, i32) { if feudal { (6.0, 5) } else { (4.5, 3) } }
+
+/// Before this a gentle opponent only scouts: away from home its soldiers leave villagers and buildings alone.
+pub const FIRST_RAID: i32 = 9000
 
 /// What a soldier turns into when its side reaches the second age.
 pub fn upgraded(k: u32) -> u32 {
@@ -236,6 +253,9 @@ pub struct Ent {
     pub held: i32 = 0
     /// Works through the marked house spots, waiting for wood when it runs out.
     pub mason: bool = false
+    /// What a sheltering villager was building, to pick up again afterwards.
+    pub back: u64 = 0
+    pub back_mason: bool = false
 }
 
 @derive(Copy)

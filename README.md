@@ -17,8 +17,9 @@ Open `web/index.html` in a browser. No server needed.
 - Villagers can garrison the Town Centre (15), barracks and archery range (10 each). From inside they throw rocks,
   or shoot arrows in the Second Age. The French do the same when raided.
 - Houses hold 5. Mark out a block from 3 × 3 up to 9 × 9 and villagers build it house by house, with cobbled alleys
-  between. Roads run from each block and building to the Town Centre.
+  between. Trees in the way are cleared first. Roads run from each block and building to the Town Centre.
   Blocks of 6 × 6 and up have apartments in the middle, which hold 10. The population limit is 600 (100 for the French).
+- **B** rings the town bell: every villager runs to the nearest shelter. Ring again and they go back to their jobs.
 - You win when every French building is gone.
 
 ## Layout

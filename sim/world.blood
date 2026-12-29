@@ -24,7 +24,10 @@ pub struct Game {
     pub over: i32 = 0
     /// House spots the player has marked out.
     pub spots: Vec<Spot>
+    pub fells: Vec<Fell>
     pub plans: i32 = 0
+    /// The town bell has called everyone in.
+    pub rung: bool = false
     heap: Vec<u64>
     cost: Vec<u32>
     came: Vec<u32>
@@ -156,7 +159,7 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
         occ: Vec.filled<u32>(cells, 0)
         terrain: Vec.filled<u8>(cells, 0)
         fog: Vec.filled<u8>(cells, 0)
-        players: [], ais: [], shots: [], events: [], spots: []
+        players: [], ais: [], shots: [], events: [], spots: [], fells: []
         heap: []
         cost: Vec.filled<u32>(cells, 0)
         came: Vec.filled<u32>(cells, 0)
@@ -224,7 +227,7 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
         if o == FRENCH {
             g.ais[o].easy = true
             g.ais[o].wave = 4
-            g.ais[o].next_wave = 9000
+            g.ais[o].next_wave = FIRST_RAID
         }
         // Five settlers and no roof over their heads: the Town Centre is the first job.
         for k in 0..5u32 {
@@ -307,12 +310,16 @@ pub fn Game.nearest_free(g: Game, x: i32, y: i32) -> (i32, i32) {
     (cx, cy)
 }
 
-pub fn Game.can_place(g: Game, kind: u32, tx: i32, ty: i32, owner: u32) -> bool {
+pub fn Game.can_place(g: Game, kind: u32, tx: i32, ty: i32, owner: u32) -> bool { g.fits(kind, tx, ty, owner, false) }
+
+/// With `clearing`, trees in the way do not count.
+pub fn Game.fits(g: Game, kind: u32, tx: i32, ty: i32, owner: u32, clearing: bool) -> bool {
     let n = stats(kind).size
     for y in ty..ty + n {
         for x in tx..tx + n {
             if !inside(x, y) { return false }
-            if g.occ[at(x, y)] != 0 { return false }
+            let o = g.occ[at(x, y)]
+            if o != 0 && !(clearing && g.ents[o.to_u64()].kind == TREE) { return false }
             if owner == BRITISH && !g.ais[0].on && g.fog[at(x, y)] == 0 { return false }
         }
     }

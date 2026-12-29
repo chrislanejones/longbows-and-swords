@@ -438,7 +438,132 @@ const Art = (() => {
         load === 1 ? i%2 ? '#a82031' : '#61232b' : i%2 ? '#e4aa25' : '#ffe392');
     }
   }
-  function person(kind, civ, anim, f, tool, load, back) {
+  // ---- villagers: men and women with jointed limbs, posed for each job ----
+  // look: even numbers are men, odd are women. tool: 1 axe, 2 pick, 3 hoe, 4 hammer, 5 bow, 6 picking berries, 7 butchering.
+  // load: 1 grain, 2 wood, 3 gold, 4 berries, 5 meat.
+  const LOOKS = [
+    { skin: '#d9a27a', hair: '#5a3a22', top: '#8a6b45', legs: '#4d4236', wear: 'straw', beard: 1 },
+    { skin: '#e8b994', hair: '#8a4f28', top: '#5f7a52', apron: '#e6dcc3', wear: 'coif' },
+    { skin: '#c98d63', hair: '#2e2018', top: '#6f7a86', legs: '#5b4630', wear: 'hood', beard: 1 },
+    { skin: '#d6a07a', hair: '#3a2417', top: '#8c5a3a', apron: '#cdb98e', wear: 'scarf' },
+    { skin: '#e3b08a', hair: '#b07a3c', top: '#a08a5c', legs: '#3f4a45', wear: 'none', vest: '#5a3d26' },
+    { skin: '#efc6a4', hair: '#c79a4e', top: '#6a5a83', apron: '#d8cba6', wear: 'braid' },
+    { skin: '#d9a27a', hair: '#a9a197', top: '#6b5038', legs: '#4a4a4c', wear: 'cap', beard: 2 },
+    { skin: '#b9805a', hair: '#24180f', top: '#a4773a', apron: '#e2d6b8', wear: 'straw' },
+  ];
+  const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const tone = (c, k) => { const v = hex(c).map(x => Math.round(k > 0 ? x + (255 - x) * k : x * (1 + k))); return `rgb(${v})`; };
+  const INK = '#24170f';
+  function shape2(g, pts, fill, lw = .55) { // a closed smooth outline through the points
+    const n = pts.length, m = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let p = m(pts[n - 1], pts[0]); g.beginPath(); g.moveTo(...p);
+    for (let i = 0; i < n; i++) { p = m(pts[i], pts[(i + 1) % n]); g.quadraticCurveTo(...pts[i], ...p); } g.closePath(); g.fillStyle = fill; g.fill(); if (lw) { g.strokeStyle = INK; g.lineWidth = lw; g.stroke(); }
+  }
+  const across = (g, x0, x1, c) => { const l = g.createLinearGradient(x0, 0, x1, 0); l.addColorStop(0, tone(c, .22)); l.addColorStop(.45, c); l.addColorStop(1, tone(c, -.42)); return l; };
+  function joint(a, b, l1, l2, bend) { // where the elbow or knee goes
+    const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.min(Math.hypot(dx, dy), (l1 + l2) * .995) || .01, r = Math.atan2(dy, dx), k = Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))) * bend;
+    return [[a[0] + Math.cos(r + k) * l1, a[1] + Math.sin(r + k) * l1], [a[0] + Math.cos(r) * d, a[1] + Math.sin(r) * d]];
+  }
+  function bone(g, a, b, wa, wb, c) { // a tapering, shaded limb
+    const r = Math.atan2(b[1] - a[1], b[0] - a[0]) + Math.PI / 2, cx = Math.cos(r), sy = Math.sin(r), part = (e, col) => { g.fillStyle = col; g.beginPath(); g.arc(a[0], a[1], wa + e, r, r + Math.PI); g.lineTo(b[0] - cx * (wb + e), b[1] - sy * (wb + e)); g.arc(b[0], b[1], wb + e, r + Math.PI, r + Math.PI * 2); g.closePath(); g.fill(); };
+    part(.32, INK); const l = g.createLinearGradient(a[0] - 1.6, a[1] - 1, a[0] + 1.8, a[1] + 1); l.addColorStop(0, tone(c, .2)); l.addColorStop(1, tone(c, -.34)); part(0, l);
+  }
+  function villager(look, civ, anim, f, tool, load, back) {
+    const L = LOOKS[look % LOOKS.length], woman = look % 2 === 1, T = TEAM[civ];
+    return sprite(`v${look}.${civ}.${anim}.${f}.${tool}.${load}.${back ? 1 : 0}`, 84, 72, 38, 58, g => {
+      g.lineCap = g.lineJoin = 'round';
+      const t = f / 8 * Math.PI * 2, walk = anim === 1, act = anim === 2, lift = [.2, .5, .82, 1, 1, .42, 0, .06][f], at = (a, b, k = lift) => a + (b - a) * k, pt = (a, b, k = lift) => [at(a[0], b[0], k), at(a[1], b[1], k)];
+      const breath = anim ? 0 : Math.sin(t) * .25, kneel = act && tool >= 6;
+      // Pose: hip height, lean, feet, hands, and the tool as (grip, direction).
+      let hip = [0, (anim ? -14.6 : -15.3) + breath * .3], lean = 0, feet = [[-2.6, -.3], [2.6, .5]], near, far, grip, dir = 0;
+      if (walk) {
+        hip[1] -= Math.abs(Math.cos(t)) * .8; lean = load === 3 ? .2 : .07; feet = [0, Math.PI].map((o, i) => [Math.sin(t + o) * 5.4, -Math.max(0, Math.cos(t + o)) * 2.6 + i * .6 - .3]);
+        const s = Math.sin(t); near = [-1.4 - s * 5, -14.6 + Math.abs(s)]; far = [2.6 + s * 5, -14.4 + Math.abs(s)];
+      } else { near = woman ? [3.4, -15.4 + breath] : [-3.6, -13.4 + breath]; far = woman ? [4.8, -15.8 + breath] : [4.6, -13.2 + breath]; }
+      if (act) {
+        feet = [[-5, .2], [5, 0]];
+        if (tool === 1) { lean = at(.36, -.14); grip = pt([8.5, -15.5], [-2, -30]); dir = at(.12, -2.35); hip = [at(1.5, -1), -14]; }
+        if (tool === 2) { lean = at(.5, -.1); grip = pt([8, -13], [0, -32]); dir = at(.62, -2.15); hip = [at(1, -.6), at(-13, -14.6)]; }
+        if (tool === 3) { lean = at(.42, .2); grip = pt([4.5, -16.5], [4, -21.5]); dir = at(.86, .02); feet = [[-4, .2], [3.4, 0]]; hip = [at(-.6, 0), -13.8]; }
+        if (tool === 4) { lean = at(.22, .02); grip = pt([9, -19.5], [1.5, -29]); dir = at(-.35, -2.1); far = [10, -15.5]; }
+        if (tool === 5) { lean = -.04; feet = [[-4, .3], [4.4, 0]]; }
+        if (kneel) { hip = [-2, -8.2]; feet = [[-7.5, 0], [4, .3]]; const s = Math.sin(t); lean = tool === 6 ? .3 + s * .05 : .55; near = tool === 6 ? pt([4.5, -5], [12.5, -13 - (f % 2) * 2], (1 - Math.cos(t)) / 2) : [10 + s * 2.2, -3.4]; far = tool === 6 ? [13, -11.5 + s] : [12.5, -4.2]; }
+        if (grip) { near = grip; if (tool !== 4) { const r = tool === 3 ? 7 : 5.5; far = [grip[0] + Math.cos(dir) * r, grip[1] + Math.sin(dir) * r]; } }
+      }
+      const spin = (x, y) => [hip[0] + x * Math.cos(lean) - y * Math.sin(lean), hip[1] + x * Math.sin(lean) + y * Math.cos(lean)];
+      const shF = spin(2.1, -9.6), shN = spin(-2.3, -9.3), neck = spin(.2, -11), skull = spin(kneel ? 1.2 : .7, -15.4), wide = woman ? .9 : 1.06;
+      if (walk && load === 2) { near = spin(1, -13); far = spin(4, -11.5); } if (walk && load === 3) { near = spin(1.8, -9.8); far = spin(3.4, -10.6); } if (walk && load === 5) near = spin(1.6, -11);
+      if (walk && (load === 1 || load === 4)) { near = spin(5.6, -3.2); far = spin(8.2, -3.6); }
+      const draw = act && tool === 5 ? Math.min(1, f / 4) * (f < 5 ? 1 : 0) : 0; if (act && tool === 5) { far = spin(10.5, -9.8); near = spin(5.5 - draw * 6.5, -10.2); }
+      shade(g, 5, -.4, 14, 4, '#20170d77'); shade(g, 0, 0, 7.5, 2.6, '#1810089c');
+
+      const sleeve = L.vest ? '#d9c9a4' : L.top, armOf = (s, h) => { const [e, w] = joint(s, h, 5.2, 5.2, act && tool === 5 && h === near ? -1 : 1); bone(g, s, e, 1.75 * wide, 1.45 * wide, sleeve); bone(g, e, w, 1.3 * wide, .95, woman || L.vest ? L.skin : sleeve); blob(g, w[0], w[1], 1.35, 1.3, INK); blob(g, w[0] - .1, w[1] - .1, 1.1, 1.05, L.skin); return w; };
+      const legOf = (foot, i) => { const h = [hip[0] + (i ? 1.5 : -1.5), hip[1]]; const [k, a] = joint(h, [foot[0], foot[1] - 1.6], 6.9, 6.9, -1); if (!woman) { bone(g, h, k, 2.15, 1.7, L.legs); bone(g, k, a, 1.6, 1.15, tone2(L.legs)); } shape2(g, [[a[0] - 1.6, a[1] - 1], [a[0] + 1.2, a[1] - 1.2], [a[0] + 3.7, a[1] + 1], [a[0] + 3.4, a[1] + 2], [a[0] - 1.8, a[1] + 1.9]], '#4a2e1b'); };
+      const tone2 = c => '#' + hex(c).map(x => Math.min(255, x + 14).toString(16).padStart(2, '0')).join('');
+
+      const basket = (x, y, fill, k = 1) => { g.save(); g.translate(x, y); g.scale(k, k); shape2(g, [[-4.6, -3.4], [4.6, -3.4], [3.6, 2.4], [-3.6, 2.4]], across(g, -4, 4, '#a9793f')); for (let i = -1; i < 2; i++) seg(g, [-3.8, i * 1.5], [3.8, i * 1.5], '#6d4822aa', .5); for (let i = -3; i < 4; i += 1.5) seg(g, [i * 1.1, -2.8], [i * .9, 2], '#d3a566aa', .5); for (let i = 0; i < 13; i++) { const u = -3.7 + (i % 7) * 1.23, v = -3.6 - (i > 6 ? 1.3 : 0) - (i % 2) * .4; if (fill === 1) seg(g, [u, v + 1], [u + (i % 3 - 1) * 1.2, v - 2.6], i % 2 ? '#e4c05c' : '#c79a36', 1); else blob(g, u, v, .95, .95, i % 3 ? '#a62243' : '#d8506a'); } g.restore(); };
+      const wood = (x, y, r) => { g.save(); g.translate(x, y); g.rotate(r); for (const [a, b] of [[1.6, 1.5], [-1.2, 1.8], [.3, -1]]) { seg(g, [-9, b + a * .3], [9, b + a * .3], INK, 3.4); seg(g, [-9, b + a * .3], [9, b + a * .3], '#7a5230', 2.7); seg(g, [-8.5, b + a * .3 - .7], [8.5, b + a * .3 - .7], '#a97c4d', .7); blob(g, 9, b + a * .3, 1.2, 1.5, '#dcb77f'); blob(g, 9, b + a * .3, .5, .7, '#a9793f'); } g.restore(); };
+      const tooling = () => {
+        if (!grip) return; const len = tool === 3 ? 17 : tool === 4 ? 6.5 : 12.5; g.save(); g.translate(...grip); g.rotate(dir); const steel = '#aeb7bc';
+        seg(g, [-3, 0], [len, 0], INK, 1.9); seg(g, [-3, 0], [len, 0], '#8a5e33', 1.35); seg(g, [-3, -.35], [len, -.35], '#c29259', .4);
+        if (tool === 1) poly(g, [[len - 2.6, -1], [len + .8, -1], [len + 1.8, 5.2], [len - 4, 4.6]], across(g, len - 4, len + 2, steel), INK, .5);
+        if (tool === 2) { g.beginPath(); g.moveTo(len - 3.4, 7.4); g.quadraticCurveTo(len + 2.6, 0, len - 3.4, -7.4); g.quadraticCurveTo(len + .2, 0, len - 3.4, 7.4); g.fillStyle = steel; g.fill(); g.strokeStyle = INK; g.lineWidth = .5; g.stroke(); }
+        if (tool === 3) poly(g, [[len - 1, -.6], [len + .8, -.6], [len + .4, 5], [len - 3.2, 4.4]], '#8d969b', INK, .5);
+        if (tool === 4) { poly(g, [[len - 1.2, -3], [len + 2, -3], [len + 2, 3.2], [len - 1.2, 3.2]], '#7b8389', INK, .5); seg(g, [len - .8, -2.4], [len - .8, 2.6], '#c9d1d5', .6); }
+        g.restore();
+      };
+      const headgear = () => {
+        const [x, y] = skull, accent = T.main; g.save(); g.translate(x, y); g.rotate(lean * .55 + (anim ? 0 : f === 5 || f === 6 ? .06 : 0));
+        if (L.wear === 'braid' || (woman && L.wear === 'straw')) { for (let i = 0; i < 5; i++) blob(g, -2.7 - i * .15, 1 + i * 1.8, 1.25 - i * .08, 1.15, i % 2 ? tone(L.hair, -.2) : L.hair); blob(g, -3.4, 10, .8, .6, accent); }
+        shape2(g, [[-1.7, 1.4], [1.3, 1.6], [1.1, 5.4], [-1.9, 5.2]], tone(L.skin, -.22), 0);
+        if (back) shape2(g, [[-3.1, -3], [0, -4.4], [3, -3], [3.1, 1.4], [.4, 3.6], [-2.8, 2]], L.hair);
+        else {
+          shape2(g, [[-2.9, -2.8], [0, -4.3], [2.9, -3], [3.5, .3], [2.6, 2.8], [.9, 3.9], [-1.4, 3.1], [-3, .8]], across(g, -3.4, 4.4, L.skin));
+          blob(g, 1, -.25, .42, .5, '#2a1a12'); blob(g, 2.65, -.2, .34, .46, '#2a1a12'); seg(g, [.3, -1.35], [1.5, -1.45], tone(L.hair, -.2), .45); seg(g, [2.3, -1.4], [3.1, -1.25], tone(L.hair, -.2), .4);
+          seg(g, [2.1, -.1], [2.75, 1], tone(L.skin, -.32), .5); seg(g, [1.3, 2], [2.5, 1.95], woman ? '#a34a3f' : '#7a4434', .5); if (woman) blob(g, .5, 1.1, .75, .5, '#d9766044');
+          if (L.beard) shape2(g, [[-2, .4], [-.4, 1.2], [1, 1.5], [2.8, 1.3], [2.8, 3.2], [1.1, L.beard > 1 ? 6.4 : 4.7], [-1.4, 3.4]], tone(L.hair, .02), .35), seg(g, [1.3, 2.2], [2.4, 2.15], '#6e352b', .45);
+          if (L.wear !== 'coif' && L.wear !== 'scarf') shape2(g, [[-3.2, 1.8], [-3.7, -2], [-1.4, -4.8], [1.8, -4.5], [3, -2.6], [.6, -2.9], [-1, -1.9], [-1.7, .9]], L.hair, .35);
+        }
+        if (L.wear === 'straw') { g.save(); g.rotate(-.06); g.beginPath(); g.ellipse(0, -2.7, 6.6, 2.2, 0, 0, 7); g.fillStyle = across(g, -6, 7, '#d9b45f'); g.fill(); g.strokeStyle = INK; g.lineWidth = .5; g.stroke(); shape2(g, [[-3.4, -2.8], [-2.8, -6.4], [0, -7.2], [2.9, -6.3], [3.5, -2.8], [0, -2]], across(g, -3, 4, '#e2c274')); g.strokeStyle = accent; g.lineWidth = 1.2; g.beginPath(); g.moveTo(-3, -3.5); g.quadraticCurveTo(0, -2.6, 3.1, -3.5); g.stroke(); for (let i = 0; i < 4; i++) { g.strokeStyle = '#8f6c2a66'; g.lineWidth = .3; g.beginPath(); g.ellipse(0, -2.7, 5.8 - i * .8, 1.8 - i * .3, 0, 0, 7); g.stroke(); } g.restore(); }
+        if (L.wear === 'coif' || L.wear === 'scarf') { const c = L.wear === 'coif' ? '#efe8d6' : accent; shape2(g, back ? [[-3.5, -2.6], [0, -5.2], [3.4, -2.8], [3.5, 1.8], [.3, 4.6], [-3.3, 2.4]] : [[-3.6, 2.6], [-4, -2.4], [-1.2, -5.4], [2, -4.8], [3.3, -2.5], [.8, -2.9], [-.9, -1.4], [-1.3, 1.8]], across(g, -4, 4, c)); if (L.wear === 'scarf') shape2(g, [[-3.6, 1.2], [-2, 1.8], [-2.6, 5.4], [-5, 4.6]], c, .4); }
+        if (L.wear === 'hood') { shape2(g, back ? [[-3.8, -2.6], [0, -5.6], [3.6, -2.8], [4.2, 3], [.4, 6.6], [-4, 4]] : [[-4.2, 4.6], [-4.3, -2.2], [-1.4, -5.8], [2.2, -5], [3.3, -2.6], [.7, -3.1], [-1.2, -1.2], [-1.3, 2.4], [1.4, 4.9], [-.4, 6.2]], across(g, -4, 4, accent)); }
+        if (L.wear === 'cap') { shape2(g, [[-3.6, -1.6], [-3.3, -4.6], [-.4, -6], [2.8, -5], [3.4, -2.6], [0, -2.4]], across(g, -4, 4, accent)); seg(g, [-3.4, -2], [3.2, -2.6], tone(accent, -.3), .9); }
+        g.restore();
+      };
+
+      if (back && walk) { if (load === 1 || load === 4) basket(...spin(7, -4.4), load, .9); }
+      const farHand = armOf(shF, far);
+      if (act && tool === 5) { // a hunting bow
+        g.save(); g.translate(farHand[0], farHand[1]); g.strokeStyle = INK; g.lineWidth = 2; g.beginPath(); g.moveTo(-3, -9.5); g.quadraticCurveTo(4.6, 0, -3, 9.5); g.stroke(); g.strokeStyle = '#96652f'; g.lineWidth = 1.3; g.stroke(); const n = f < 5 ? [near[0] - farHand[0], near[1] - farHand[1]] : [-3, 0]; g.strokeStyle = '#f4ecd8'; g.lineWidth = .45; g.beginPath(); g.moveTo(-3, -9.5); g.lineTo(...n); g.lineTo(-3, 9.5); g.stroke(); if (f < 5) { seg(g, n, [5, 0], '#d9c08c', .9); poly(g, [[5, -1.3], [8, 0], [5, 1.3]], '#c9d0d4'); } g.restore();
+      }
+      if (act && tool === 4) { seg(g, [9.5, -21], [11.6, 0], INK, 3); seg(g, [9.5, -21], [11.6, 0], '#b98a55', 2.3); }
+      legOf(feet[1], 1); if (!woman || !kneel) legOf(feet[0], 0);
+      const A = spin(-3.4 * wide, -10), B = spin(3.2 * wide, -10.2), W1 = spin(-2.9 * wide, -2.4), W2 = spin(2.8 * wide, -2.6);
+      if (woman) { // gown to the ankles, swaying with the step
+        const lo = Math.min(feet[0][0], feet[1][0]) - 2.6, hi = Math.max(feet[0][0], feet[1][0]) + 2.8, hem = kneel ? -.2 : -2.6, sway = walk ? Math.sin(t) * .7 : 0;
+        shape2(g, [W1, W2, [hip[0] + 4.4, hip[1] + 3], [hi + sway, hem - 1], [(lo + hi) / 2 + 1, hem + 1.4], [lo + sway, hem - .6], [hip[0] - 4.4, hip[1] + 3]], across(g, lo, hi, L.top));
+        for (const k of [.22, .45, .72]) { g.strokeStyle = '#1a0e0855'; g.lineWidth = .7; g.beginPath(); g.moveTo(hip[0] - 2 + k * 4, hip[1]); g.quadraticCurveTo(hip[0] - 4 + k * 8, hip[1] / 2, lo + (hi - lo) * k + sway, hem - .6); g.stroke(); }
+        if (!back) { shape2(g, [spin(-1.4, -2.6), spin(2.9, -2.8), [hi - 1.6 + sway, hem - 3.6], [(lo + hi) / 2 + 1.4, hem - 1.6], [(lo + hi) / 2 - 1.4 + sway, hem - 3.2]], across(g, lo, hi + 3, L.apron), .4); }
+      } else shape2(g, [W1, W2, [hip[0] + 3.7, hip[1] + 2.6], [hip[0] + 3.4, hip[1] + 5], [hip[0] - 3.5, hip[1] + 5], [hip[0] - 3.6, hip[1] + 2.4]], across(g, hip[0] - 4, hip[0] + 4.6, L.top));
+      shape2(g, [A, spin(0, -11.4), B, spin(3.6 * wide, -7), W2, spin(0, -1.4), W1, spin(-3.8 * wide, -7)], across(g, A[0] - .5, B[0] + 1.6, L.vest ? '#d9c9a4' : L.top));
+      if (L.vest) { shape2(g, [A, spin(-.6, -10.6), spin(-.2, -2), W1, spin(-3.8, -7)], L.vest, .4); if (!back) shape2(g, [spin(2.2, -10.4), B, spin(3.7, -7), W2, spin(1.6, -2)], tone(L.vest, -.2), .4); }
+      if (woman && !back) shape2(g, [spin(-1.2, -10.4), spin(2.2, -10.6), spin(.8, -6.8)], '#eee4cd', .3); else if (!back && !L.vest) seg(g, spin(.8, -10.2), spin(1, -7), '#1a0e0866', .6);
+      seg(g, spin(-3 * wide, -2.3), spin(2.9 * wide, -2.6), INK, 2); seg(g, spin(-3 * wide, -2.3), spin(2.9 * wide, -2.6), woman ? T.main : '#5e3d22', 1.4); if (!woman) { blob(g, ...spin(1.3, -2.5), .7, .7, '#d9b34a'); shape2(g, [spin(-3.4, -2), spin(-1.2, -2), spin(-1.4, 1), spin(-3.4, .8)], '#6d4726', .35); }
+      if (L.wear !== 'hood' && !woman) { const c = T.main; shape2(g, [spin(-2.4, -11.2), spin(2, -11.6), spin(2.4, -9.8), spin(.4, -8.8), spin(-2.4, -9.8)], across(g, neck[0] - 3, neck[0] + 3, c), .35); }
+      if (walk && load === 3 && !back) { const [x, y] = spin(-4.8, -9); shape2(g, [[x - 4, y - 3], [x + 1, y - 5.6], [x + 4, y - 1.6], [x + 3.4, y + 5], [x - 1.4, y + 6.8], [x - 5, y + 3.4]], across(g, x - 5, x + 5, '#b59862')); blob(g, x - 1.4, y - .4, 1.4, 1.1, '#f5cf4e'); blob(g, x + .6, y + 1.4, 1, .9, '#d9a42c'); }
+      headgear();
+      if (walk && load === 2) wood(...spin(-.6, -13.4), -.12 + lean); if (walk && load === 5) { const [x, y] = spin(-1.2, -13); shape2(g, [[x - 7, y - 1], [x - 3, y - 3.6], [x + 2.6, y - 2], [x + 3.4, y + 1.4], [x - 2, y + 2.6], [x - 6.6, y + 2]], across(g, x - 7, x + 4, '#9c3f36')); seg(g, [x + 3, y - .4], [x + 7.6, y - 1.6], INK, 2.2); seg(g, [x + 3, y - .4], [x + 7.6, y - 1.6], '#efe3cb', 1.5); }
+      if (walk && load === 3 && back) { const [x, y] = spin(-2, -8); shape2(g, [[x - 4, y - 4], [x + 1, y - 5.6], [x + 5, y - 2], [x + 4.4, y + 5], [x, y + 6.8], [x - 4.6, y + 4]], across(g, x - 5, x + 5, '#b59862')); }
+      if (!back && walk && (load === 1 || load === 4)) basket(...spin(7, -4.4), load, 1);
+      if (kneel && tool === 6) basket(6.4, -2.2, 4, .85);
+      tooling(); const nh = armOf(shN, near);
+      if (kneel && tool === 7) { seg(g, nh, [nh[0] + 4, nh[1] + 1.6], INK, 1.8); seg(g, nh, [nh[0] + 4, nh[1] + 1.6], '#d5dcdf', 1.1); }
+      if (kneel && tool === 6 && nh[0] > 8) blob(g, nh[0] + 1, nh[1] - .4, .9, .9, '#b8264a');
+      // Chips, sparks and soil at the moment of impact.
+      if (grip && (f === 6 || f === 7)) { const len = tool === 3 ? 17 : tool === 4 ? 7 : 12.5, x = grip[0] + Math.cos(dir) * len, y = grip[1] + Math.sin(dir) * len + 2, d = f === 6 ? 2.6 : 5; for (let i = 0; i < 6; i++) { const a = -2.8 + i * .5; blob(g, x + Math.cos(a) * d, y + Math.sin(a) * d * .8, .75, .6, ['#e8c890', '#ffd96a', '#6b4a2c', '#d9c08c'][tool - 1]); } }
+    });
+  }
+  function person(kind, civ, anim, f, tool, load, back, look = 0) {
+    if (kind === 1) return villager(look, civ, anim, f, tool, load, back);
     return sprite(`u${kind}.${civ}.${anim}.${f}.${tool}.${load}.${back ? 1 : 0}`, 76, 66, 34, 54, g => {
       const T = TEAM[civ], t = f / 8 * Math.PI * 2, walk = anim === 1, act = anim === 2;
       const bob = walk ? -Math.abs(Math.cos(t)) * 1.3 : 0;

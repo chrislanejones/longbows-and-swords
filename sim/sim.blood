@@ -191,6 +191,8 @@ fn Game.reset_order(mut g: Game, id: u64, st: u32) {
     g.ents[id].st = st
     g.ents[id].tgt = 0
     g.ents[id].mason = false
+    g.ents[id].back = 0
+    g.ents[id].back_mason = false
     g.ents[id].amove = false
     g.ents[id].stuck = 0
     g.ents[id].fails = 0
@@ -302,7 +304,10 @@ pub fn Game.order_garrison(mut g: Game, id: u64, b: u64) -> i32 {
     let o = g.ents[b]
     if o.owner != g.ents[id].owner || !o.built || room_in(o.kind) == 0 { return 5 }
     if o.held >= room_in(o.kind) { return 10 }
+    let e = g.ents[id]
     g.reset_order(id, GARRISON)
+    g.ents[id].back = if e.st == BUILD { e.tgt } else { e.back }
+    g.ents[id].back_mason = e.mason || e.back_mason
     g.ents[id].tgt = b
     g.go_near(id, b)
     0
@@ -379,11 +384,75 @@ fn Game.step_outside(mut g: Game, id: u64) {
 pub fn Game.empty_out(mut g: Game, b: u64, resume: bool) {
     for id in g.live.clone() {
         if g.ents[id].hold != b || !g.ents[id].alive { continue }
-        let w = g.ents[id].work
-        g.reset_order(id, IDLE)
-        if !resume || w == 0 { continue }
-        if g.alive(w) && g.ents[w].amount > 0 { g.order_gather(id, w) } else { g.next_work(id) }
+        if resume { g.pick_up_work(id) } else { g.reset_order(id, IDLE) }
     }
+}
+
+/// Leave shelter for whatever was being built or gathered before.
+fn Game.pick_up_work(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    g.reset_order(id, IDLE)
+    if e.back != 0 && g.alive(e.back) && (!g.ents[e.back].built || g.ents[e.back].hp < g.ents[e.back].maxhp) {
+        g.order_build(id, e.back)
+        g.ents[id].mason = e.back_mason
+    } else if e.back_mason {
+        g.mason_next(id)
+    } else if e.work != 0 {
+        if g.alive(e.work) && g.ents[e.work].amount > 0 { g.order_gather(id, e.work) } else { g.next_work(id) }
+    }
+}
+
+/// The town bell: everyone to the nearest shelter with room, or, rung again, everyone back to work.
+/// Returns 0, or 5 when there is nowhere to go.
+pub fn Game.ring_bell(mut g: Game, owner: u32) -> i32 {
+    let calling = true
+    if g.rung {
+        g.rung = false
+        for id in g.live.clone() {
+            let e = g.ents[id]
+            if e.owner != owner || !e.alive || e.st != GARRISON { continue }
+            calling = false
+            g.pick_up_work(id)
+        }
+        // Nobody was left inside, so this ring is a new alarm.
+        if !calling { return 0 }
+    }
+    // (building, places not yet spoken for)
+    let halls: Vec<(u64, i32)> = []
+    for id in g.live {
+        let e = g.ents[id]
+        if e.owner == owner && e.alive && e.built && room_in(e.kind) > 0 { halls.push((id, room_in(e.kind))) }
+    }
+    for id in g.live {
+        let e = g.ents[id]
+        if !e.alive || e.st != GARRISON { continue }
+        for k in 0..halls.len() {
+            let (b, room) = halls[k]
+            if b == e.tgt { halls[k] = (b, room - 1) }
+        }
+    }
+    if halls.len() == 0 { return 5 }
+    for id in g.live.clone() {
+        let e = g.ents[id]
+        if e.owner != owner || !e.alive || e.kind != VILLAGER || e.st == GARRISON { continue }
+        let best: i32 = -1
+        let bd: f32 = 9999.0
+        for k in 0..halls.len() {
+            let (b, room) = halls[k]
+            if room <= 0 { continue }
+            let d = g.gap(e.x, e.y, b)
+            if d < bd {
+                bd = d
+                best = k.to_i32()
+            }
+        }
+        if best < 0 { break }
+        let (b, room) = halls[best.to_u64()]
+        halls[best.to_u64()] = (b, room - 1)
+        let _ = g.order_garrison(id, b)
+    }
+    g.rung = true
+    0
 }
 
 /// Nearest reachable resource of one kind, avoiding crowds. `r` limits the search.
@@ -477,9 +546,12 @@ pub fn Game.acquire(g: Game, id: u64, r: f32) -> u64 {
     let e = g.ents[id]
     let best: u64 = 0
     let bd: f32 = 9999.0
+    let ai = g.ais[e.owner]
+    let scouting = ai.easy && g.tick < FIRST_RAID && dist(e.x, e.y, ai.hx, ai.hy) > 20.0
     for t in g.live {
         let o = g.ents[t]
         if o.owner == e.owner || !o.alive || o.hold != 0 { continue }
+        if scouting && !is_army(o.kind) { continue }
         let d = g.gap(e.x, e.y, t)
         if d > r { continue }
         let score = d
@@ -891,35 +963,185 @@ fn Game.after_build(mut g: Game, id: u64, b: u64) {
     if w != 0 { g.order_gather(id, w) } else { g.reset_order(id, IDLE) }
 }
 
-/// Start the nearest marked house spot. Short of wood, help on a house already begun, or wait.
+fn beside(x: f32, y: f32, x0: i32, y0: i32, size: i32) -> bool {
+    dist(x, y, clampf(x, x0.to_f32(), (x0 + size).to_f32()), clampf(y, y0.to_f32(), (y0 + size).to_f32())) < 0.8
+}
+
+/// Whether a villager can walk right up to a patch of tiles.
+fn Game.can_reach(mut g: Game, id: u64, x0: i32, y0: i32, size: i32) -> bool {
+    let e = g.ents[id]
+    if beside(e.x, e.y, x0, y0, size) { return true }
+    let p = g.find_path(tile(e.x), tile(e.y), x0 - 1, y0 - 1, x0 + size, y0 + size)
+    if p.len() == 0 { return beside(tile(e.x).to_f32() + 0.5, tile(e.y).to_f32() + 0.5, x0, y0, size) }
+    let end = p[0].to_i32()
+    beside((end % N).to_f32() + 0.5, (end / N).to_f32() + 0.5, x0, y0, size)
+}
+
+/// Woods in the way of a place that cannot be walked to: the tree to fell next, or 0.
+fn Game.way_in(mut g: Game, id: u64, x: i32, y: i32) -> u64 {
+    let e = g.ents[id]
+    let p = g.find_path(tile(e.x), tile(e.y), x, y, x, y)
+    let cx = tile(e.x)
+    let cy = tile(e.y)
+    if p.len() > 0 {
+        cx = p[0].to_i32() % N
+        cy = p[0].to_i32() / N
+    }
+    let best: u64 = 0
+    let bd: i32 = 99999
+    for oy in -1..2i32 {
+        for ox in -1..2i32 {
+            if !inside(cx + ox, cy + oy) { continue }
+            let t = g.occ[at(cx + ox, cy + oy)].to_u64()
+            if t == 0 || g.ents[t].kind != TREE { continue }
+            let d = (cx + ox - x) * (cx + ox - x) + (cy + oy - y) * (cy + oy - y)
+            // Square on, so the gap is wide enough to walk through.
+            if ox != 0 && oy != 0 { d += 40 }
+            if d < bd {
+                bd = d
+                best = t
+            }
+        }
+    }
+    best
+}
+
+/// Chop down one tree for a marked block, then look for the next job there.
+fn Game.clear_tree(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    if !g.alive(e.tgt) {
+        g.mason_next(id)
+        return
+    }
+    let o = g.ents[e.tgt]
+    if g.gap(e.x, e.y, e.tgt) > 0.85 {
+        if g.paths[id].len() == 0 {
+            g.ents[id].fails += 1
+            if g.ents[id].fails > 3 {
+                g.ents[e.tgt].timer = g.tick + 200
+                g.mason_next(id)
+                return
+            }
+            g.go_near(id, e.tgt)
+        }
+        let _ = g.walk(id)
+        return
+    }
+    g.paths[id].clear()
+    let l = std.f32.max(dist(e.x, e.y, o.x, o.y), 0.05)
+    g.ents[id].dx = (o.x - e.x) / l
+    g.ents[id].dy = (o.y - e.y) / l
+    g.ents[id].timer += 1
+    if g.ents[id].timer % 24 == 12 { g.emit(EV_CHOP, 0, e.x, e.y) }
+    if g.ents[id].timer < CLEAR_TIME { return }
+    g.players[e.owner].wood += CLEAR_WOOD
+    g.kill(e.tgt)
+    g.mason_next(id)
+}
+
+/// A house goes up only once no marked tree is left around it. Otherwise builders wall themselves in.
+fn Game.street_clear(g: Game, s: Spot) -> bool {
+    for f in g.fells {
+        let t = g.ents[f.id]
+        if t.alive && t.tx >= s.tx - 1 && t.ty >= s.ty - 1 && t.tx <= s.tx + 2 && t.ty <= s.ty + 2 { return false }
+    }
+    true
+}
+
+fn Game.order_clear(mut g: Game, id: u64, t: u64) {
+    g.reset_order(id, CLEAR)
+    g.ents[id].tgt = t
+    g.ents[id].mason = true
+    g.ents[t].tgt = id
+    g.go_near(id, t)
+}
+
+/// Next job on the marked blocks: the nearest free plot or tree in the way that can be walked to.
+/// Short of wood, help on a house already begun, or wait.
 pub fn Game.mason_next(mut g: Game, id: u64) {
     let e = g.ents[id]
-    let best: i32 = -1
-    let bd: f32 = 9999.0
     let keep: Vec<Spot> = []
     for s in g.spots {
         // Something else was built there since.
-        if !g.can_place(s.kind, s.tx, s.ty, BRITISH) { continue }
-        let d = dist(e.x, e.y, s.tx.to_f32() + 1.0, s.ty.to_f32() + 1.0)
-        if d < bd {
-            bd = d
-            best = keep.len().to_i32()
-        }
-        keep.push(s)
+        if g.fits(s.kind, s.tx, s.ty, BRITISH, true) { keep.push(s) }
     }
     g.spots = move keep
-    if best >= 0 && g.short_of(BRITISH, g.spots[best.to_u64()].kind) == 0 {
-        let s = g.spots[best.to_u64()]
-        g.spots[best.to_u64()] = g.spots[g.spots.len() - 1]
-        let n = g.spots.len() - 1
-        g.spots.truncate(n)
-        let site = g.found(s.kind, BRITISH, s.tx, s.ty)
-        g.order_build(id, site)
+    let left: Vec<Fell> = []
+    for f in g.fells {
+        if g.alive(f.id) { left.push(f) }
+    }
+    g.fells = move left
+
+    // (distance, plot or tree, index), a few nearest tried in turn.
+    let poor = false
+    let busy = false
+    let jobs: Vec<(f32, bool, u64)> = []
+    for i in 0..g.spots.len() {
+        let s = g.spots[i]
+        if !g.can_place(s.kind, s.tx, s.ty, BRITISH) || !g.street_clear(s) { continue }
+        if g.short_of(BRITISH, s.kind) != 0 {
+            poor = true
+            continue
+        }
+        jobs.push((dist(e.x, e.y, s.tx.to_f32() + 1.0, s.ty.to_f32() + 1.0), true, i))
+    }
+    for f in g.fells {
+        let t = g.ents[f.id]
+        if t.timer > g.tick { continue }
+        let d = dist(e.x, e.y, t.x, t.y) + (if f.edge { 5.0 } else { 0.0 })
+        // One axe to a tree while there are others to choose from.
+        let c = t.tgt
+        if c != 0 && c != id && g.alive(c) && g.ents[c].st == CLEAR && g.ents[c].tgt == f.id {
+            busy = true
+            d += 30.0
+        }
+        jobs.push((d, false, f.id))
+    }
+    let goal: (i32, i32) = (-1, -1)
+    for _i in 0..8i32 {
+        let best: i32 = -1
+        let bd: f32 = 9000.0
+        for k in 0..jobs.len() {
+            let (d, _, _) = jobs[k]
+            if d < bd {
+                bd = d
+                best = k.to_i32()
+            }
+        }
+        if best < 0 { break }
+        let (_, plot, what) = jobs[best.to_u64()]
+        jobs[best.to_u64()] = (9999.0, plot, what)
+        if plot {
+            let s = g.spots[what]
+            if !g.can_reach(id, s.tx, s.ty, 2) {
+                if goal.0 < 0 { goal = (s.tx, s.ty) }
+                continue
+            }
+            let n = g.spots.len() - 1
+            g.spots[what] = g.spots[n]
+            g.spots.truncate(n)
+            let site = g.found(s.kind, BRITISH, s.tx, s.ty)
+            g.order_build(id, site)
+        } else {
+            let t = g.ents[what]
+            if !g.can_reach(id, tile(t.x), tile(t.y), 1) {
+                if goal.0 < 0 { goal = (tile(t.x), tile(t.y)) }
+                continue
+            }
+            g.order_clear(id, what)
+        }
         g.ents[id].mason = true
         return
     }
+    if goal.0 >= 0 {
+        let t = g.way_in(id, goal.0, goal.1)
+        if t != 0 && g.ents[t].timer <= g.tick {
+            g.order_clear(id, t)
+            return
+        }
+    }
     let help: u64 = 0
-    bd = 14.0
+    let bd: f32 = 14.0
     for t in g.live {
         let c = g.ents[t]
         if c.owner != e.owner || !c.alive || c.built || beds(c.kind) == 0 { continue }
@@ -934,7 +1156,7 @@ pub fn Game.mason_next(mut g: Game, id: u64) {
         g.ents[id].mason = true
         return
     }
-    if best >= 0 {
+    if poor || busy {
         g.reset_order(id, IDLE)
         g.ents[id].mason = true
         return
@@ -946,14 +1168,15 @@ pub fn Game.mason_next(mut g: Game, id: u64) {
     if g.alive(w) && g.ents[w].amount > 0 { g.order_gather(id, w) } else { g.next_work(id) }
 }
 
-/// Mark out an n by n block of houses. Spots that do not fit are left out. Returns how many were marked.
+/// Mark out an n by n block of houses, and the trees to fell for its plots, alleys and the street around it.
+/// Spots on water, gold, berries or buildings are left out. Returns how many were marked.
 pub fn Game.mark_block(mut g: Game, n: i32, x: i32, y: i32) -> i32 {
     let marked: i32 = 0
     g.plans += 1
     for j in 0..n {
         for i in 0..n {
             let s = Spot { tx: x + plan_col(i), ty: y + plan_row(j), kind: plan_kind(n, i, j), plan: g.plans }
-            if !g.can_place(s.kind, s.tx, s.ty, BRITISH) { continue }
+            if !g.fits(s.kind, s.tx, s.ty, BRITISH, true) { continue }
             let clash = false
             for o in g.spots {
                 if iabs(o.tx - s.tx) < 2 && iabs(o.ty - s.ty) < 2 { clash = true }
@@ -961,6 +1184,20 @@ pub fn Game.mark_block(mut g: Game, n: i32, x: i32, y: i32) -> i32 {
             if clash { continue }
             g.spots.push(s)
             marked += 1
+            for ty in s.ty - 1..s.ty + 3 {
+                for tx in s.tx - 1..s.tx + 3 {
+                    if !inside(tx, ty) || g.fog[at(tx, ty)] == 0 { continue }
+                    let t = g.occ[at(tx, ty)].to_u64()
+                    if t == 0 || g.ents[t].kind != TREE { continue }
+                    let known = false
+                    for f in g.fells {
+                        if f.id == t { known = true }
+                    }
+                    if known { continue }
+                    let edge = tx < x || ty < y || tx >= x + plan_col(n - 1) + 2 || ty >= y + plan_row(n - 1) + 2
+                    g.fells.push(Fell { id: t, plan: g.plans, edge })
+                }
+            }
         }
     }
     marked
@@ -1187,6 +1424,8 @@ pub fn Game.step(mut g: Game) {
             g.construct(id)
         } else if e.st == GARRISON {
             g.shelter(id)
+        } else if e.st == CLEAR {
+            g.clear_tree(id)
         }
         g.ents[id].px = e.x
         g.ents[id].py = e.y

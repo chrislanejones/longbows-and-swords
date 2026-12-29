@@ -258,3 +258,79 @@ test "a crowd of six hundred still moves" {
     for _i in 0..200 { g.step() }
     assert g.players[0].pop == 600
 }
+
+test "a block marked in deep forest is cleared from the edge inwards and built" {
+    let g = field()
+    for y in 18i32..44i32 {
+        for x in 18i32..44i32 { let _ = g.place(TREE, GAIA, x, y) }
+    }
+    let crew: Vec<u32> = []
+    for i in 0..8i32 { crew.push(g.spawn(VILLAGER, BRITISH, 14.5, 24.5 + i.to_f32()).to_u32()) }
+    g.players[0].wood = 3000
+    assert g.command(11, 6, 24, 24, crew) == 0
+    assert g.spots.len() == 36 && g.fells.len() > 200
+    let far = g.occ[at(43, 43)].to_u64()
+    for _i in 0..12000 { g.step() }
+    assert g.spots.len() == 0 && g.fells.len() == 0
+    assert g.count(BRITISH, HOUSE, true) == 32 && g.count(BRITISH, APARTMENT, true) == 4
+    // Trees outside the block still stand.
+    assert g.alive(far)
+}
+
+test "the town bell calls every villager in and sends each back to the same job" {
+    let g = Game.new(8, false)
+    let _ = settle(mut g)
+    let crew: Vec<u64> = []
+    for id in g.live {
+        if g.ents[id].kind == VILLAGER && g.ents[id].owner == BRITISH { crew.push(id) }
+    }
+    let tree = g.find_resource(TREE, 16.0, 56.0, 30.0, BRITISH)
+    g.order_gather(crew[0], tree)
+    let site = g.found(HOUSE, BRITISH, 20, 58)
+    g.order_build(crew[1], site)
+    for _i in 0..60 { g.step() }
+    let nobody: Vec<u32> = []
+    assert g.command(13, 0, 0, 0, nobody) == 0
+    for _i in 0..500 { g.step() }
+    for id in crew { assert g.ents[id].hold != 0 }
+    assert g.command(13, 0, 0, 0, nobody) == 0
+    assert !g.rung
+    for id in crew { assert g.ents[id].hold == 0 }
+    assert g.ents[crew[0]].st == GATHER && g.ents[crew[0]].work == tree
+    assert g.ents[crew[1]].st == BUILD && g.ents[crew[1]].tgt == site
+    // A third ring calls them in again, and with no shelter the bell does nothing.
+    assert g.command(13, 0, 0, 0, nobody) == 0 && g.ents[crew[0]].st == GARRISON
+    let bare = Game.new(9, false)
+    assert bare.command(13, 0, 0, 0, nobody) == 5
+}
+
+test "a French scout leaves villagers alone before the first raid" {
+    let g = field()
+    let v = g.spawn(VILLAGER, BRITISH, 16.5, 56.5)
+    let s = g.spawn(SLINGER, FRENCH, 18.5, 56.5)
+    assert g.acquire(s, 7.0) == 0
+    g.tick = FIRST_RAID
+    assert g.acquire(s, 7.0) == v
+}
+
+test "builders in the woods can always get out when the bell rings" {
+    for wait in [150i32, 400, 700, 1100, 1600, 2300, 3200] {
+        let g = field()
+        for y in 18i32..40i32 {
+            for x in 20i32..42i32 { let _ = g.place(TREE, GAIA, x, y) }
+        }
+        let _ = g.place(TOWN, BRITISH, 10, 24)
+        let crew: Vec<u32> = []
+        for i in 0..8i32 { crew.push(g.spawn(VILLAGER, BRITISH, 16.5, 22.5 + i.to_f32()).to_u32()) }
+        g.players[0].wood = 3000
+        assert g.command(11, 5, 23, 22, crew) == 0
+        for _i in 0..wait { g.step() }
+        let left = g.spots.len()
+        assert g.command(13, 0, 0, 0, crew) == 0
+        for _i in 0..500 { g.step() }
+        for id in crew { assert g.ents[id.to_u64()].hold != 0 }
+        assert g.command(13, 0, 0, 0, crew) == 0
+        for _i in 0..1500 { g.step() }
+        assert left == 0 || g.spots.len() < left || g.fells.len() > 0
+    }
+}
