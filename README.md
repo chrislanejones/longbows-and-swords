@@ -2,6 +2,12 @@
   <img src="docs/longbows-and-swords.png" width="760" alt="Longbows &amp; Swords — Built with Blood">
 </h1>
 
+<p align="center">
+  <strong><a href="https://longbows-and-swords.vercel.app/web/">Play on Vercel</a></strong>
+  · <a href="https://github.com/chrislanejones/longbows-and-swords">GitHub</a>
+  · <a href="https://codeberg.org/chrislanejones/longbows-and-swords">Codeberg</a>
+</p>
+
 A small Age of Empires II-style RTS: you are the British, the computer is the French. The whole game
 (map, pathfinding, economy, combat, fog, AI) is written in [Blood](https://github.com/anomalyco/blood) and
 compiled to WebAssembly. JavaScript only draws, plays sounds and passes on clicks.
