@@ -55,14 +55,6 @@ const Art = (() => {
     g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(-10, -12, 10, 28);
     g.restore(); path(); g.strokeStyle = '#3a2413'; g.lineWidth = 1.6; g.stroke(); g.restore();
   }
-  // One local atlas per material set. Decode before the first HUD or world sprite is cached.
-  const images = {};
-  const ready = Promise.all(['resources', 'grass'].map(name => {
-    const img = images[name] = new Image();
-    img.src = 'art/' + name + '.webp';
-    return img.decode();
-  }));
-
   function shade(g, x, y, rx, ry, color) {
     g.save();
     g.translate(x, y);
@@ -127,15 +119,12 @@ const Art = (() => {
     let best = 9, grove = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const cx = Math.floor(x / 8) + i, cy = Math.floor(y / 8) + j, d = Math.hypot(x / 8 - cx - h(cx, cy, 1), y / 8 - cy - h(cx, cy, 2)) + h(x, y, 3) * .16; if (d < best) { best = d; grove = h(cx, cy, 4) * 6 | 0; } }
     const r = h(x, y, 5), set = r < .06 ? RARE : wet && r < .7 ? WET : GROVES[grove]; return set[h(x, y, 6) * set.length | 0] * 3 + (h(x, y, 7) * 3 | 0);
   }
-  function resource(v, berries) {
-    return sprite((berries ? 'bush' : 'gold') + v, 76, 48, 36, 33, g => {
-      const w = berries ? 51 : 59, h = berries ? 28 : 30;
-      shade(g, 4, 0, w * .57, 10, '#1d190cab');
-      g.imageSmoothingQuality = 'high';
-      g.drawImage(images.resources, v % 3 * 192, berries ? 96 : 0, 192, 96, -w / 2, 6 - h, w, h);
-    });
+  // ---- the land: rocks, bushes, small plants and birds, modelled and rendered by tools/figures ----
+  function thing(key) {
+    let f = woods.get(key); if (f) return f; const [x, y, w, h, ox, oy, sx, sy, sw, sh, sox, soy] = LAND.at[key], k = LAND.scale;
+    f = { img: need(key[0] === 'b' && key[1] === 'i' ? 'nature/birds' : 'nature/land'), x, y, pw: w, ph: h, w: w / k, h: h / k, ox: ox / k, oy: oy / k, bare: true, shadow: { img: need('nature/shade'), x: sx, y: sy, pw: sw, ph: sh, w: sw * 2, h: sh * 2, ox: sox, oy: soy, bare: true } }; woods.set(key, f); return f;
   }
-  const gold = v => resource(v % 3, false), bush = v => resource(v % 3, true);
+  const gold = v => thing('gold.' + v % 3), bush = v => thing('bush.' + v % 3), bird = (kind, n) => thing('bird' + kind + '.' + n);
 
   // ---- people: rendered from 3D figures by tools/figures, five facings each and mirrored for the rest ----
   const FRAMES = [4, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], START = {}, figures = new Map();
@@ -156,7 +145,7 @@ const Art = (() => {
     return frameOf(set + '-' + group, start + (f % FRAMES[a]) * 5 + dir, PEOPLE.scale);
   }
   const portrait = (kind, civ, look = 0) => frameOf('portraits', PEOPLE.sets.indexOf(setOf(kind, civ, look)), PEOPLE.big);
-  const first = ['portraits', ...[0, 1, 2, 3, 4, 5].map(v => `v${v}b-base`), 's3b-base', 's4b-base', 's3f-base'].map(n => 'people/' + n).concat('buildings/b2', 'buildings/f2', 'buildings/shadows', 'buildings/farm', 'buildings/flags', 'nature/trees', 'nature/shadows', 'nature/stag', 'nature/doe', 'nature/goatmill', 'fire');
+  const first = ['portraits', ...[0, 1, 2, 3, 4, 5].map(v => `v${v}b-base`), 's3b-base', 's4b-base', 's3f-base'].map(n => 'people/' + n).concat('buildings/b2', 'buildings/f2', 'buildings/shadows', 'buildings/farm', 'buildings/flags', 'nature/trees', 'nature/shadows', 'nature/land', 'nature/shade', 'nature/birds', 'nature/stag', 'nature/doe', 'nature/goatmill', 'fire');
 
   // ---- animals: rendered like the people, in eight facings and with their own shadows ----
   // anim: 0 looking up and grazing, 1 walking, 2 bounding, 3 dead. dir: 0 towards the viewer, 2 right, 4 away, 6 left.
@@ -168,54 +157,5 @@ const Art = (() => {
   const deer = (stag, anim, f, dir) => beast(stag ? 'stag' : 'doe', FROM[anim] + f % PACES[anim] * 8 + dir);
   const goatMill = f => beast('goatmill', f & 127); // once round in 128 steps
 
-  // ---- ground ----
-  function ground(terrain, N, seed) {
-    const q = 10, m = N * q, src = document.createElement('canvas'); src.width = src.height = m;
-    const sg = src.getContext('2d'), img = sg.createImageData(m, m), d = img.data;
-    const G = 97, lat = new Float32Array(G * G), r = rnd(seed); for (let i = 0; i < lat.length; i++) lat[i] = r();
-    const ns = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, L = (a, b) => lat[((b % G + G) % G) * G + ((a % G + G) % G)]; return (L(ix, iy) * (1 - fx) + L(ix + 1, iy) * fx) * (1 - fy) + (L(ix, iy + 1) * (1 - fx) + L(ix + 1, iy + 1) * fx) * fy; };
-    const C = [[143, 155, 83], [199, 166, 92], [68, 113, 69], [160, 128, 82], [51, 105, 116], [177, 159, 104]];
-    for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) {
-      let R = 0, Gc = 0, B = 0, opacity = 0;
-      for (let k = 0; k < 3; k++) { // jittered lookups feather one ground into the next
-        const jx = (ns(x * .21 + k * 31, y * .21) - .5) * 1.05, jy = (ns(x * .21, y * .21 + k * 17) - .5) * 1.05;
-        const tx = Math.min(N - 1, Math.max(0, x / q + jx | 0)), ty = Math.min(N - 1, Math.max(0, y / q + jy | 0)), type = terrain[ty * N + tx], c = C[type];
-        opacity += type < 3 ? .38 : type === 3 ? .88 : 1;
-        R += c[0]; Gc += c[1]; B += c[2];
-      }
-      const l = .65 + ns(x * .034, y * .034) * .43 + ns(x * .23, y * .23) * .22 + r() * .12, i = (y * m + x) * 4;
-      d[i] = R / 3 * l; d[i + 1] = Gc / 3 * l; d[i + 2] = B / 3 * l; d[i + 3] = 85 * opacity;
-    }
-    sg.putImageData(img, 0, 0);
-    const c = document.createElement('canvas'); c.width = N * 64; c.height = N * 32;
-    const g = c.getContext('2d');
-    // The meadow repeats in world space. The seeded map above tints it and
-    // covers the texture completely at rivers and banks.
-    g.save();
-    g.translate(N * 32, 0);
-    poly(g, [P(0, 0), P(N, 0), P(N, N), P(0, N)], null);
-    g.clip();
-    g.scale(1, .62);
-    g.fillStyle = g.createPattern(images.grass, 'repeat');
-    g.fillRect(-N * 32, 0, N * 64, N * 32 / .62);
-    g.restore();
-    g.setTransform(32 / q, 16 / q, -32 / q, 16 / q, N * 32, 0); g.drawImage(src, 0, 0); g.setTransform(1, 0, 0, 1, N * 32, 0);
-    g.lineCap = 'round';
-    for (let i = 0; i < N * N * 3; i++) {
-      const x = r() * N, y = r() * N, t = terrain[(y | 0) * N + (x | 0)], sx = (x - y) * 32, sy = (x + y) * 16, k = r();
-      if (t === 4) { if (k < .5) { g.strokeStyle = k < .25 ? 'rgba(190,222,222,.35)' : 'rgba(24,66,86,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(sx - 9, sy); g.quadraticCurveTo(sx, sy - 3, sx + 9, sy); g.stroke(); } continue; }
-      if (t === 5) { if (k < .3) for (let j = -2; j < 3; j++) seg(g, [sx + j * 2, sy], [sx + j * 3, sy - 8 - r() * 5], '#7d8c3c', 1.2); else if (k < .5) blob(g, sx, sy, 2.6, 1.7, '#948b78'); continue; }
-      if (t === 3) { blob(g, sx, sy, 1 + r() * 2, .7 + r(), k < .5 ? 'rgba(90,68,36,.45)' : 'rgba(226,203,156,.5)'); continue; }
-      if (k < .025) { for (let j = 0; j < 4; j++) blob(g, sx + r() * 12 - 6, sy + r() * 6 - 3, .85, .7, ['#f2e9c9', '#e6c445', '#d56a6a', '#f2e9c9'][(i + (j >> 1)) % 4]); continue; }
-      if (k < .038) { blob(g, sx, sy, 4, 2.6, '#8b8473'); blob(g, sx - 1, sy - .8, 2.6, 1.4, '#b2aa97'); continue; }
-      if (k > .42) continue;
-      const col = k < .23 ? '#33401f77' : '#d4c16b73';
-      for (let j = 0; j < 7; j++) {
-        const a = sx + r() * 10, b = sy + r() * 4;
-        seg(g, [a, b], [a + r() * 4 - 1.5, b - 1 - r() * 4], col, .75);
-      }
-    }
-    return c;
-  }
-  return { ready: Promise.all([ready, ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, person, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, deer, goatMill, stump, ground, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, person, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();

@@ -20,7 +20,7 @@ let X, H = 0n, buf, small, mapBuf, idBuf;
 const i32 = (p, n) => new Int32Array(X.memory.buffer, p, n);
 function boot() {
   X = new WebAssembly.Instance(mod, {}).exports; X.__wasm_call_ctors?.();
-  buf = X.blood_alloc(400000, 16) >>> 0; small = X.blood_alloc(512, 16) >>> 0; mapBuf = X.blood_alloc(N * N, 16) >>> 0; idBuf = X.blood_alloc(4096, 16) >>> 0;
+  buf = X.blood_alloc(400000, 16) >>> 0; small = X.blood_alloc(512, 16) >>> 0; mapBuf = X.blood_alloc((N + 1) * (N + 1), 16) >>> 0; idBuf = X.blood_alloc(4096, 16) >>> 0;
 }
 let mod;
 // Block layouts come from the sim: rows of [dx, dy, kind].
@@ -42,7 +42,7 @@ function command(op, a, b, c, ids) {
 }
 
 // ---- state mirrored from the sim ----
-let info = new Int32Array(25), ents = new Map(), list = [], res = [], resVer = -1, resAt = new Map(), shots = [], spots = [], fells = new Set(), planN = 1, fog = new Uint8Array(N * N), terrain, groundImg;
+let info = new Int32Array(25), ents = new Map(), list = [], res = [], resVer = -1, resAt = new Map(), shots = [], spots = [], fells = new Set(), planN = 1, fog = new Uint8Array(N * N), terrain, ground;
 let sel = new Set(), groups = {}, placing = 0, aiming = false, playing = false, paused = false, speed = 1, over = false, acc = 0, seed = 1, cam = { x: 0, y: 0, z: 1 }, alarmAt = null, clock = 0;
 let fx = [];
 const fogA = new Float32Array(N * N).fill(1);
@@ -90,7 +90,7 @@ function events() {
     const [t, a, x, y] = [v[i * 4], v[i * 4 + 1], v[i * 4 + 2] / 16, v[i * 4 + 3] / 16], near = onScreen(x, y);
     if (t === 1) { const k = a >> 2, o = a & 3; if (k < 10) { fx.push({ t: 'body', k, o, x, y, at: clock, life: 9000, flip: Math.random() < .5 }); if (near) Snd.play('die'); } else { fx.push(k === K.FARM ? { t: 'field', x, y, at: clock, life: 20000 } : { t: 'rubble', k, o, x, y, at: clock, life: 60000 }); smoke(x, y, 18, STATS[k].size); if (near) Snd.play('crash'); if (o === 1) say(`French ${NAME[k].toLowerCase()} destroyed`); else if (k !== K.FARM) say(`Your ${NAME[k].toLowerCase()} has fallen`, 1); } }
     if (t === 2 && near) Snd.play('clash'); if (t === 3 && near) Snd.play('bow'); if (t === 8 && near) Snd.play('chop'); if (t === 9 && near) Snd.play('pick'); if (t === 11 && near) Snd.play('hammer');
-    if (t === 12) { const v = treeAt(x, y); fx.push({ t: 'fell', v, x, y, at: clock, life: 1500 }, { t: 'stump', v, x, y, at: clock, life: 60000 }); if (near) Snd.play('fell'); }
+    if (t === 12) { const v = treeAt(x, y); fx.push({ t: 'fell', v, x, y, at: clock, life: 1500 }, { t: 'stump', v, x, y, at: clock, life: 60000 }); Birds.startle(x, y); if (near) Snd.play('fell'); }
     if (t === 4 && a === 0) { const quiet = alarmAt && clock - alarmAt[3] < 20000; alarmAt = [x, y, clock, quiet ? alarmAt[3] : clock]; if (quiet) continue; say('You are under attack! Space takes you there.', 1); Snd.play('alarm'); }
     if (t === 5 && (a & 3) === 0) { say(`${NAME[a >> 2]} finished`); Snd.play('built'); }
     if (t === 6 && (a & 3) === 0) Snd.play('ready');
@@ -122,24 +122,27 @@ const Snd = (() => {
 
 // ---- camera ----
 const cv = $('view'), g = cv.getContext('2d'); let W = 0, Hh = 0, dpr = 1;
-const sx = (x, y) => (x - y) * 32, sy = (x, y) => (x + y) * 16;
+const sx = (x, y) => (x - y) * 32, flat = (x, y) => (x + y) * 16, sy = (x, y) => (x + y) * 16 - ground.high(x, y); // hills lift what stands on them
 const toScreen = (x, y) => [(sx(x, y) - cam.x) * cam.z + W / 2, (sy(x, y) - cam.y) * cam.z + viewMid()];
-const toWorld = (px, py) => { const a = ((px - W / 2) / cam.z + cam.x) / 32, b = ((py - viewMid()) / cam.z + cam.y) / 16; return [(a + b) / 2, (b - a) / 2]; };
+const toWorld = (px, py) => ground.under((px - W / 2) / cam.z + cam.x, (py - viewMid()) / cam.z + cam.y);
 let topH = 46, barH = 176; const viewMid = () => playing ? topH + (Hh - topH - barH) / 2 : Hh / 2;
 const onScreen = (x, y) => { const p = toScreen(x, y); return p[0] > -60 && p[0] < W + 60 && p[1] > -40 && p[1] < Hh + 60; };
 const lookAt = (x, y) => { cam.x = sx(x, y); cam.y = sy(x, y); clampCam(); };
-function clampCam() { let a = cam.x / 32, b = cam.y / 16, x = Math.min(N, Math.max(0, (a + b) / 2)), y = Math.min(N, Math.max(0, (b - a) / 2)); cam.x = sx(x, y); cam.y = sy(x, y); }
+function clampCam() { let a = cam.x / 32, b = cam.y / 16, x = Math.min(N, Math.max(0, (a + b) / 2)), y = Math.min(N, Math.max(0, (b - a) / 2)); cam.x = sx(x, y); cam.y = flat(x, y); }
 function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = innerHeight; cv.width = W * dpr; cv.height = Hh * dpr; topH = $('top').offsetHeight; barH = $('bar').offsetHeight; document.documentElement.style.setProperty('--toph', topH + 8 + 'px'); document.documentElement.style.setProperty('--barh', barH + 6 + 'px'); const m = $('mini'); m.width = m.clientWidth * dpr; m.height = m.clientHeight * dpr; Hud.frame($('frame'), m.clientWidth, m.clientHeight); }
 addEventListener('resize', resize); new ResizeObserver(resize).observe($('bar'));
 
 // ---- drawing ----
-const fogC = document.createElement('canvas'); fogC.width = fogC.height = N + 2; const fogG = fogC.getContext('2d'), fogI = fogG.createImageData(N + 2, N + 2);
+// The fog lies on the land: one spot for every 16 by 8 pixels of the picture, each knowing which part of the map it shows.
+const FW = N * 4 + 3, FH = N * 4 + 3, fogU = new Float32Array(FW * FH), fogV = new Float32Array(FW * FH), fogC = document.createElement('canvas'), fogG = fogC.getContext('2d'); let fogI = null;
+function layFog() { for (let r = 0; r < FH; r++) for (let c = 0; c < FW; c++) { const [x, y] = ground.under((c - 1) * 16 - N * 32, (r - 1) * 8), i = r * FW + c; fogU[i] = x - .5; fogV[i] = y - .5; } }
 function drawFog(dt) {
-  const k = Math.min(1, dt / 220), d = fogI.data;
-  for (let i = 0; i < N * N; i++) { const t = fog[i] === 2 ? 0 : fog[i] === 1 ? .42 : 1; fogA[i] += (t - fogA[i]) * k; }
-  for (let y = 0; y < N + 2; y++) for (let x = 0; x < N + 2; x++) { const a = x && y && x <= N && y <= N ? fogA[(y - 1) * N + x - 1] : 1, i = (y * (N + 2) + x) * 4; d[i] = 20; d[i + 1] = 17; d[i + 2] = 13; d[i + 3] = a * 255; }
-  fogG.putImageData(fogI, 0, 0);
-  g.save(); g.transform(32, 16, -32, 16, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(fogC, -1, -1); g.restore();
+  const k = Math.min(1, dt / 220); for (let i = 0; i < N * N; i++) { const t = fog[i] === 2 ? 0 : fog[i] === 1 ? .42 : 1; fogA[i] += (t - fogA[i]) * k; }
+  const z = cam.z, c0 = Math.max(0, Math.floor((cam.x - W / 2 / z + N * 32) / 16)), c1 = Math.min(FW - 1, Math.ceil((cam.x + W / 2 / z + N * 32) / 16) + 2), r0 = Math.max(0, Math.floor((cam.y - viewMid() / z) / 8)), r1 = Math.min(FH - 1, Math.ceil((cam.y + (Hh - viewMid()) / z) / 8) + 2), w = c1 - c0 + 1, h = r1 - r0 + 1;
+  if (w < 2 || h < 2) return; if (!fogI || fogI.width !== w || fogI.height !== h) { fogC.width = w; fogC.height = h; fogI = fogG.createImageData(w, h); const d = fogI.data; for (let i = 0; i < d.length; i += 4) { d[i] = 20; d[i + 1] = 17; d[i + 2] = 13; } }
+  const d = fogI.data, get = (x, y) => x < 0 || y < 0 || x >= N || y >= N ? 1 : fogA[y * N + x];
+  for (let r = 0, o = 3; r < h; r++) for (let c = 0, i = (r + r0) * FW + c0; c < w; c++, i++, o += 4) { const u = fogU[i], v = fogV[i]; if (u < -1 || v < -1 || u > N || v > N) { d[o] = 255; continue; } const x = Math.floor(u), y = Math.floor(v), a = u - x, b = v - y; d[o] = 255 * ((get(x, y) * (1 - a) + get(x + 1, y) * a) * (1 - b) + (get(x, y + 1) * (1 - a) + get(x + 1, y + 1) * a) * b); }
+  fogG.putImageData(fogI, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(fogC, (c0 - 1) * 16 - N * 32 - 8, (r0 - 1) * 8 - 4, w * 16, h * 8);
 }
 function bar(x, y, w, f, col) { g.fillStyle = '#1d0f07'; g.fillRect(x - w / 2 - 1, y - 1, w + 2, 5); g.fillStyle = col || (f > .5 ? '#7fc63c' : f > .25 ? '#e6b52e' : '#d8452e'); g.fillRect(x - w / 2, y, w * Math.max(0, f), 3); }
 function ring(x, y, r, col) { g.strokeStyle = col; g.lineWidth = 1.6; g.beginPath(); g.ellipse(x, y, r, r * .5, 0, 0, 7); g.stroke(); }
@@ -226,8 +229,8 @@ function ruin(f, x, y, u) {
 }
 
 // ---- streets: cobbled alleys inside blocks of houses, and worn roads from every building to the Town Centre ----
-// Painted from above, one square per tile, and laid on the ground like the fog. Looks only: units walk where they like.
-const RS = 28, roadC = document.createElement('canvas'), roadG = roadC.getContext('2d'); roadC.width = roadC.height = N * RS;
+// Marked out from above, and laid into the ground. Looks only: units walk where they like.
+const RS = Ground.MQ, roadC = document.createElement('canvas'), roadG = roadC.getContext('2d', { willReadFrequently: true }); roadC.width = roadC.height = N * RS;
 let roadKey = '', streets = { lanes: [], roads: [] };
 function layStreets() {
   const own = list.filter(e => e.owner === 0 && e.size && e.kind !== K.FARM), key = own.map(e => e.id).join() + '|' + spots.map(s => s[0] * N + s[1]).join() + '|' + (own.length ? resVer : 0);
@@ -262,36 +265,24 @@ function layStreets() {
   streets = { lanes, roads };
   paintStreets();
 }
-function paintStreets() {
-  const q = roadG, rnd = (x, y, k) => { const v = Math.sin(x * 127.1 + y * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); }; q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, N * RS, N * RS); q.lineCap = q.lineJoin = 'round';
+function paintStreets() { // red where dirt is worn, green where cobbles are laid; the ground does the rest
+  const q = roadG; q.globalCompositeOperation = 'source-over'; q.fillStyle = '#000'; q.fillRect(0, 0, N * RS, N * RS); q.globalCompositeOperation = 'lighten'; q.lineCap = q.lineJoin = 'round';
   const trace = p => { q.beginPath(); q.moveTo(p[0][0] * RS, p[0][1] * RS); for (let i = 1; i < p.length - 1; i++) q.quadraticCurveTo(p[i][0] * RS, p[i][1] * RS, (p[i][0] + p[i + 1][0]) / 2 * RS, (p[i][1] + p[i + 1][1]) / 2 * RS); const z = p[p.length - 1]; q.lineTo(z[0] * RS, z[1] * RS); };
-  for (const [w, c] of [[1.02, '#5d482a55'], [.82, '#8a6d44'], [.6, '#a3855a']]) {
-    q.strokeStyle = q.fillStyle = c; q.lineWidth = w * RS; for (const p of streets.roads) { trace(p); q.stroke(); }
-    const m = (1.02 - w) / 2 + .02; for (const [x, y] of streets.lanes) { q.beginPath(); q.roundRect((x - .1 + m) * RS, (y - .1 + m) * RS, (1.2 - m * 2) * RS, (1.2 - m * 2) * RS, RS * .3); q.fill(); }
-  }
-  // Ruts, grit and pebbles, only where there is road.
-  q.globalCompositeOperation = 'source-atop'; const done = new Set();
-  const grit = (x, y) => { const k = y * N + x; if (done.has(k)) return; done.add(k); for (let i = 0; i < 16; i++) { q.fillStyle = ['#6e553466', '#c9ad7d77', '#54402655', '#b9a68688'][i % 4]; q.beginPath(); q.ellipse((x + rnd(x, y, i)) * RS, (y + rnd(y, x, i + 20)) * RS, 1 + rnd(x, y, i + 40) * 2, .8 + rnd(x, y, i + 60) * 1.4, i, 0, 7); q.fill(); } };
-  for (const p of streets.roads) for (const [x, y] of p) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) grit((x | 0) + a, (y | 0) + b); for (const [x, y] of streets.lanes) grit(x, y);
-  q.globalCompositeOperation = 'source-over';
-  for (const [x, y, stone] of streets.lanes) if (stone) {
-    q.fillStyle = '#5b4e3c'; q.fillRect(x * RS - .5, y * RS - .5, RS + 1, RS + 1);
-    for (let r = 0; r < 5; r++) for (let i = 0; i < 4; i++) { const w = RS / 4, h = RS / 5, u = x * RS + i * w + (r % 2 ? w * .3 : 0) - w * .15, v = y * RS + r * h, t = rnd(x * 4 + i, y * 5 + r, 1); q.fillStyle = ['#a59a86', '#8f8573', '#b5aa94', '#998a72', '#857c6e'][t * 5 | 0]; q.beginPath(); q.roundRect(u + .6, v + .6, w - 1.2 - t, h - 1.2, 2); q.fill(); q.fillStyle = '#ffffff2e'; q.fillRect(u + 1.6, v + 1, w - 4, 1); }
-  }
+  for (const [w, c] of [[1.1, '#500000'], [.8, '#a00000'], [.5, '#f00000']]) { q.strokeStyle = q.fillStyle = c; q.lineWidth = w * RS; for (const p of streets.roads) { trace(p); q.stroke(); } const m = (1.1 - w) / 2; for (const [x, y] of streets.lanes) q.fillRect((x - .05 + m) * RS, (y - .05 + m) * RS, (1.1 - m * 2) * RS, (1.1 - m * 2) * RS); }
+  q.fillStyle = '#00ff00'; for (const [x, y, stone] of streets.lanes) if (stone) q.fillRect(x * RS, y * RS, RS, RS);
+  ground.pave(q.getImageData(0, 0, N * RS, N * RS).data);
 }
-function drawStreets() { layStreets(); if (!streets.lanes.length && !streets.roads.length) return; g.save(); g.transform(32, 16, -32, 16, 0, 0); g.drawImage(roadC, 0, 0, N, N); g.restore(); }
 
 function draw(dt) {
   const al = playing && paused ? 1 : Math.min(1, acc / TICK);
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#14110d'; g.fillRect(0, 0, W, Hh);
   g.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cam.x * cam.z), dpr * (viewMid() - cam.y * cam.z));
   g.imageSmoothingQuality = 'medium';
-  g.drawImage(groundImg, -N * 32, 0);
   const l = cam.x - W / 2 / cam.z - 150, r = cam.x + W / 2 / cam.z + 150, t = cam.y - viewMid() / cam.z - 60, b = cam.y + (Hh - viewMid()) / cam.z + 190;
+  if (playing) layStreets(); ground.work(4); ground.draw(g, l + 150, t + 60, r - 150, b - 190, cam.z * dpr >= 1); g.imageSmoothingQuality = 'medium';
   const vis = (x, y) => x > l && x < r && y > t && y < b;
-  if (playing) drawStreets();
   // river glints
-  g.lineWidth = 1.3; for (const [wx, wy, p] of glints) { const x = sx(wx, wy), y = sy(wx, wy); if (!vis(x, y)) continue; const a = Math.sin(clock / 700 + p); if (a > .2) { g.strokeStyle = `rgba(222,240,238,${(a - .2) * .55})`; g.beginPath(); g.moveTo(x - 8, y); g.quadraticCurveTo(x + a * 3, y - 3, x + 9, y); g.stroke(); } }
+  g.lineWidth = .9; for (const [wx, wy, p] of glints) { const x = sx(wx, wy), y = sy(wx, wy); if (!vis(x, y)) continue; const a = Math.sin(clock / 700 + p); if (a > .2) { g.strokeStyle = `rgba(226,240,236,${(a - .2) * .4})`; g.beginPath(); g.moveTo(x - 5 * a, y); g.lineTo(x + 5 * a, y); g.stroke(); } }
   if (playing) for (const [a, b, k] of spots) { const x = sx(a + 1, b + 1), y = sy(a + 1, b + 1); if (vis(x, y)) Art.put(g, Art.lot(k), x, y); }
   const items = [];
   fx = fx.filter(f => clock - f.at < f.life);
@@ -303,7 +294,8 @@ function draw(dt) {
     items.push([wx + wy, e.kind === K.DEER ? 4 : e.size ? 1 : 0, e, x, y]);
   }
   g.globalAlpha = .38;
-  for (const o of res) { const x = sx(o.x, o.y), y = sy(o.x, o.y); if (!vis(x, y) || fogA[(o.y | 0) * N + (o.x | 0)] >= .98) continue; if (o.kind === K.TREE) Art.put(g, Art.tree(o.v).shadow, x + leanOf(o.v), y); items.push([o.x + o.y, 2, o, x, y]); }
+  for (const o of ground.crags) if (vis(o.X, o.Y) && fogA[(o.y | 0) * N + (o.x | 0)] < .98) { if (!o.cliff || o.s.h < 24) Art.put(g, o.s.shadow, o.X, o.Y); items.push([o.x + o.y, 5, o, o.X, o.Y]); }
+  for (const o of res) { const x = sx(o.x, o.y), y = sy(o.x, o.y); if (!vis(x, y) || fogA[(o.y | 0) * N + (o.x | 0)] >= .98) continue; Art.put(g, (o.kind === K.TREE ? Art.tree(o.v) : o.kind === K.GOLD ? Art.gold(o.v) : Art.bush(o.v)).shadow, x + (o.kind === K.TREE ? leanOf(o.v) : 0), y); items.push([o.x + o.y, 2, o, x, y]); }
   g.globalAlpha = 1;
   items.sort((p, q) => p[0] - q[0]);
   drawn = items;
@@ -316,6 +308,7 @@ function draw(dt) {
       drawBuilding(e, x, y);
       if (e.built) showBehind(friendly, look(e), x, y);
     } else if (t === 4) drawDeer(e, x, y);
+    else if (t === 5) { Art.put(g, e.s, x, y); showBehind(friendly, e.s, x, y); }
     else if (t === 2) {
       if (sel.has(e.id)) ring(x, y, 17, teamRing(2));
       if (e.kind === K.TREE) {
@@ -343,6 +336,9 @@ function draw(dt) {
     if (e.size && e.owner === 0 && e.built && e.carry) garrisonFlag(x - e.size * 20, y - tall * .5, e.carry);
   }
   if (playing) for (const id of sel) { const p = rallies.get(id); if (p) { const x = sx(p[0], p[1]), y = sy(p[0], p[1]); Art.seg(g, [x, y], [x, y - 20], '#4a3119', 2); Art.poly(g, [[x, y - 20], [x + 13, y - 16], [x, y - 11]], '#b3202c'); } }
+  Birds.step(playing && paused ? 0 : dt, N); const wings = [];
+  g.globalAlpha = .3; Birds.each(clock, (kind, n, x, y, high, far) => { const u = x - far * .125, v = y - far * .925, X = sx(x, y), Y = flat(x, y) - high + 12; if (vis(sx(u, v), sy(u, v))) Art.put(g, Art.bird(kind, n).shadow, sx(u, v), sy(u, v)); if (vis(X, Y)) wings.push([Art.bird(kind, n), X, Y]); }); g.globalAlpha = 1;
+  for (const w of wings) Art.put(g, ...w);
   drawFog(dt);
   for (const m of marks) { const u = (clock - m.at) / 500; if (u < 1) { g.globalAlpha = 1 - u; ring(sx(m.x, m.y), sy(m.x, m.y), 18 * (1 - u) + 3, m.c); g.globalAlpha = 1; } } marks = marks.filter(m => clock - m.at < 500);
   if (placing) ghost();
@@ -367,8 +363,8 @@ function ghost() {
 // ---- minimap ----
 const mm = $('mini'), mg = mm.getContext('2d'), mt = document.createElement('canvas'); mt.width = mt.height = N; const mtg = mt.getContext('2d');
 function minimap() {
-  const I = mtg.createImageData(N, N), d = I.data, C = [[112, 139, 58], [147, 146, 72], [88, 126, 50], [190, 160, 108], [70, 130, 150], [190, 172, 118]];
-  for (let i = 0; i < N * N; i++) { const f = fog[i], c = C[terrain[i]], m = f === 2 ? 1 : f ? .62 : 0; for (let k = 0; k < 3; k++) d[i * 4 + k] = c[k] * m + 14 * (1 - m); d[i * 4 + 3] = 255; }
+  const I = mtg.createImageData(N, N), d = I.data, C = [[112, 139, 58], [147, 146, 72], [88, 126, 50], [190, 160, 108], [70, 130, 150], [190, 172, 118], [122, 114, 100]];
+  for (let i = 0; i < N * N; i++) { const f = fog[i], c = C[terrain[i]], m = (f === 2 ? 1 : f ? .62 : 0) * (1 + ground.high(i % N + .5, (i / N | 0) + .5) / 110); for (let k = 0; k < 3; k++) d[i * 4 + k] = c[k] * m + 14 * (1 - m); d[i * 4 + 3] = 255; }
   for (const o of res) { const i = (o.y | 0) * N + (o.x | 0); if (!fog[i]) continue; const c = o.kind === K.TREE ? [44, 74, 32] : o.kind === K.GOLD ? [255, 214, 70] : [214, 70, 110], m = fog[i] === 2 ? 1 : .68; for (let k = 0; k < 3; k++) d[i * 4 + k] = c[k] * m; }
   mtg.putImageData(I, 0, 0);
   const w = mm.width, h = mm.height, s = w / (2 * N); mg.setTransform(1, 0, 0, 1, 0, 0); mg.clearRect(0, 0, w, h); mg.setTransform(s, s / 2, -s, s / 2, w / 2, 0); mg.imageSmoothingEnabled = false; mg.drawImage(mt, 0, 0);
@@ -614,7 +610,7 @@ function infoPanel() {
 let goalText = '', film = '';
 const FILMED = { [K.TOWN]: 'town', [K.MILL]: 'mill', [K.LUMBER]: 'lumber', [K.MINE]: 'mine', [K.BARR]: 'barr', [K.RANGE]: 'range' };
 // The film that shows this very thing on the turntable.
-const filmOf = e => { const c = e.owner === 1 ? 'f' : 'b', look = lookOf(e.id); return e.kind === 1 ? 'v' + (c === 'f' ? 4 + look % 4 : look % 6) + c : e.kind < 10 ? 's' + e.kind + c : e.kind === K.TREE ? 'tree' + (e.v / 3 | 0) : e.kind === K.DEER ? e.id % 5 < 2 ? 'stag' : 'doe' : e.kind === K.FARM ? 'farm' : isHome(e.kind) ? 'h' + (e.kind === K.FLATS ? 6 : shape(e.kind, e.x | 0, e.y | 0)) + c : FILMED[e.kind] ? FILMED[e.kind] + c : ''; };
+const filmOf = e => { const c = e.owner === 1 ? 'f' : 'b', look = lookOf(e.id); return e.kind === 1 ? 'v' + (c === 'f' ? 4 + look % 4 : look % 6) + c : e.kind < 10 ? 's' + e.kind + c : e.kind === K.TREE ? 'tree' + (e.v / 3 | 0) : e.kind === K.GOLD ? 'gold' : e.kind === K.BUSH ? 'bush' : e.kind === K.DEER ? e.id % 5 < 2 ? 'stag' : 'doe' : e.kind === K.FARM ? 'farm' : isHome(e.kind) ? 'h' + (e.kind === K.FLATS ? 6 : shape(e.kind, e.x | 0, e.y | 0)) + c : FILMED[e.kind] ? FILMED[e.kind] + c : ''; };
 const badge = (id, n) => { $(id).classList.toggle('off', !n); $(id).querySelector('em').textContent = n; };
 function hud() {
   $('food').textContent = info[1]; $('wood').textContent = info[2]; $('gold').textContent = info[3]; $('pop').textContent = info[5] ? `${info[4]}/${info[5]}` : info[4]; $('popbox').classList.toggle('low', info[5] > 0 && info[4] >= info[5]);
@@ -635,7 +631,9 @@ $('speed').onclick = e => { speed = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1; e
 // ---- match flow ----
 function fresh(auto) {
   boot(); seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0); STATS = {}; for (const k of [1, 2, 3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17, 18, 100]) STATS[k] = stat(k);
-  X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); groundImg = Art.ground(terrain, N, seed);
+  X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); X.game_map(H, 2, mapBuf, (N + 1) * (N + 1)); const land = new Uint8Array(X.memory.buffer, mapBuf, (N + 1) * (N + 1)).slice(), woods = new Uint8Array(N * N), hills = [];
+  { const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); for (let i = 0; i < m; i++) if (r[i * 4 + 1] === K.TREE) woods[r[i * 4 + 3] * N + r[i * 4 + 2]] = 1; }
+  ground = Ground.make(terrain, land, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (land[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills);
   glints = []; for (let i = 0; i < N * N; i++) if (terrain[i] === 4 && i % 3 === 0) glints.push([i % N + .5, (i / N | 0) + .5, i * 1.7]);
   ents = new Map(); resVer = -1; roadKey = ''; streets = { lanes: [], roads: [] }; sel.clear(); rallies.clear(); groups = {}; fx = []; alarmAt = null; placing = 0; aiming = false; over = false; acc = 0; fogA.fill(1); shownKey = whoKey = goalText = '';
   for (const [id, k] of [['gotown', K.TOWN], ['idle', K.VIL], ['touch', K.SWORD]]) icon($(id).querySelector('canvas'), k, 0, 34, 34);
@@ -663,7 +661,7 @@ function demo() { fresh(true); X.game_step(H, 6200); read(); X.game_events(H, bu
 $('keys').innerHTML = (matchMedia('(pointer:coarse)').matches ? [['Tap', 'select, then tap a target'], ['Double-tap', 'all of one kind'], ['Drag', 'move the view'], ['Pinch', 'zoom']] : [['Drag', 'select a group'], ['Right-click', 'move, gather, build, attack'], ['Arrow keys', 'move the view'], ['Wheel', 'zoom'], ['. and ,', 'idle villager, whole army'], ['Ctrl+1 to 9', 'make a group']]).map(([a, b]) => `<li><b>${a}</b> ${b}</li>`).join('');
 $('go').disabled = true; $('go').onclick = begin; $('again').onclick = () => { broken = false; begin(); };
 document.querySelectorAll('.arm').forEach(c => arms(c, +c.dataset.c)); $('top').style.visibility = $('bar').style.visibility = 'hidden';
-Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { Art.rest(); mod = m; resize(); demo(); $('go').disabled = false; requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing }; }, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; }).catch(err => {
+Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { Art.rest(); mod = m; resize(); demo(); $('go').disabled = false; requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get ground() { return ground; }, get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing }; }, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; }).catch(err => {
   console.error(err);
   $('go').textContent = 'Could not load the game. Check the web folder and reload.';
 });

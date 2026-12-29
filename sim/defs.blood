@@ -65,6 +65,9 @@ pub const EV_FELL: i32 = 12
 pub const T_ROAD: u8 = 3
 pub const T_WATER: u8 = 4
 pub const T_BANK: u8 = 5
+pub const T_CLIFF: u8 = 6
+/// The most a building's plot may rise, in pixels of height.
+pub const STEEP: i32 = 9
 pub const WATER_MARK: u32 = 4_000_000_000
 
 @derive(Copy)

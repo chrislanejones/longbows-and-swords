@@ -4,7 +4,7 @@ The game loads local WebP sheets from `web/art/`. Keep the folder beside `art.js
 
 ## 3D models
 
-People, animals, buildings and trees are 3D models, defined in code and rendered to sprite sheets by the programs in `tools/figures/`. All use the game's own camera: 30 degrees down, sun from the upper left.
+People, animals, buildings, trees and the land itself are 3D models, defined in code and rendered to sprite sheets by the programs in `tools/figures/`. All use the game's own camera: 30 degrees down, sun from the upper left.
 
 | Path | What |
 |---|---|
@@ -14,6 +14,9 @@ People, animals, buildings and trees are 3D models, defined in code and rendered
 | `tools/figures/build-buildings.sh` | Renders them all, about 3 minutes, into `web/art/buildings/` and `web/buildings.js` |
 | `tools/figures/trees.cpp` | Trees, grown branch by branch and then given leaves or needles |
 | `tools/figures/build-trees.sh` | Renders them all in under a minute into `web/art/nature/` and `web/trees.js` |
+| `tools/figures/land.cpp` | Ground, rocks, gold, cliffs, bushes, small plants and birds |
+| `tools/figures/build-land.sh` | Renders them all, about 3 minutes, into `web/art/nature/`, `web/soil.js` and `web/land.js` |
+| `tools/figures/plants.h` | What trees and land share: growing, rock shapes and ray tracing |
 | `tools/figures/turntable.py` | Films every model turning once round, about an hour, into `web/art/turn/` |
 | `tools/figures/fire.py` | The looping flames and smoke in `web/art/fire.webp` |
 
@@ -27,22 +30,16 @@ To add a building, write its function in `buildings.cpp`, name it in `main`, the
 
 There are 14 kinds, each grown three times: oak, spruce, beech, silver birch, elm, Scots pine, weeping willow, poplar, copper beech, apple in blossom, dead oak, rowan, field maple and hazel. The simulation only knows that wood stands on a tile. `grows` in `web/art.js` picks the kind from the map seed and the position, so that forests form groves and willows stand by the rivers. A stump matches the bark of its tree.
 
+### Land
+
+The ground is eight patches that repeat without a seam: grass, dry grass, meadow, dirt road, cobbles, river bank, water and bare rock. Each is modelled blade by blade and stone by stone, and carries the height of every spot. `web/ground.js` lays them over one another by that height, so that grass grows over the edge of a road and pebbles show through shallow water. It lights the hills, scatters plants, and lays town streets into the ground as they appear. It works in pieces, first what is in view.
+
+The patches are kept in `web/soil.js` because the page reads their pixels, which browsers forbid for picture files when the game is opened straight from disk.
+
+The simulation makes the hills (`raise_hills` in `sim/world.blood`), so that they are the same for both sides. People walk over them at the usual pace. Buildings need nearly level ground, and nothing crosses a cliff.
+
+Birds are for looks only (`web/birds.js`): rooks, doves and geese cross the map, a buzzard circles a hill, and some fly up when a tree falls.
+
 ### Turntable
 
 The Models button, or a click on the portrait of whatever is selected, opens the turntable (`web/turn.js`). Each film is one VP9 WebM of a full turn with a key picture every second, so that dragging can wind it to any angle.
-
-## Painted sheets
-
-Gold and berry bushes use three columns and two rows. The grass texture is tiled under a seeded terrain layer that supplies colour variation and blends into roads and riverbanks.
-
-## Source prompts
-
-These original sheets and the meadow texture were generated with the built-in image generation tool, then encoded as WebP. The sheets use transparency. New generations can differ in framing, including the space between sprites.
-
-### grass.webp
-
-Square tileable seamless texture for an original realistic isometric medieval strategy game. Orthographic straight overhead aerial view of a gently mottled fine meadow grass sward in early summer, field of view 12 meters square. A rich natural mix of mid moss green and muted olive grassy meadow with soft patches of slightly lighter yellow-green dry tips, tiny clover and very sparse hints of warm earth beneath. Fine irregular short grass blades grouped in little tufts, painterly naturalistic texture with visible fine grain, very even moderate value, diffuse soft daylight, no cast shadows, no vignetting. Quiet ground texture suitable as a background under units, not busy. No horizon, no trees, no features like rocks, flowers or trails, no grid, no writing. Seamlessly repeating on all edges.
-
-### resources.webp
-
-Original small map resource sprites for a realistic historical strategy game. Landscape transparent RGBA sprite atlas. EXACTLY 3 equal width columns and 2 equal height rows. Six distinct fully isolated small objects, one per cell of this grid, all entirely visible and centered in their own cell, with ample transparent space between. No text, people, borders, platforms or backdrop. Sharp highly detailed naturalistic prerendered miniatures. Consistent orthographic isometric camera from high above, 30 degrees downwards. Warm afternoon light from upper left, dark shadows. Top row: three different small low squat rocky outcrops made up of angular weathered dark grey rocks with lots of very obvious shiny rich yellow-gold ore chunks and thick bright metallic golden veins woven through them, and a little gravel at their base. Each outcrop is twice as wide as tall. Bottom row: three different low dense rounded bushes of leafy brambles bearing very visible clusters of ripe red berries peppered across each bush, sunlit medium green leaves with dark green shadows. Each bush is twice as wide as tall. Nothing else.

@@ -10,6 +10,7 @@ const Turn = (() => {
   }
   add('farm', 'Farm', 'Ripe wheat'); add('goatmill', 'Goat mill', 'The goat walks, the stone rolls'); add('goat', 'Goat', 'Works at the mill'); add('stag', 'Stag', 'Food for hunters'); add('doe', 'Doe', 'Food for hunters');
   ['Oak', 'Spruce', 'Beech', 'Silver birch', 'Elm', 'Scots pine', 'Weeping willow', 'Poplar', 'Copper beech', 'Apple in blossom', 'Dead oak', 'Rowan', 'Field maple', 'Hazel'].forEach((n, i) => add('tree' + i, n, 'Tree'));
+  for (const [k, name, note] of [['bush', 'Berry bush', 'Food for gatherers'], ['gold', 'Gold', 'For the miners'], ['rock', 'Boulder', 'Found along cliffs and rivers'], ['crag', 'Cliff', 'Nobody can climb it'], ['fern', 'Fern', 'Grows under trees'], ['flower', 'Wild flowers', 'In the meadows'], ['reed', 'Bulrushes', 'On the river bank'], ['bird0', 'Rook', 'Flies up when a tree falls'], ['bird1', 'Dove', 'In small flocks'], ['bird2', 'Buzzard', 'Circles over the hills'], ['bird3', 'Goose', 'Flies in a wedge']]) add(k, name, note);
   let at = 0, back = null, held = null, want = -1; const still = matchMedia('(prefers-reduced-motion:reduce)'), video = $('film'), urls = new Map(), T = { shown: false };
   // The whole film is fetched first, so that it can be wound to any angle at once.
   const load = film => { if (!urls.has(film)) urls.set(film, fetch(`art/turn/${film}.webm`).then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(b => URL.createObjectURL(b)).catch(() => `art/turn/${film}.webm`)); return urls.get(film); };

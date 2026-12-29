@@ -16,6 +16,8 @@ pub struct Game {
     pub block: Vec<u32>
     pub occ: Vec<u32>
     pub terrain: Vec<u8>
+    /// How high the land stands at each tile corner, in pixels on screen. Rows of N + 1.
+    pub land: Vec<u8>
     pub fog: Vec<u8>
     pub players: Vec<Player>
     pub ais: Vec<Ai>
@@ -150,6 +152,110 @@ fn Game.clump(mut g: Game, kind: u32, cx: i32, cy: i32, n: i32) {
     }
 }
 
+fn ease(v: f32) -> f32 {
+    let t = clampf(v, 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+pub fn corner(x: i32, y: i32) -> u64 { (y * (N + 1) + x).to_u64() }
+
+/// Whether a plot is flat enough to build on.
+pub fn Game.level(g: Game, tx: i32, ty: i32, n: i32) -> bool {
+    let lo: i32 = 999
+    let hi: i32 = 0
+    for y in ty..ty + n + 1 {
+        for x in tx..tx + n + 1 {
+            let h = g.land[corner(x, y)].to_i32()
+            if h < lo { lo = h }
+            if h > hi { hi = h }
+        }
+    }
+    hi - lo <= STEEP
+}
+
+/// How far a tile corner is from the nearest road or river, up to 7.
+fn Game.track(g: Game, cx: i32, cy: i32) -> f32 {
+    let best: f32 = 7.0
+    for y in cy - 6..cy + 6 {
+        for x in cx - 6..cx + 6 {
+            if !inside(x, y) || g.terrain[at(x, y)] < 3 { continue }
+            let d = dist(cx.to_f32(), cy.to_f32(), x.to_f32() + 0.5, y.to_f32() + 0.5)
+            if d < best { best = d }
+        }
+    }
+    best
+}
+
+/// Hills between the towns, in mirrored pairs. Part of each hill's rim breaks off in a cliff that nothing can climb.
+fn Game.raise_hills(mut g: Game, lay: u32) {
+    let made: i32 = 0
+    let hx: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    let hy: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    for i in 0..60i32 {
+        if made >= 4 { break }
+        let x = 9.0 + hash2(i, 1, lay) * 54.0
+        let y = 7.0 + hash2(i, 2, lay) * 28.0
+        let r = 6.4 + hash2(i, 3, lay) * 2.6
+        let sum = x + y
+        // Clear of the rivers, both towns and the hills already made.
+        if sum < 27.0 + r || sum > 117.0 - r { continue }
+        if dist(x, y, 56.0, 16.0) < 12.0 + r || dist(x, y, 16.0, 56.0) < 12.0 + r { continue }
+        if x < r + 2.0 || y < r + 2.0 || x > 70.0 - r { continue }
+        let near = dist(x, y, 72.0 - x, 72.0 - y) < r * 2.0 + 1.0
+        for k in 0..made {
+            let k = k.to_u64()
+            if dist(x, y, hx[k], hy[k]) < r + 9.0 || dist(x, y, 72.0 - hx[k], 72.0 - hy[k]) < r + 9.0 { near = true }
+        }
+        if near { continue }
+        hx[made.to_u64()] = x
+        hy[made.to_u64()] = y
+        made += 1
+        let tall = 38.0 + hash2(i, 4, lay) * 16.0
+        // The cliff faces somewhere between down-left and down-right on screen, so that one of each pair shows its face.
+        let face = 0.2 + hash2(i, 5, lay) * 1.1
+        let nx = face.cos()
+        let ny = face.sin()
+        let edge = r * (0.32 + hash2(i, 6, lay) * 0.12)
+        let long = r * (0.6 + hash2(i, 7, lay) * 0.25)
+        let ri = r.to_i32() + 2
+        for cy in tile(y) - ri..tile(y) + ri + 1 {
+            for cx in tile(x) - ri..tile(x) + ri + 1 {
+                if cx < 0 || cy < 0 || cx > N || cy > N { continue }
+                let dx = cx.to_f32() - x
+                let dy = cy.to_f32() - y
+                let wob = (noise(cx.to_f32() * 0.35, cy.to_f32() * 0.35, lay + 5) - 0.5) * 1.6
+                let d = (dx * dx + dy * dy).sqrt() + wob
+                let h = tall * ease((r - d) / (r * 0.85))
+                if h < 1.0 { continue }
+                h = h * ease((g.track(cx, cy) - 1.2) / 5.0)
+                let out = dx * nx + dy * ny + wob * 0.5
+                let side = std.f32.abs(dy * nx - dx * ny)
+                if out > edge { h = h * (1.0 - 0.8 * ease((long + 1.6 - side) / 1.8)) }
+                let v: u8 = h.to_u8()
+                g.land[corner(cx, cy)] = v
+                g.land[corner(N - cx, N - cy)] = v
+            }
+        }
+    }
+    // Where the land drops too sharply it is bare rock. The road keeps to flat ground.
+    for y in 0..N {
+        for x in 0..N {
+            if g.terrain[at(x, y)] >= 3 { continue }
+            let lo: i32 = 999
+            let hi: i32 = 0
+            for k in 0..4i32 {
+                let h = g.land[corner(x + k % 2, y + k / 2)].to_i32()
+                if h < lo { lo = h }
+                if h > hi { hi = h }
+            }
+            if hi - lo < 22 { continue }
+            g.terrain[at(x, y)] = T_CLIFF
+            g.block[at(x, y)] = WATER_MARK
+            g.occ[at(x, y)] = WATER_MARK
+        }
+    }
+}
+
 pub fn Game.new(seed: u32, autoplay: bool) -> Game {
     let cells = (N * N).to_u64()
     let g = Game {
@@ -158,6 +264,7 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
         block: Vec.filled<u32>(cells, 0)
         occ: Vec.filled<u32>(cells, 0)
         terrain: Vec.filled<u8>(cells, 0)
+        land: Vec.filled<u8>(((N + 1) * (N + 1)).to_u64(), 0)
         fog: Vec.filled<u8>(cells, 0)
         players: [], ais: [], shots: [], events: [], spots: [], fells: []
         heap: []
@@ -173,7 +280,7 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
     g.queues.push([])
     let lay = g.rng
 
-    // Ground: 0 grass, 1 dry grass, 2 meadow, 3 road, 4 water, 5 river bank.
+    // Ground: 0 grass, 1 dry grass, 2 meadow, 3 road, 4 water, 5 river bank, 6 cliff.
     for y in 0..N {
         for x in 0..N {
             let v = noise(x.to_f32() * 0.11, y.to_f32() * 0.11, lay)
@@ -218,6 +325,8 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
             }
         }
     }
+
+    g.raise_hills(lay)
 
     for o in 0..2u32 {
         g.players.push(Player {})
@@ -268,7 +377,7 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
             if dist(fx, fy, 16.0, 56.0) < 11.5 || dist(fx, fy, 56.0, 16.0) < 11.5 { continue }
             let v = noise(fx * 0.17 + 40.0, fy * 0.17 + 9.0, lay ^ 0x55AA)
             let edge = if x < 2 || y < 2 || x > N - 3 || y > N - 3 { 0.25 } else { 0.0 }
-            if v + edge > 0.53 && g.rand(100) < 90 { g.twin(TREE, x, y) }
+            if v + edge > (if g.land[corner(x, y)] > 12 { 0.61 } else { 0.53 }) && g.rand(100) < 90 { g.twin(TREE, x, y) }
         }
     }
     g.update_fog()
@@ -319,11 +428,12 @@ pub fn Game.fits(g: Game, kind: u32, tx: i32, ty: i32, owner: u32, clearing: boo
         for x in tx..tx + n {
             if !inside(x, y) { return false }
             let o = g.occ[at(x, y)]
+            if o == WATER_MARK { return false }
             if o != 0 && !(clearing && g.ents[o.to_u64()].kind == TREE) { return false }
             if owner == BRITISH && !g.ais[0].on && g.fog[at(x, y)] == 0 { return false }
         }
     }
-    true
+    g.level(tx, ty, n)
 }
 
 // ---- pathfinding ---------------------------------------------------------------------------

@@ -15,6 +15,7 @@ for k, (side, up) in {'town': (290, 190), 'barr': (230, 142), 'range': (220, 125
     for c in 'bf': FILMS[k + c] = ('buildings', f'{k} {c} 2', side, up)
 FILMS['farm'] = ('buildings', 'farm b 4', 220, 118)
 for i, up in enumerate([92, 96, 98, 106, 92, 104, 84, 116, 88, 66, 88, 82, 90, 60]): FILMS[f'tree{i}'] = ('trees', f'{i} 0', (up + 24) * 1.08, up)
+for name, side, up in (('bush 0', 76, 44), ('gold 0', 74, 40), ('rock 2', 62, 34), ('crag 1', 104, 62), ('fern 0', 56, 30), ('flower 2', 44, 25), ('reed 0', 56, 40), ('bird0', 54, 42), ('bird1', 50, 40), ('bird2', 66, 48), ('bird3', 64, 46)): FILMS[name.split()[0]] = ('land', name, side, up)
 
 yy, xx = np.mgrid[0:SIDE, 0:SIDE] / SIDE; r = np.clip(np.hypot(xx - .5, (yy - .42) * 1.1) / .72, 0, 1)[..., None]
 BACK = np.array([150, 163, 98]) * (1 - r) + np.array([70, 82, 40]) * r
@@ -25,6 +26,7 @@ def place(im, foot_x, foot_y, up):  # put the picture on the meadow, feet where 
 
 def frame(job):
     name, i = job; prog, what, side, up = FILMS[name]; k = SIDE / side; f = f'{work}/{name}.{i}.raw'
+    if what.startswith('bird'): what += f' {i % 8}'  # one beat of the wings in eight pictures
     cmd = [*what.split(), f, k, i * 360 / N]
     subprocess.run([f'{work}/{prog}', *map(str, cmd)], check=True); d = open(f, 'rb').read(); os.remove(f)
     w, h, half, above = struct.unpack('4i', d[:16]); o = 20
@@ -39,7 +41,7 @@ def figure(job):  # people and animals: a process draws a run of frames
     *_, w, h, oy = struct.unpack('6i', d[:24]); return place(Image.frombytes('RGBA', (w, h), d[24:]), w // 2, oy, up * k)
 
 if __name__ == '__main__':
-    for p in 'render', 'buildings', 'trees': subprocess.run(['g++', '-O3', '-march=native', '-ffast-math', '-o', f'{work}/{p}', f'{here}/{p}.cpp'], check=True)
+    for p in 'render', 'buildings', 'trees', 'land': subprocess.run(['g++', '-O3', '-march=native', '-ffast-math', '-o', f'{work}/{p}', f'{here}/{p}.cpp'], check=True)
     with Pool(int(os.environ.get('JOBS', os.cpu_count()))) as pool:
         for name in only or FILMS:
             if not only and os.path.exists(f'{out}/{name}.webm'): continue

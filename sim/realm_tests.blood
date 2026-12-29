@@ -62,6 +62,33 @@ test "both towns get mirrored land and can reach each other" (seed: u64) {
     assert p[0] == at(53, 12).to_u32()
 }
 
+test "hills are mirrored, and nothing is built or walked on a cliff" (seed: u64) {
+    let g = Game.new(seed.to_u32() + 1, true)
+    let high: i32 = 0
+    for y in 0..N + 1 {
+        for x in 0..N + 1 {
+            let h = g.land[corner(x, y)].to_i32()
+            assert h == g.land[corner(N - x, N - y)].to_i32()
+            if h > high { high = h }
+        }
+    }
+    assert high > 25
+    for y in 0..N {
+        for x in 0..N {
+            if g.terrain[at(x, y)] == T_CLIFF {
+                assert !g.free(x, y)
+                assert !g.can_place(HOUSE, x, y, BRITISH)
+            }
+            if !g.level(x, y, 1) { assert !g.can_place(HOUSE, x, y, BRITISH) }
+        }
+    }
+    // The towns' own land is flat.
+    for d in -6..7i32 {
+        assert g.land[corner(16 + d, 56 - d)] == 0
+        assert g.land[corner(16 + d, 56 + d)] == 0
+    }
+}
+
 test "villagers bring wood home" {
     let g = Game.new(5, false)
     let _ = settle(mut g)
@@ -202,6 +229,7 @@ fn field() -> Game {
         g.occ[i] = 0
         g.fog[i] = 1
     }
+    for i in 0..g.land.len() { g.land[i] = 0 }
     // Someone to play against, or the match is over at once.
     let _ = g.place(HOUSE, FRENCH, 66, 4)
     g

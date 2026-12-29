@@ -153,8 +153,8 @@ pub fn game_events(h: u64, mut out: [i32]) -> u32 {
 @export("game_map")
 pub fn game_map(h: u64, which: u32, mut out: [u8]) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
-    let n = std.num.min(g.fog.len(), out.len())
-    for i in 0..n { out[i] = if which == 0 { g.terrain[i] } else { g.fog[i] } }
+    let n = std.num.min(if which == 2 { g.land.len() } else { g.fog.len() }, out.len())
+    for i in 0..n { out[i] = if which == 0 { g.terrain[i] } else if which == 2 { g.land[i] } else { g.fog[i] } }
     std.hot.box_put<Game>(h, move g)
     n.to_u32()
 }

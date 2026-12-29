@@ -12,8 +12,9 @@ Open `web/index.html` in a browser. No server needed.
 
 - Start with five villagers, a slinger to scout with, and no buildings. Build the Town Centre first, then houses for population.
 - Food comes from berries, deer and farms; wood from trees; gold from mines.
+- The land has hills to cross, cliffs that block the way and two rivers. Buildings need nearly level ground.
 - Villagers struck at work fight back, then return to it: farmers with pitchforks, everyone else with a dagger.
-- **Models** shows every person, building, animal and tree on a turntable. So does a click on a portrait.
+- **Models** shows every person, building, animal, tree and rock on a turntable. So does a click on a portrait.
 - First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade:
   axemen become swordsmen and slingers become archers. Longbows reach further; crossbows hit harder but reload slower.
 - Villagers can garrison the Town Centre (15), barracks and archery range (10 each). From inside they throw rocks,
@@ -33,9 +34,11 @@ Open `web/index.html` in a browser. No server needed.
 | `sim/sim.blood` | The 20 Hz step |
 | `sim/ai.blood` | The French |
 | `sim/api.blood` | What the page can call |
-| `web/art.js` | Sprites and terrain |
+| `web/art.js` | Sprites |
+| `web/ground.js` | Ground, hills and streets |
+| `web/birds.js` | Birds |
 | `web/turn.js` | The turntable |
-| `web/art/` | People, buildings, fire, trees and textures. See [artwork notes](docs/artwork.md) |
+| `web/art/` | People, buildings, land, trees and fire. See [artwork notes](docs/artwork.md) |
 | `web/hud.js` | HUD stone, oak, parchment and map frame, also drawn in code |
 | `tools/figures/` | The 3D models of people, animals, buildings and trees, and their renderers |
 | `web/game.js` | Input, rendering and HUD logic |
