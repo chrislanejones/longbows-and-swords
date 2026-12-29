@@ -7,7 +7,7 @@ const K = { VIL: 1, SWORD: 2, AXE: 3, SLING: 4, ARCH: 5, TOWN: 10, HOUSE: 11, MI
 const NAME = { 1: 'Villager', 2: 'Swordsman', 3: 'Axeman', 4: 'Slinger', 5: 'Longbowman', 10: 'Town Centre', 11: 'House', 12: 'Goat Mill', 13: 'Lumber Camp', 14: 'Mining Camp', 15: 'Farm', 16: 'Barracks', 17: 'Archery Range', 20: 'Tree', 21: 'Gold mine', 22: 'Berry bush', 23: 'Deer', 100: 'Second Age' };
 const BLURB = {
   1: 'Gathers, hunts, farms and builds.', 2: 'Heavy blade. Cuts through archers and buildings.', 3: 'Cheap fighter, good at breaking buildings. Becomes a swordsman in the Second Age.',
-  4: 'Cheap stone-thrower. Becomes a longbowman in the Second Age.', 5: 'Outranges the French crossbow. Useless against buildings.',
+  4: 'Cheap stone-thrower. You start with one: send it scouting. Becomes a longbowman in the Second Age.', 5: 'Outranges the French crossbow. Useless against buildings.',
   10: 'Trains villagers, takes every resource, houses 10. You can have one.', 11: 'Room for 5 more people.', 12: 'Drop-off for food. Needed before you can farm.', 13: 'Drop-off for wood. Put it against the trees.',
   14: 'Drop-off for gold. Put it by the mine.', 15: 'Endless food for one villager. Reseeds itself for 60 wood.', 16: 'Trains axemen, then swordsmen.', 17: 'Trains slingers, then longbowmen.',
   100: 'The one upgrade: every axeman becomes a swordsman and every slinger a longbowman.',
@@ -337,7 +337,7 @@ function setCommands() {
   const start = k => () => { if (!afford(k)) return result([0, ...cost(k)].findIndex((c, i) => i && info[c[2]] < c[0]) && cost(k).find(c => info[c[2]] < c[0])[2]); if (k === K.FARM && !info[22]) return result(8); placing = k; aiming = false; refresh(); };
   const train = (b, k) => () => { if (result(command(5, k, 0, 0, ids(b)))) { Snd.play('ok'); } after(); };
   if (vil) {
-    if (!info[24]) put('Q', K.TOWN, 'Town Centre', start(K.TOWN));
+    if (!info[24]) put('Q', K.TOWN, 'Town', start(K.TOWN));
     [[K.HOUSE, 'W', 'House'], [K.LUMBER, 'E', 'Lumber'], [K.MILL, 'R', 'Mill'], [K.MINE, 'A', 'Mining'], [K.FARM, 'S', 'Farm'], [K.BARR, 'D', 'Barracks'], [K.RANGE, 'F', 'Range']].forEach(([k, key, l]) => put(key, k, l, start(k)));
   } else if (army) {
     put('Q', 'attack', 'Attack', () => { aiming = true; placing = 0; refresh(); }); put('W', 'stop', 'Stop', () => command(3, 0, 0, 0, m.map(e => e.id)));
@@ -400,7 +400,7 @@ function hud() {
   $('food').textContent = info[1]; $('wood').textContent = info[2]; $('gold').textContent = info[3]; $('pop').textContent = info[5] ? `${info[4]}/${info[5]}` : info[4]; $('popbox').classList.toggle('low', info[5] > 0 && info[4] >= info[5]);
   $('agename').textContent = info[6] ? 'Second Age' : info[15] ? 'Advancing…' : 'First Age'; badge('idle', info[8]); badge('touch', info[14]); $('gotown').classList.toggle('off', !info[24]); $('goalarm').classList.toggle('off', !(alarmAt && clock - alarmAt[2] < 15000)); $('ageback').style.width = $('age').offsetWidth + 8 + 'px';
   if (over) { $('goal').hidden = true; return; }
-  const have = k => list.some(e => e.kind === k && e.owner === 0), t = placing ? (touchy ? 'Tap where to build' : `Click where to build the ${NAME[placing].toLowerCase()}. Right-click cancels.`) : aiming ? 'Choose where to attack' : !info[24] ? 'Select your villagers and build a Town Centre' : !have(K.TOWN) || !list.find(e => e.kind === K.TOWN && e.owner === 0).built ? '' : info[17] < 1 && info[0] < 3000 ? 'Send villagers to berries, deer and trees, and train more at the Town Centre' : info[4] >= info[5] && info[5] < 100 ? 'No room for more people: build a house' : '';
+  const have = k => list.some(e => e.kind === k && e.owner === 0), t = placing ? (touchy ? 'Tap where to build' : `Click where to build the ${NAME[placing].toLowerCase()}. Right-click cancels.`) : aiming ? 'Choose where to attack' : !info[24] ? 'Select your villagers and build a Town Centre' : !have(K.TOWN) || !list.find(e => e.kind === K.TOWN && e.owner === 0).built ? '' : info[17] < 1 && info[0] < 3000 ? 'Send villagers to berries, deer and trees, and your slinger out to scout' : info[4] >= info[5] && info[5] < 100 ? 'No room for more people: build a house' : '';
   if (t !== goalText) { goalText = t; $('goal').textContent = t; $('goal').hidden = !t; }
 }
 function refresh() { setCommands(); infoPanel(); hud(); }

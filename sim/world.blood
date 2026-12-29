@@ -218,10 +218,12 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
         let hx: f32 = if o == 0 { 16.0 } else { 56.0 }
         let hy: f32 = if o == 0 { 56.0 } else { 16.0 }
         g.ais.push(Ai { on: autoplay || o == FRENCH, hx, hy })
-        // Six settlers and no roof over their heads: the Town Centre is the first job.
-        for k in 0..6u32 {
+        // Five settlers and no roof over their heads: the Town Centre is the first job.
+        for k in 0..5u32 {
             let _ = g.spawn(VILLAGER, o, hx - 1.2 + (k % 3).to_f32() * 1.2, hy + (k / 3).to_f32() * 1.2)
         }
+        // And a slinger to scout, waiting on the road out of town.
+        let _ = g.spawn(SLINGER, o, hx * 0.9 + 3.6, hy * 0.9 + 3.6)
     }
 
     // Starting resources around the British town; twin() mirrors them for the French.

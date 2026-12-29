@@ -8,7 +8,7 @@ Open `web/index.html` in a browser. No server needed.
 
 ## Rules
 
-- Start with six villagers and no buildings. Build the Town Centre first, then houses for population.
+- Start with five villagers, a slinger to scout with, and no buildings. Build the Town Centre first, then houses for population.
 - Food comes from berries, deer and farms; wood from trees; gold from mines.
 - First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade:
   axemen become swordsmen and slingers become archers. Longbows reach further; crossbows hit harder but reload slower.

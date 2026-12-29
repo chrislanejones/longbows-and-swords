@@ -98,7 +98,7 @@ test "razing the last building ends the match" {
     assert g.over == 1
 }
 
-test "six villagers raise the first Town Centre" {
+test "five villagers and a slinger scout raise the first Town Centre" {
     let g = Game.new(12, false)
     g.step()
     let crew: Vec<u32> = []
@@ -106,6 +106,7 @@ test "six villagers raise the first Town Centre" {
         if g.ents[id].owner == BRITISH { crew.push(id.to_u32()) }
     }
     assert crew.len() == 6
+    for o in 0..2u32 { assert g.count(o, VILLAGER, false) == 5 && g.count(o, SLINGER, false) == 1 }
     assert g.command(4, TOWN.to_i32(), 14, 54, crew) == 0
     assert g.command(4, TOWN.to_i32(), 8, 50, crew) == 9
     for _i in 0..500 { g.step() }
@@ -114,7 +115,7 @@ test "six villagers raise the first Town Centre" {
     assert g.players[0].wood == 200
     // Nobody is walled up inside it.
     for id in g.live {
-        if g.ents[id].kind == VILLAGER { assert g.free(tile(g.ents[id].x), tile(g.ents[id].y)) }
+        if g.ents[id].size == 0 { assert g.free(tile(g.ents[id].x), tile(g.ents[id].y)) }
     }
     // The first villager takes the full training time.
     let town: Vec<u32> = []

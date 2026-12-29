@@ -287,6 +287,16 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
     for u in g.live.clone() {
         let e = g.ents[u]
         if e.owner != o || !is_army(e.kind) || !e.alive { continue }
+        // Until there is an army, the first slinger scouts: a loop from home round the middle of the map.
+        if army < 3 && g.tick < 5000 && !under_attack && e.kind == SLINGER {
+            if e.st == IDLE {
+                let leg = (g.tick / 260) % 4
+                let far: f32 = if leg == 1 || leg == 2 { 0.95 } else { 0.55 }
+                let side: f32 = if leg < 2 { 9.0 } else { -9.0 }
+                g.order_move(u, hx + (36.0 - hx) * far + side, hy + (36.0 - hy) * far + side)
+            }
+            continue
+        }
         k += 1
         let ox = (k % 5).to_f32() * 0.8 - 1.6
         let oy = ((k / 5) % 5).to_f32() * 0.8 - 1.6
