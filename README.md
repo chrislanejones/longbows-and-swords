@@ -6,6 +6,8 @@ compiled to WebAssembly. JavaScript only draws, plays sounds and passes on click
 
 Open `web/index.html` in a browser. No server needed.
 
+![A British village with a timber-framed Town Centre, farms and an archery range](docs/village.webp)
+
 ## Rules
 
 - Start with five villagers, a slinger to scout with, and no buildings. Build the Town Centre first, then houses for population.
@@ -23,7 +25,8 @@ Open `web/index.html` in a browser. No server needed.
 | `sim/sim.blood` | The 20 Hz step |
 | `sim/ai.blood` | The French |
 | `sim/api.blood` | What the page can call |
-| `web/art.js` | Sprites, drawn in code |
+| `web/art.js` | Sprite rendering, unit animation, farms and terrain |
+| `web/art/` | Local building, tree, resource and grass textures. See [artwork notes](docs/artwork.md) |
 | `web/hud.js` | HUD stone, oak, parchment and map frame, also drawn in code |
 | `web/game.js` | Input, rendering and HUD logic |
 | `web/realm.js` | Built output: the wasm as base64 |

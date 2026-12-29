@@ -51,7 +51,7 @@ function read() {
   for (const id of sel) if (!ents.has(id) && !resAt.has(id)) sel.delete(id);
   if (info[9] !== resVer) {
     resVer = info[9]; const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); res = []; resAt = new Map();
-    for (let i = 0; i < m; i++) { const o = { id: r[i * 4], kind: r[i * 4 + 1], x: r[i * 4 + 2] + .5, y: r[i * 4 + 3] + .5, v: r[i * 4] * 7 % 11, res: 1, owner: 2, size: 1 }; res.push(o); resAt.set(o.id, o); }
+    for (let i = 0; i < m; i++) { const o = { id: r[i * 4], kind: r[i * 4 + 1], x: r[i * 4 + 2] + .5, y: r[i * 4 + 3] + .5, v: r[i * 4] * 7 % 18, res: 1, owner: 2, size: 1 }; res.push(o); resAt.set(o.id, o); }
   }
   const s = X.game_shots(H, buf, 6000), q = i32(buf, s * 6); shots = [];
   for (let i = 0; i < s; i++) shots.push([q[i * 6] / 256, q[i * 6 + 1] / 256, q[i * 6 + 2] / 256, q[i * 6 + 3] / 256, q[i * 6 + 4], q[i * 6 + 5]]);
@@ -64,7 +64,7 @@ function events() {
     const [t, a, x, y] = [v[i * 4], v[i * 4 + 1], v[i * 4 + 2] / 16, v[i * 4 + 3] / 16], near = onScreen(x, y);
     if (t === 1) { const k = a >> 2, o = a & 3; if (k < 10) { fx.push({ t: 'body', k, o, x, y, at: clock, life: 9000, flip: Math.random() < .5 }); if (near) Snd.play('die'); } else { fx.push({ t: 'rubble', n: STATS[k].size, x, y, at: clock, life: 40000 }); smoke(x, y, 18, STATS[k].size); if (near) Snd.play('crash'); if (o === 1) say(`French ${NAME[k].toLowerCase()} destroyed`); else if (k !== K.FARM) say(`Your ${NAME[k].toLowerCase()} has fallen`, 1); } }
     if (t === 2 && near) Snd.play('clash'); if (t === 3 && near) Snd.play('bow'); if (t === 8 && near) Snd.play('chop'); if (t === 9 && near) Snd.play('pick'); if (t === 11 && near) Snd.play('hammer');
-    if (t === 12) { fx.push({ t: 'fell', v: a * 7 % 11, x, y, at: clock, life: 1500 }, { t: 'stump', x, y, at: clock, life: 60000 }); if (near) Snd.play('fell'); }
+    if (t === 12) { fx.push({ t: 'fell', v: a * 7 % 18, x, y, at: clock, life: 1500 }, { t: 'stump', x, y, at: clock, life: 60000 }); if (near) Snd.play('fell'); }
     if (t === 4 && a === 0) { const quiet = alarmAt && clock - alarmAt[3] < 20000; alarmAt = [x, y, clock, quiet ? alarmAt[3] : clock]; if (quiet) continue; say('You are under attack! Space takes you there.', 1); Snd.play('alarm'); }
     if (t === 5 && (a & 3) === 0) { say(`${NAME[a >> 2]} finished`); Snd.play('built'); }
     if (t === 6 && (a & 3) === 0) Snd.play('ready');
@@ -134,6 +134,31 @@ function drawUnit(e, x, y) {
   const s = unitSprite(e);
   if (e.flip) { g.save(); g.translate(x, y); g.scale(-1, 1); Art.put(g, s, 0, 0); g.restore(); } else Art.put(g, s, x, y);
 }
+// Redraw only the part of a friendly unit hidden by a roof or canopy.
+// Compositing works on file:// too, where reading back atlas pixels is blocked.
+const mask = document.createElement('canvas');
+mask.width = 80; mask.height = 96;
+const maskG = mask.getContext('2d');
+maskG.setTransform(2, 0, 0, 2, 40, 90);
+function showBehind(units, obstacle, x, y) {
+  for (let i = units.length - 1; i >= 0; i--) {
+    const [unit, ux, uy] = units[i], dx = x - ux, dy = y - uy;
+    if (dy > obstacle.oy) break;
+    if (Math.abs(dx) > obstacle.w / 2 + 8) continue;
+    maskG.clearRect(-20, -45, 40, 48);
+    maskG.save();
+    if (unit.flip) maskG.scale(-1, 1);
+    Art.put(maskG, unitSprite(unit), 0, 0);
+    maskG.restore();
+    maskG.globalCompositeOperation = 'source-in';
+    maskG.fillStyle = sel.has(unit.id) ? '#ffedbbb8' : '#f895644f';
+    maskG.fillRect(-20, -45, 40, 48);
+    maskG.globalCompositeOperation = 'destination-in';
+    Art.put(maskG, obstacle, dx, dy);
+    maskG.globalCompositeOperation = 'source-over';
+    g.drawImage(mask, ux - 20, uy - 45, 40, 48);
+  }
+}
 function drawDeer(e, x, y) {
   if (sel.has(e.id)) ring(x, y, 13, teamRing(2));
   const s = e.hp <= 0 ? Art.deer(3, 0) : Art.deer(e.moving ? 1 : 0, e.moving ? (clock / 60 | 0) % 8 : (clock / 700 + e.id | 0) % 8);
@@ -143,8 +168,8 @@ function drawBuilding(e, x, y) {
   if (sel.has(e.id)) plot(e.x, e.y, e.size, teamRing(e.owner));
   if (!e.built) {
     const p = e.prog / 1000; Art.put(g, Art.site(e.size), x, y); if (p < .12) return;
-    const s = Art.building(e.kind, e.owner), h = Art.HEIGHT[e.kind], foot = e.size * 16 + 14, show = (h + foot + 24) * p, top = s.h - show * 1 ;
-    const cut = Math.max(0, s.oy + foot - 14 - show); g.drawImage(s.c, 0, cut * Art.SS, s.c.width, (s.h - cut) * Art.SS, x - s.ox, y - s.oy + cut, s.w, s.h - cut);
+    const s = Art.building(e.kind, e.owner), h = Art.HEIGHT[e.kind], foot = e.size * 16, show = (h + foot) * p;
+    const cut = Math.max(0, s.oy + foot - show); g.drawImage(s.c, 0, cut * Art.SS, s.c.width, (s.h - cut) * Art.SS, x - s.ox, y - s.oy + cut, s.w, s.h - cut);
     if (p < .95) Art.put(g, Art.scaffold(e.size, Math.round(Math.min(h * .8, 20 + show * .6) / 16) * 16), x, y); return;
   }
   Art.put(g, Art.building(e.kind, e.owner), x, y);
@@ -163,7 +188,7 @@ function draw(dt) {
   g.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cam.x * cam.z), dpr * (viewMid() - cam.y * cam.z));
   g.imageSmoothingQuality = 'medium';
   g.drawImage(groundImg, -N * 32, 0);
-  const l = cam.x - W / 2 / cam.z - 110, r = cam.x + W / 2 / cam.z + 110, t = cam.y - viewMid() / cam.z - 60, b = cam.y + (Hh - viewMid()) / cam.z + 150;
+  const l = cam.x - W / 2 / cam.z - 150, r = cam.x + W / 2 / cam.z + 150, t = cam.y - viewMid() / cam.z - 60, b = cam.y + (Hh - viewMid()) / cam.z + 190;
   const vis = (x, y) => x > l && x < r && y > t && y < b;
   // river glints
   g.lineWidth = 1.3; for (const [wx, wy, p] of glints) { const x = sx(wx, wy), y = sy(wx, wy); if (!vis(x, y)) continue; const a = Math.sin(clock / 700 + p); if (a > .2) { g.strokeStyle = `rgba(222,240,238,${(a - .2) * .55})`; g.beginPath(); g.moveTo(x - 8, y); g.quadraticCurveTo(x + a * 3, y - 3, x + 9, y); g.stroke(); } }
@@ -178,9 +203,23 @@ function draw(dt) {
   for (const o of res) { const x = sx(o.x, o.y), y = sy(o.x, o.y); if (vis(x, y) && fogA[(o.y | 0) * N + (o.x | 0)] < .98) items.push([o.x + o.y, 2, o, x, y]); }
   items.sort((p, q) => p[0] - q[0]);
   drawn = items;
+  const friendly = [];
   for (const [, t, e, x, y, u] of items) {
-    if (t === 0) drawUnit(e, x, y); else if (t === 1) drawBuilding(e, x, y); else if (t === 4) drawDeer(e, x, y);
-    else if (t === 2) { if (sel.has(e.id)) ring(x, y, 17, teamRing(2)); Art.put(g, e.kind === K.TREE ? Art.tree(e.v) : e.kind === K.GOLD ? Art.gold(e.v % 4) : Art.bush(e.v % 4), x + (e.v % 5 - 2) * (e.kind === K.TREE ? 2 : 0), y); }
+    if (t === 0) {
+      drawUnit(e, x, y);
+      if (playing && e.owner === 0) friendly.push([e, x, y]);
+    } else if (t === 1) {
+      drawBuilding(e, x, y);
+      if (e.built) showBehind(friendly, Art.building(e.kind, e.owner), x, y);
+    } else if (t === 4) drawDeer(e, x, y);
+    else if (t === 2) {
+      if (sel.has(e.id)) ring(x, y, 17, teamRing(2));
+      if (e.kind === K.TREE) {
+        const tree = Art.tree(e.v), tx = x + (e.v % 5 - 2) * 2;
+        Art.put(g, tree, tx, y);
+        showBehind(friendly, tree, tx, y);
+      } else Art.put(g, e.kind === K.GOLD ? Art.gold(e.v) : Art.bush(e.v), x, y);
+    }
     else if (e.t === 'puff') { g.globalAlpha = .5 * (1 - u); Art.blob(g, x, y - u * 34, e.r * (1 + u), e.r * (.8 + u), '#a59b88'); g.globalAlpha = 1; }
     else if (e.t === 'fell') { g.save(); g.translate(x, y); g.rotate(Math.min(1, u * 1.9) ** 2.4 * 1.45 * (e.v % 2 ? 1 : -1)); g.globalAlpha = u > .7 ? (1 - u) / .3 : 1; Art.put(g, Art.tree(e.v), 0, 0); g.restore(); }
     else if (e.t === 'body') { g.save(); g.globalAlpha = Math.min(1, (1 - u) * 3); g.translate(x, y); if (e.flip) g.scale(-1, 1); g.translate(9, -3); g.rotate(-Math.min(1, u * 25) * 1.5); Art.put(g, Art.person(e.k, e.o, 0, 0, 0, 0, false), 0, 0); g.restore(); }
@@ -191,7 +230,7 @@ function draw(dt) {
   }
   // bars, rally flags
   for (const [, t, e, x, y] of items) if (t < 2 || t === 4) {
-    const s = sel.has(e.id), tall = e.size ? Art.HEIGHT[e.kind] + e.size * 5 : 37;
+    const s = sel.has(e.id), tall = e.size ? Art.HEIGHT[e.kind] + 12 : 40;
     if (t !== 4 && (s || (e.built && e.hp < e.maxhp && (e.size || e.hp < e.maxhp * .99)))) bar(x, y - tall, e.size ? e.size * 18 : 20, e.hp / e.maxhp);
     if (!e.built) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#e6c65e'); else if (e.size && e.owner === 0 && e.q) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#8fc4e6');
   }
@@ -232,8 +271,22 @@ function pick(px, py) {
   for (let i = drawn.length - 1; i >= 0; i--) { const [, t, e, x, y] = drawn[i]; if ((t === 0 && Math.abs(wx - x) < 9 + pad && wy < y + 4 + pad && wy > y - 34 - pad) || (t === 4 && Math.abs(wx - x) < 14 + pad && wy < y + 5 && wy > y - 26)) return e; }
   for (let i = drawn.length - 1; i >= 0; i--) {
     const [, t, e, x, y] = drawn[i];
-    if (t === 1) { const h = e.size / 2; for (let z = 0; z <= Art.HEIGHT[e.kind] * .6; z += 8) { const [a, b] = [(wx / 32 + (wy + z) / 16) / 2, ((wy + z) / 16 - wx / 32) / 2]; if (Math.abs(a - e.x) < h && Math.abs(b - e.y) < h) return e; } }
-    if (t === 2 && Math.abs(wx - x) < (e.kind === K.TREE ? 13 : 20) && wy < y + 7 && wy > y - (e.kind === K.TREE ? 58 : 22)) return e;
+    const dx = wx - x, up = y - wy;
+    if (t === 1) {
+      if (Math.abs(tx - e.x) < e.size / 2 && Math.abs(ty - e.y) < e.size / 2) return e;
+      const height = Art.HEIGHT[e.kind];
+      if (!e.built && up > (height + e.size * 16) * e.prog / 1000 - e.size * 16) continue;
+      // Only the belfry reaches the upper third of the town centre.
+      if (e.kind === K.TOWN && up > 99) {
+        if (up < height && Math.abs(dx - (e.owner ? 10 : 32)) < 23) return e;
+      } else if (up > 0 && up < height && Math.abs(dx) < e.size * (27 - 12 * (up / height) ** 3)) return e;
+    }
+    if (t === 2 && up > -7) {
+      if (e.kind === K.TREE) {
+        const trunk = dx - (e.v % 5 - 2) * 2, h = Art.treeHeight(e.v);
+        if (Math.abs(trunk) < 11 && up < h * .6 || (trunk / 21) ** 2 + ((up / h - .58) / .39) ** 2 < 1) return e;
+      } else if (Math.abs(dx) < 23 && up < 22) return e;
+    }
   }
   return list.find(e => e.kind === K.FARM && Math.abs(tx - e.x) < 1.5 && Math.abs(ty - e.y) < 1.5) || null;
 }
@@ -327,8 +380,15 @@ function icon(c, k, o, w, h) {
   if (k === 'attack' || k === K.AGE) { const s = Art.person(k === 'attack' ? 3 : 2, 0, k === 'attack' ? 2 : 0, 4, 0, 0, false); q.translate(w / 2 - (k === K.AGE ? 10 : 0), h * .92); q.scale(h / 44, h / 44); Art.put(q, s, 0, 0); if (k === K.AGE) Art.put(q, Art.person(5, 0, 0, 0, 0, 0, false), 18, 0); return; }
   if (k === 'stop') { q.fillStyle = '#c94a35'; q.beginPath(); for (let i = 0; i < 8; i++) q.lineTo(w / 2 + Math.cos((i + .5) * .7854) * h * .34, h / 2 + Math.sin((i + .5) * .7854) * h * .34); q.fill(); return; }
   const big = k >= 10, s = k === K.FARM ? Art.farm(4) : k === K.TREE ? Art.tree(0) : k === K.GOLD ? Art.gold(0) : k === K.BUSH ? Art.bush(0) : k === K.DEER ? Art.deer(0, 0) : big ? Art.building(k, o) : Art.person(k, o, 0, 0, k === 1 ? 1 : 0, 0, false);
-  const n = big && k < 20 ? STATS[k].size : 0, hh = n ? Art.HEIGHT[k] + n * 32 : k === K.TREE ? 76 : k === K.GOLD || k === K.BUSH ? 34 : 38, z = Math.min(h / (hh + 6), w / (n ? n * 64 + 6 : 40));
-  q.translate(w / 2, h / 2 + (n ? (Art.HEIGHT[k]) * z / 2 : hh * z / 2)); q.scale(z, z); if (k === K.MILL) { Art.put(q, s, 0, 0); Art.put(q, Art.millstone(), 0, 7); Art.put(q, Art.goat(1), 20, 17); } else Art.put(q, s, 0, 0);
+  const n = big && k < 20 ? STATS[k].size : 0;
+  const top = k === K.FARM ? 61 : n ? Art.HEIGHT[k] : k === K.TREE ? Art.treeHeight(0) : k >= 21 ? 26 : 35;
+  const bottom = n ? n * 16 : 6;
+  const width = n ? n * 61 : k === K.TREE ? 78 : k === K.GOLD || k === K.BUSH ? 60 : 40;
+  const z = Math.min(h / (top + bottom + 4), w / width);
+  q.translate(w / 2, h / 2 + (top - bottom) * z / 2);
+  q.scale(z, z);
+  Art.put(q, s, 0, 0);
+  if (k === K.MILL) { Art.put(q, Art.millstone(), 0, 7); Art.put(q, Art.goat(1), 20, 17); }
 }
 function setCommands() {
   const m = mine(), has = k => m.some(e => e.kind === k && (e.built || !e.size)), vil = has(1), army = m.some(e => e.kind > 1 && e.kind < 6), C = [];
@@ -440,7 +500,10 @@ function frame(now) {
 }
 function demo() { fresh(true); X.game_step(H, 6200); read(); X.game_events(H, buf, 6400); fogA.fill(0); cam.z = innerWidth < 760 ? .8 : 1.3; lookAt(16, 56); }
 $('keys').innerHTML = (matchMedia('(pointer:coarse)').matches ? [['Tap', 'select, then tap a target'], ['Double-tap', 'all of one kind'], ['Drag', 'move the view'], ['Pinch', 'zoom']] : [['Drag', 'select a group'], ['Right-click', 'move, gather, build, attack'], ['Arrow keys', 'move the view'], ['Wheel', 'zoom'], ['. and ,', 'idle villager, whole army'], ['Ctrl+1 to 9', 'make a group']]).map(([a, b]) => `<li><b>${a}</b> ${b}</li>`).join('');
-$('go').onclick = begin; $('again').onclick = () => { broken = false; begin(); };
+$('go').disabled = true; $('go').onclick = begin; $('again').onclick = () => { broken = false; begin(); };
 document.querySelectorAll('.arm').forEach(c => arms(c, +c.dataset.c)); $('top').style.visibility = $('bar').style.visibility = 'hidden';
-WebAssembly.compile(bytes).then(m => { mod = m; resize(); demo(); requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing }; }, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; });
+Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { mod = m; resize(); demo(); $('go').disabled = false; requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing }; }, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; }).catch(err => {
+  console.error(err);
+  $('go').textContent = 'Could not load the game. Check the web folder and reload.';
+});
 }
