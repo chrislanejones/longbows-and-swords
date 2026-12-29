@@ -1,4 +1,4 @@
-# Longbow & Sword
+# Longbows & Swords
 
 A small Age of Empires II-style RTS: you are the British, the computer is the French. The whole game
 (map, pathfinding, economy, combat, fog, AI) is written in [Blood](https://github.com/anomalyco/blood) and
