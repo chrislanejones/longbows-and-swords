@@ -76,7 +76,7 @@ const Ground = (() => {
       const big = ns(x * .13 + 7, y * .13), mid = ns(x * .5, y * .5 + 90), l = sun * (.8 + big * .24 + mid * .14) * 256, warm = (ns(x * .2 + 33, y * .2 + 8) - .5) * .14; TONE[o * 3] = l * (1 + warm); TONE[o * 3 + 1] = l; TONE[o * 3 + 2] = l * (1 - warm);
       return b;
     }
-    const chunks = new Map(), jobs = [], NX = N * 64 / CW, NY = N * 32 / CH, inside = (cx, cy) => { if (cx < 0 || cy < 0 || cx >= NX || cy >= NY) return false; const X0 = cx * CW - N * 32, Y0 = cy * CH, ax = X0 > 0 ? X0 : X0 + CW < 0 ? -X0 - CW : 0; return Y0 + CH + 60 > ax / 2 && Y0 - 60 < N * 32 - ax / 2; };
+    let begun = false; const chunks = new Map(), jobs = [], NX = N * 64 / CW, NY = N * 32 / CH, inside = (cx, cy) => { if (cx < 0 || cy < 0 || cx >= NX || cy >= NY) return false; const X0 = cx * CW - N * 32, Y0 = cy * CH, ax = X0 > 0 ? X0 : X0 + CW < 0 ? -X0 - CW : 0; return Y0 + CH + 60 > ax / 2 && Y0 - 60 < N * 32 - ax / 2; };
     const ROWB = new Float32Array(VW * VH), SCORE = new Float32Array(M), ACT = new Int32Array(M);
     function compose(g, cx, cy, c0, r0, cn, rn) { // cells c0.. r0.. of a chunk, cn by rn of them
       const w = cn * GX * RES, h = rn * GY * RES, img = g.createImageData(w, h), D = img.data, vw = cn + 1, oc = cx * CW / GX + c0, or = cy * CH / GY + r0, SX = GX * RES, SY = GY * RES, X0 = oc * GX * RES;
@@ -107,15 +107,17 @@ const Ground = (() => {
     }
     const VX = CW / GX, VY = CH / GY;
     function chunk(cx, cy, now) {
-      const key = cy * 100 + cx; let c = chunks.get(key); if (!c) { c = document.createElement('canvas'); c.width = CW * RES; c.height = CH * RES; c.g = c.getContext('2d'); c.left = 8; chunks.set(key, c); for (let i = 0; i < 8; i++) jobs.push([cx, cy, i % 4 * VX / 4, (i >> 2) * VY / 2, VX / 4, VY / 2, c, 1]); }
-      if (now && c.left) for (let i = jobs.length; i-- > 0;) if (jobs[i][6] === c) run(jobs.splice(i, 1)[0]); return c;
+      const key = cy * 100 + cx; let c = chunks.get(key); if (!c) { c = document.createElement('canvas'); c.width = CW * RES; c.height = CH * RES; c.g = c.getContext('2d', { willReadFrequently: true }); c.left = 8; c.g.fillStyle = '#6a7434'; c.g.fillRect(0, 0, c.width, c.height); chunks.set(key, c); for (let i = 0; i < 8; i++) jobs.push([cx, cy, i % 4 * VX / 4, (i >> 2) * VY / 2, VX / 4, VY / 2, c, 1]); }
+      if (c.left) for (let i = jobs.length; i-- > 0 && performance.now() < now;) if (jobs[i][6] === c) run(jobs.splice(i, 1)[0]); return c;
     }
     function run([cx, cy, a, b, w, h, c, first]) { compose(c.g, cx, cy, a, b, w, h); if (first) c.left--; }
-    for (let cy = 0; cy < NY; cy++) for (let cx = 0; cx < NX; cx++) if (inside(cx, cy)) { chunk(cx, cy); }
+    for (let cy = 0; cy < NY; cy++) for (let cx = 0; cx < NX; cx++) if (inside(cx, cy)) chunk(cx, cy, 0);
     return {
-      high, under, crags, raised,
-      // Draws what lies between two corners of the picture; anything there that is not ready is put together first.
-      draw(g, l, t, r, b, sharp) { g.imageSmoothingQuality = sharp ? 'low' : 'medium'; for (let cy = Math.max(0, Math.floor(t / CH)); cy <= Math.min(NY - 1, Math.floor(b / CH)); cy++) for (let cx = Math.max(0, Math.floor((l + N * 32) / CW)); cx <= Math.min(NX - 1, Math.floor((r + N * 32) / CW)); cx++) if (inside(cx, cy)) g.drawImage(chunk(cx, cy, true), cx * CW - N * 32, cy * CH, CW + .3, CH + .3); },
+      // The pieces stay in main memory: on the graphics card alone they would be gone, and the land black, whenever it resets.
+      high, under, crags, raised, drop() { jobs.length = 0; for (const c of chunks.values()) c.width = c.height = 0; chunks.clear(); },
+      // Draws what lies between two corners of the picture; anything there that is not ready is put together
+      // first: all of it for the first picture, after that for a moment in each frame, with plain green until its turn comes.
+      draw(g, l, t, r, b, sharp) { const now = begun ? performance.now() + 14 : Infinity; begun = true; g.imageSmoothingQuality = sharp ? 'low' : 'medium'; for (let cy = Math.max(0, Math.floor(t / CH)); cy <= Math.min(NY - 1, Math.floor(b / CH)); cy++) for (let cx = Math.max(0, Math.floor((l + N * 32) / CW)); cx <= Math.min(NX - 1, Math.floor((r + N * 32) / CW)); cx++) if (inside(cx, cy)) g.drawImage(chunk(cx, cy, now), cx * CW - N * 32, cy * CH, CW + .3, CH + .3); },
       work(ms) { const end = performance.now() + ms; while (jobs.length && performance.now() < end) run(jobs.shift()); return jobs.length; },
       // The town's streets as a picture from above, red for dirt and green for cobbles. Only what changed is laid again.
       pave(d) {

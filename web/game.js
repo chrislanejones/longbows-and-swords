@@ -159,7 +159,7 @@ addEventListener('resize', resize); new ResizeObserver(resize).observe($('bar'))
 
 // ---- drawing ----
 // The fog lies on the land: one spot for every 16 by 8 pixels of the picture, each knowing which part of the map it shows.
-const FW = N * 4 + 3, FH = N * 4 + 3, fogU = new Float32Array(FW * FH), fogV = new Float32Array(FW * FH), fogC = document.createElement('canvas'), fogG = fogC.getContext('2d'); let fogI = null;
+const FW = N * 4 + 3, FH = N * 4 + 3, fogU = new Float32Array(FW * FH), fogV = new Float32Array(FW * FH), fogC = document.createElement('canvas'), fogG = fogC.getContext('2d', { willReadFrequently: true }); let fogI = null;
 function layFog() { for (let r = 0; r < FH; r++) for (let c = 0; c < FW; c++) { const [x, y] = ground.under((c - 1) * 16 - N * 32, (r - 1) * 8), i = r * FW + c; fogU[i] = x - .5; fogV[i] = y - .5; } }
 function drawFog(dt) {
   const k = Math.min(1, dt / 220); for (let i = 0; i < N * N; i++) { const t = fog[i] === 2 ? 0 : fog[i] === 1 ? .42 : 1; fogA[i] += (t - fogA[i]) * k; }
@@ -213,34 +213,35 @@ function drawUnit(e, x, y) {
   if (e.flip) { g.save(); g.translate(x, y); g.scale(-1, 1); Art.put(g, s, 0, 0); g.restore(); } else Art.put(g, s, x, y);
   if (ford(e.x, e.y)) wade(e, x, y);
 }
-// Redraw only the part of a friendly unit hidden by a roof or canopy.
+// The outlines of friendly units hidden by a roof or canopy. All are made on one picture before anything is drawn, each in
+// a slot of its own: going to and fro between two pictures, once per tree, makes the graphics card wait every time.
 // Compositing works on file:// too, where reading back atlas pixels is blocked.
-const mask = document.createElement('canvas');
-mask.width = 160; mask.height = 192;
+const SW = 120, SH = 144, ACROSS = 14, SLOTS = 98, mask = document.createElement('canvas'); mask.width = SW * ACROSS; mask.height = SH * SLOTS / ACROSS;
 const maskG = mask.getContext('2d');
-maskG.setTransform(4, 0, 0, 4, 80, 180);
 const bob = e => LIFT + Math.sin(clock / 900 + e.id) * 4;
 function drawBalloon(e, x, y) {
   g.save(); g.translate(x, y - bob(e)); g.rotate(Math.sin(clock / 1300 + e.id * 2) * .05); Art.put(g, Art.balloon(Math.min(1, e.owner)), 0, 0); g.restore();
 }
-function showBehind(units, obstacle, x, y) {
-  for (let i = units.length - 1; i >= 0; i--) {
-    const [unit, ux, uy] = units[i], dx = x - ux, dy = y - uy;
-    if (dy > obstacle.oy) break;
-    if (Math.abs(dx) > obstacle.w / 2 + 8) continue;
-    maskG.clearRect(-20, -45, 40, 48);
-    maskG.save();
-    if (unit.flip) maskG.scale(-1, 1);
-    Art.put(maskG, unitSprite(unit), 0, 0, true);
-    maskG.restore();
-    maskG.globalCompositeOperation = 'source-in';
-    maskG.fillStyle = sel.has(unit.id) ? '#ffedbbb8' : '#f895644f';
-    maskG.fillRect(-20, -45, 40, 48);
-    maskG.globalCompositeOperation = 'destination-in';
-    Art.put(maskG, obstacle, dx, dy);
-    maskG.globalCompositeOperation = 'source-over';
-    g.drawImage(mask, ux - 20, uy - 45, 40, 48);
+const covers = (t, e) => t === 1 ? e.built && look(e) : t === 5 ? e.s : t === 2 && e.kind === K.TREE && Art.tree(e.v);
+// Gives, for the last thing in front of each hidden unit, the slots to draw once that thing is there.
+function outlines(items) {
+  const units = [], hidden = new Map(), after = new Map(); let used = 0;
+  items.forEach(([, t, e, x, y], n) => {
+    if (t === 0) { if (e.owner === me && e.kind !== K.FLY) units.push([e, x, y]); return; }
+    const o = units.length && covers(t, e); if (!o) return; const ox = t === 2 ? x + leanOf(e.v) : x;
+    for (let i = units.length - 1; i >= 0; i--) { const u = units[i]; if (y - u[2] > o.oy) break; if (Math.abs(ox - u[1]) > o.w / 2 + 8) continue; let h = hidden.get(u); if (!h) { if (hidden.size === SLOTS) continue; hidden.set(u, h = { by: [], n }); } h.by.push([o, ox - u[1], y - u[2]]); h.n = n; }
+  });
+  if (!hidden.size) return after;
+  maskG.setTransform(1, 0, 0, 1, 0, 0); maskG.clearRect(0, 0, mask.width, Math.ceil(hidden.size / ACROSS) * SH);
+  for (const [[unit, ux, uy], h] of hidden) {
+    const a = used % ACROSS * SW, b = (used / ACROSS | 0) * SH; used++;
+    maskG.save(); maskG.setTransform(3, 0, 0, 3, a + SW / 2, b + 135); maskG.beginPath(); maskG.rect(-20, -45, 40, 48); maskG.clip();
+    for (const [o, dx, dy] of h.by) Art.put(maskG, o, dx, dy);
+    maskG.globalCompositeOperation = 'source-in'; if (unit.flip) maskG.scale(-1, 1); Art.put(maskG, unitSprite(unit), 0, 0, true);
+    maskG.fillStyle = sel.has(unit.id) ? '#ffedbbb8' : '#f895644f'; maskG.fillRect(-20, -45, 40, 48); maskG.restore();
+    if (!after.has(h.n)) after.set(h.n, []); after.get(h.n).push([a, b, ux, uy]);
   }
+  return after;
 }
 function drawDeer(e, x, y) {
   if (sel.has(e.id)) ring(x, y, 13, teamRing(2));
@@ -262,7 +263,7 @@ function drawBuilding(e, x, y) {
   if (s.stage > 2) burn(s, x, y, 1 - e.hp / e.maxhp, e.id);
 }
 // Show the lower part of a sprite, up to k of its height.
-function rise(s, x, y, k) { k = Math.min(1, k); if (k <= 0 || !s.img.ok) return; const h = Math.round(s.ph * k), top = s.ph - h; g.drawImage(s.img.img, s.x, s.y + top, s.pw, h, x - s.ox, y - s.oy + top * s.h / s.ph, s.w, s.h * k); }
+function rise(s, x, y, k) { k = Math.min(1, k); if (k <= 0) return; const h = Math.round(s.ph * k), top = s.ph - h; Art.part(g, s, 0, top, s.pw, h, x - s.ox, y - s.oy + top * s.h / s.ph, s.w, s.h * k); }
 // Two flames at a tenth destroyed, half a dozen at a half, the whole place alight at the end.
 function burn(s, x, y, hurt, id) {
   const n = Math.min(s.fires.length / 2, Math.round(1 + hurt * 13)), big = 14 + hurt * 20, order = []; for (let i = 0; i < n; i++) order.push(i); order.sort((a, b) => s.fires[a * 2 + 1] - s.fires[b * 2 + 1]);
@@ -273,12 +274,12 @@ function burn(s, x, y, hurt, id) {
 function ruin(f, x, y, u) {
   const age = clock - f.at, k = Math.min(1, age / 1300), s = at(f.k, f.o, f.x, f.y, 6), old = at(f.k, f.o, f.x, f.y, 5); g.globalAlpha = Math.min(1, (1 - u) * 5) * k; Art.put(g, s, x, y); g.globalAlpha = 1;
   // It gives way at one side first: each slice shakes, drops behind the edge of its own plot and leans out as it goes.
-  if (age < 1700 && old.img.ok) {
+  if (age < 1700 && Art.here(old)) {
     const step = 6, k = old.w / old.pw, half = STATS[f.k].size * 32, left = (f.x * 5 + f.y * 3 | 0) % 2;
     for (let p = 0, i = 0; p < old.pw; p += step, i++) {
       const pw = Math.min(step, old.pw - p), c = (p + pw / 2) * k - old.ox, side = Math.max(-1, Math.min(1, c / half)), late = ((left ? 1 - side : 1 + side) / 2) * 620 + ((i >> 2) * 37 % 11) * 13, t = Math.max(0, (age - late) / 820); if (t >= 1) continue;
       const foot = t ? Math.max(0, half * .84 - Math.abs(c)) * .5 : old.h - old.oy, d = t * t * (old.oy + foot), h = Math.min(old.h, old.oy + foot) - d; if (h <= 0) continue;
-      const shake = t ? side * t * t * 5 : Math.sin(age / 24) * Math.min(1.3, age / 300); g.globalAlpha = 1 - t * t * .7; g.drawImage(old.img.img, old.x + p, old.y, pw, h / k, x + p * k - old.ox + shake, y - old.oy + d, pw * k + 1, h);
+      const shake = t ? side * t * t * 5 : Math.sin(age / 24) * Math.min(1.3, age / 300); g.globalAlpha = 1 - t * t * .7; Art.part(g, old, p, 0, pw, h / k, x + p * k - old.ox + shake, y - old.oy + d, pw * k + 1, h);
     }
     g.globalAlpha = 1;
   }
@@ -357,24 +358,19 @@ function draw(dt) {
   g.globalAlpha = 1;
   items.sort((p, q) => p[0] - q[0]);
   drawn = items;
-  const friendly = [];
+  const behind = playing ? outlines(items) : new Map(); let nth = 0;
   for (const [, t, e, x, y, u] of items) {
     if (t === 0 && e.kind === K.FLY) drawBalloon(e, x, y);
-    else if (t === 0) {
-      drawUnit(e, x, y);
-      if (playing && e.owner === me) friendly.push([e, x, y]);
-    } else if (t === 1) {
-      drawBuilding(e, x, y);
-      if (e.built) showBehind(friendly, look(e), x, y);
-    } else if (t === 4) drawDeer(e, x, y);
-    else if (t === 5) { Art.put(g, e.s, x, y); showBehind(friendly, e.s, x, y); }
+    else if (t === 0) drawUnit(e, x, y);
+    else if (t === 1) drawBuilding(e, x, y);
+    else if (t === 4) drawDeer(e, x, y);
+    else if (t === 5) Art.put(g, e.s, x, y);
     else if (t === 2) {
       if (sel.has(e.id)) ring(x, y, 17, teamRing(2));
       if (e.kind === K.TREE) {
         const tree = Art.tree(e.v), tx = x + leanOf(e.v);
         Art.put(g, tree, tx, y);
         if (fells.has(e.id)) { Art.seg(g, [tx - 4, y - 9], [tx + 4, y - 8], '#5c0f16', 4); Art.seg(g, [tx - 4, y - 9.4], [tx + 4, y - 8.4], '#d83a42', 2.6); } // tied with red cloth: to be felled
-        showBehind(friendly, tree, tx, y);
       } else Art.put(g, e.kind === K.GOLD ? Art.gold(e.v) : Art.bush(e.v), x, y);
     }
     else if (e.t === 'rubble') ruin(e, x, y, u);
@@ -386,6 +382,7 @@ function draw(dt) {
     else if (e.t === 'drop') { const s = u * e.life / 1000; g.globalAlpha = 1 - u * u; Art.blob(g, x + e.vx * s, y + e.vy * s - Math.max(0, 17 + e.up * s - 110 * s * s), e.r, e.r, '#8c1414'); g.globalAlpha = 1; }
     else if (e.t === 'crash') { g.save(); g.translate(x, y - LIFT * (1 - u * u)); g.rotate(u * u * .7); g.scale(1 - u * .35, 1 - u * .3); g.globalAlpha = u > .85 ? (1 - u) / .15 : 1; Art.put(g, Art.balloon(e.o), 0, 0); g.restore(); }
     else if (e.t === 'body') drawBody(e, x, y);
+    const seen = behind.get(nth++); if (seen) for (const [a, b, ux, uy] of seen) g.drawImage(mask, a, b, SW, SH, ux - 20, uy - 45, 40, 48);
   }
   for (const [ax, ay, bx, by, age, dur, how] of shots) {
     const rock = how & 1, from = how & 2 ? LIFT : 0, to = how & 4 ? LIFT + 45 : 0;
@@ -570,7 +567,7 @@ let commands = [], shownKey = '';
 const cost = k => { const s = STATS[k]; return [s.food && [s.food, 'food', 1], s.wood && [s.wood, 'wood', 2], s.gold && [s.gold, 'gold', 3]].filter(Boolean); };
 const afford = k => cost(k).every(([n, , i]) => info[i] >= n);
 function icon(c, k, o, w, h, look = 0) {
-  c.width = w * 2; c.height = h * 2; const q = c.getContext('2d'); q.scale(2, 2);
+  c.width = w * 2; c.height = h * 2; const q = c.getContext('2d', { willReadFrequently: true }); q.scale(2, 2);
   if (k === 'attack' || k === K.AGE) { const z = h / 47; q.translate(w / 2 - (k === K.AGE ? 9 : 0), h * .92); q.scale(z, z); Art.put(q, Art.portrait(k === 'attack' ? 3 : 2, o), 0, 0); if (k === K.AGE) Art.put(q, Art.portrait(5, o), 18, 0); return; }
   if (String(k).startsWith('plan')) { // a small aerial view of the block
     const n = +k.slice(4), p = planOf(n), z = Math.min((w - 6) / (p.w + p.h), (h - 10) / (p.w + p.h) * 2), X0 = w / 2 - (p.w - p.h) * z / 2, Y0 = h * .54 - (p.w + p.h) * z / 4; q.lineJoin = 'round';
@@ -699,7 +696,7 @@ function fresh(auto) {
   boot(); seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me); STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 14, 15, 16, 17, 18, 100]) STATS[k] = stat(k, me);
   X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); X.game_map(H, 2, mapBuf, (N + 1) * (N + 1)); const land = new Uint8Array(X.memory.buffer, mapBuf, (N + 1) * (N + 1)).slice(), woods = new Uint8Array(N * N), hills = [];
   { const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); for (let i = 0; i < m; i++) if (r[i * 4 + 1] === K.TREE) woods[r[i * 4 + 3] * N + r[i * 4 + 2]] = 1; }
-  ground = Ground.make(terrain, land, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (land[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills);
+  if (ground && ground.drop) ground.drop(); ground = Ground.make(terrain, land, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (land[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills);
   glints = []; for (let i = 0; i < N * N; i++) if (terrain[i] === 4 && i % 3 === 0 || terrain[i] === 7) glints.push([i % N + .5, (i / N | 0) + .5, i * 1.7]);
   ents = new Map(); resVer = -1; roadKey = ''; streets = { lanes: [], roads: [] }; sel.clear(); rallies.clear(); groups = {}; fx = []; alarmAt = null; placing = 0; aiming = false; over = asking = asked = false; $('yield').hidden = true; acc = 0; fogA.fill(1); shownKey = whoKey = goalText = '';
   for (const [id, k] of [['gotown', K.TOWN], ['idle', K.VIL], ['touch', K.SWORD]]) icon($(id).querySelector('canvas'), k, me, 34, 34);
@@ -719,7 +716,7 @@ function finish() {
   $('tally').innerHTML = '<tr><th></th><th>' + NATION[me] + '</th><th>' + foe + '</th></tr>' + [['Enemies killed', info[11], info[12]], ['Buildings razed', info[16], info[19]], ['People trained', info[17], info[20]], ['Resources gathered', info[18], info[21]]].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
   setTimeout(() => { $('end').hidden = false; $('again').focus(); }, 1600);
 }
-function arms(c, civ) { c.width = 144; c.height = 168; const q = c.getContext('2d'); Art.shield(q, 72, 80, 5.6, civ); }
+function arms(c, civ) { c.width = 144; c.height = 168; const q = c.getContext('2d', { willReadFrequently: true }); Art.shield(q, 72, 80, 5.6, civ); }
 let last = performance.now(), n = 0, broken = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(100, now - last); last = now; if (broken) return;

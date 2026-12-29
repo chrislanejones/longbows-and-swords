@@ -14,7 +14,7 @@ const Art = (() => {
     if (s) return s;
     const c = document.createElement('canvas');
     c.width = w * SS; c.height = h * SS;
-    const g = c.getContext('2d');
+    const g = c.getContext('2d', { willReadFrequently: true }); // kept in main memory, where a graphics card that resets cannot lose it
     g.scale(SS, SS); g.translate(ox, oy); g.lineCap = g.lineJoin = 'round';
     paint(g);
     s = { c, w, h, ox, oy };
@@ -24,7 +24,7 @@ const Art = (() => {
   function put(g, s, x, y, bare) {
     if (!s.img) return g.drawImage(s.c, x - s.ox, y - s.oy, s.w, s.h);
     if (!bare && !s.bare) put(g, shadow(), x, y);
-    if (s.img.ok) g.drawImage(s.img.img, s.x, s.y, s.pw, s.ph, x - s.ox, y - s.oy, s.w, s.h);
+    part(g, s, 0, 0, s.pw, s.ph, x - s.ox, y - s.oy, s.w, s.h);
   }
 
   // ---- isometric drawing kit: x, y in tiles from the footprint's centre, z in pixels ----
@@ -67,9 +67,38 @@ const Art = (() => {
     g.restore();
   }
 
-  const files = {};
-  function need(name) { // asked for the first time, a sheet starts to load
-    let s = files[name]; if (s) return s; s = files[name] = { img: new Image(), ok: false }; s.img.src = 'art/' + name + '.webp'; s.done = s.img.decode().then(() => { s.ok = true; }, () => {}); return s;
+  // ---- sheets: big pictures with many frames each ----
+  // Unpacked they come to over half a gigabyte, far more than a browser will keep on the graphics card, and it stalls
+  // when asked to. So a frame is cut from its sheet when first drawn, and only frames go to the card. Sheets that are
+  // not always wanted are unpacked as needed; those and the frames idle longest are let go beyond a fixed allowance.
+  const files = {}, SHEETS = 160e6, CUTS = 96e6, frames = new Set(), bench = new OffscreenCanvas(1, 1), knife = bench.getContext('2d', { willReadFrequently: true });
+  let held = 0, cutting = 0, direct = true;
+  const picture = src => { const i = new Image(); i.src = src; return i.decode().then(() => i); };
+  // Fetched, a sheet is unpacked off the main thread. Straight from disk fetching is not allowed, and an image has to do.
+  const get = src => direct ? fetch(src).then(r => { if (!r.ok) throw r.status; return r.blob(); }).catch(() => { direct = false; return picture(src); }) : picture(src);
+  function need(name) { // asked for the first time, a sheet is fetched; those always in use are unpacked too
+    let s = files[name]; if (s) return s;
+    s = files[name] = { src: 'art/' + name + '.webp', raw: null, img: null, ok: false, busy: false, at: 0, keep: !/-(work|load|fall)$|\/[bf][013456]$/.test(name), whole: /^nature\/(trees|land|birds|shade|shadows)|flags|buildings\/shadows|portraits|fire/.test(name), done: null };
+    s.raw = get(s.src); if (s.keep) wake(s); else s.raw.catch(() => { s.raw = null; }); return s;
+  }
+  function wake(s) {
+    if (s.ok || s.busy) return; s.busy = true;
+    s.done = (s.raw = s.raw || get(s.src)).then(r => createImageBitmap(r)).then(b => { s.img = b; s.ok = true; s.busy = false; s.at = performance.now(); if (!s.keep) { held += b.width * b.height * 4; tidy(); } }, () => { s.raw = null; setTimeout(() => { s.busy = false; }, 3000); });
+  }
+  function tidy() {
+    if (held <= SHEETS) return; const now = performance.now();
+    for (const s of Object.values(files).filter(s => s.ok && !s.keep && now - s.at > 1000).sort((a, b) => a.at - b.at)) { held -= s.img.width * s.img.height * 4; s.img.close(); s.img = null; s.ok = false; if (held <= SHEETS * .8) break; }
+  }
+  function trim() { for (const f of [...frames].sort((a, b) => a.at - b.at)) { cutting -= f.pw * f.ph * 4; f.cut.close(); f.cut = null; frames.delete(f); if (cutting <= CUTS * .75) break; } }
+  // Whether a frame can be drawn now. If not, its sheet is on the way.
+  const here = f => !!f.cut || f.img.ok || (wake(f.img), false);
+  // Draws a piece of a frame, given in the sheet's own pixels.
+  function part(g, f, px, py, pw, ph, x, y, w, h) {
+    const s = f.img; if (!f.cut) {
+      if (!s.ok) return wake(s); if (s.whole) return g.drawImage(s.img, f.x + px, f.y + py, pw, ph, x, y, w, h);
+      s.at = performance.now(); if ((cutting += f.pw * f.ph * 4) > CUTS) trim(); bench.width = f.pw; bench.height = f.ph; knife.drawImage(s.img, f.x, f.y, f.pw, f.ph, 0, 0, f.pw, f.ph); f.cut = bench.transferToImageBitmap(); frames.add(f);
+    }
+    f.at = performance.now(); g.drawImage(f.cut, px, py, pw, ph, x, y, w, h);
   }
 
   // ---- buildings: rendered from 3D models by tools/figures, one sheet for each side and stage ----
@@ -82,7 +111,7 @@ const Art = (() => {
     stages.set(key, f); return f;
   }
   // Until its own sheet has arrived a building is shown finished.
-  const settled = (name, civ, stage) => { const f = structure(name, civ, stage); return f.img.ok ? f : structure(name, civ, 2); };
+  const settled = (name, civ, stage) => { const f = structure(name, civ, stage); return here(f) ? f : structure(name, civ, 2); };
   const building = (kind, civ, stage = 2) => settled(NAMES[kind], civ, stage);
   const house = (v, civ, stage = 2) => settled(v === 'tall' ? 'h6' : 'h' + v % 6, civ, stage);
   const farm = stage => settled('farm', 0, stage);
@@ -161,11 +190,11 @@ const Art = (() => {
   // load: 1 grain, 2 wood, 3 gold, 4 berries, 5 meat. anim: 0 idle, 1 walk, 2 act. dir: 0 towards the viewer .. 2 right .. 4 away.
   function person(kind, civ, anim, f, tool, load, dir, look = 0) {
     const set = setOf(kind, civ, look); let a = anim === 2 ? kind === 1 ? tool > 7 ? 7 + tool : 1 + (tool || 1) : 14 : anim === 1 && load ? 8 + load : anim, [group, start] = START[a];
-    if (!need('people/' + set + '-' + group).ok) { a = anim === 1 ? 1 : 0; [group, start] = START[a]; }
-    return frameOf(set + '-' + group, start + (f % FRAMES[a]) * 5 + dir, PEOPLE.scale);
+    const s = frameOf(set + '-' + group, start + (f % FRAMES[a]) * 5 + dir, PEOPLE.scale); if (here(s)) return s;
+    a = anim === 1 ? 1 : 0; [group, start] = START[a]; return frameOf(set + '-' + group, start + (f % FRAMES[a]) * 5 + dir, PEOPLE.scale);
   }
   // Struck down: eight frames from standing to lying still. Nothing until its sheet has loaded.
-  function fallen(kind, civ, f, dir, look = 0) { const name = setOf(kind, civ, look) + '-fall'; return need('people/' + name).ok ? frameOf(name, f * 5 + dir, PEOPLE.scale) : null; }
+  function fallen(kind, civ, f, dir, look = 0) { const s = frameOf(setOf(kind, civ, look) + '-fall', f * 5 + dir, PEOPLE.scale); return here(s) ? s : null; }
   const portrait = (kind, civ, look = 0) => frameOf('portraits', PEOPLE.sets.indexOf(setOf(kind, civ, look)), PEOPLE.big);
   const first = ['portraits', ...[0, 1, 2, 3, 4, 5].map(v => `v${v}b-base`), 's3b-base', 's4b-base', 's3f-base'].map(n => 'people/' + n).concat('buildings/b2', 'buildings/f2', 'buildings/shadows', 'buildings/farm', 'buildings/flags', 'nature/trees', 'nature/shadows', 'nature/land', 'nature/shade', 'nature/birds', 'nature/stag', 'nature/doe', 'nature/goatmill', 'fire');
 
@@ -179,5 +208,5 @@ const Art = (() => {
   const deer = (stag, anim, f, dir) => beast(stag ? 'stag' : 'doe', FROM[anim] + f % PACES[anim] * 8 + dir);
   const goatMill = f => beast('goatmill', f & 127); // once round in 128 steps
 
-  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, person, fallen, haze, balloon, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();

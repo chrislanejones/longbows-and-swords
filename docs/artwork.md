@@ -43,3 +43,9 @@ Birds are for looks only (`web/birds.js`): rooks, doves and geese cross the map,
 ### Turntable
 
 The Models button, or a click on the portrait of whatever is selected, opens the turntable (`web/turn.js`). Each film is one VP9 WebM of a full turn with a key picture every second, so that dragging can wind it to any angle.
+
+## Memory
+
+Unpacked, the sheets come to over 500 MB, more than Chrome will keep on the graphics card at once. `web/art.js` therefore cuts each frame from its sheet when it is first drawn and sends only frames to the card. Sheets and frames that have been idle longest are dropped beyond a fixed allowance (`SHEETS` and `CUTS`).
+
+The ground, the icons and the small painted sprites are canvases made with `willReadFrequently`, which keeps them in main memory. Without it they live only on the graphics card and turn black if it resets.

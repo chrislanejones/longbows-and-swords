@@ -49,7 +49,7 @@ const Hud = (() => {
 
   // The gilded diamond round the map; the map canvas sits on top of its opening.
   function frame(c, mw, mh) {
-    const d = 2, W = c.clientWidth, H = c.clientHeight; if (!W) return; c.width = W * d; c.height = H * d; const g = c.getContext('2d'); g.scale(d, d); g.translate(W / 2, H / 2);
+    const d = 2, W = c.clientWidth, H = c.clientHeight; if (!W) return; c.width = W * d; c.height = H * d; const g = c.getContext('2d', { willReadFrequently: true }); g.scale(d, d); g.translate(W / 2, H / 2);
     const path = k => { g.beginPath(); g.moveTo(0, -mh / 2 - k); g.lineTo(mw / 2 + 2 * k, 0); g.lineTo(0, mh / 2 + k); g.lineTo(-mw / 2 - 2 * k, 0); g.closePath(); };
     const ring = (k, w, col) => { path(k); g.lineWidth = w; g.strokeStyle = col; g.stroke(); };
     g.lineJoin = 'miter'; g.miterLimit = 8; g.save(); g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 10; g.shadowOffsetY = 3; path(20); g.fillStyle = '#1d1208'; g.fill(); g.restore();
