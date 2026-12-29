@@ -14,6 +14,8 @@ Open `web/index.html` in a browser. No server needed.
 - Food comes from berries, deer and farms; wood from trees; gold from mines.
 - First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade:
   axemen become swordsmen and slingers become archers. Longbows reach further; crossbows hit harder but reload slower.
+- Villagers can garrison the Town Centre (15), barracks and archery range (10 each). From inside they throw rocks,
+  or shoot arrows in the Second Age. The French do the same when raided.
 - You win when every French building is gone.
 
 ## Layout

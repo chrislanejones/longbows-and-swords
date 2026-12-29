@@ -128,3 +128,66 @@ test "five villagers and a slinger scout raise the first Town Centre" {
     for _i in 0..40 { g.step() }
     assert g.players[0].trained == 1
 }
+
+test "villagers shelter in a building, fight from it and go back to work" {
+    let g = Game.new(8, false)
+    let town = settle(mut g)
+    let house = g.place(HOUSE, BRITISH, 20, 58)
+    let crew: Vec<u32> = []
+    for id in g.live {
+        if g.ents[id].kind == VILLAGER && g.ents[id].owner == BRITISH { crew.push(id.to_u32()) }
+    }
+    let v = crew[0].to_u64()
+    let tree = g.find_resource(TREE, 16.0, 56.0, 30.0, BRITISH)
+    g.order_gather(v, tree)
+    // Houses, mills and camps give no shelter.
+    assert g.command(9, 0, 0, house.to_i32(), crew) == 5
+    for k in [HOUSE, MILL, LUMBER, MINING, FARM] { assert room_in(k) == 0 }
+    assert g.command(9, 0, 0, town.to_i32(), crew) == 0
+    for _i in 0..200 { g.step() }
+    assert g.ents[town].held == 5
+    assert g.players[0].pop == 6
+    // Rocks from the windows bring a lone axeman down; nobody inside is hurt.
+    let foe = g.spawn(AXEMAN, FRENCH, 19.0, 56.0)
+    for _i in 0..400 { g.step() }
+    assert !g.ents[foe].alive
+    for id in crew { assert g.ents[id.to_u64()].hp == 30 }
+    // Sent out, the woodcutter returns to the trees.
+    let site: Vec<u32> = [town.to_u32()]
+    assert g.command(10, 0, 0, 0, site) == 0
+    assert g.ents[town].held == 0
+    assert g.ents[v].st == GATHER && g.ents[v].hold == 0
+    assert g.free(tile(g.ents[v].x), tile(g.ents[v].y))
+}
+
+test "a falling building turns its garrison out alive, and a full one takes no more" {
+    let g = Game.new(8, false)
+    let hall = g.place(BARRACKS, BRITISH, 20, 58)
+    for i in 0..12i32 { 
+        let (x, y) = g.nearest_free(24, 57 + i % 4)
+        let _ = g.spawn(VILLAGER, BRITISH, x.to_f32() + 0.5, y.to_f32() + 0.5)
+    }
+    for id in g.live.clone() {
+        if g.ents[id].kind == VILLAGER && g.ents[id].owner == BRITISH { let _ = g.order_garrison(id, hall) }
+    }
+    for _i in 0..300 { g.step() }
+    assert g.ents[hall].held == 10
+    g.kill(hall)
+    let n: i32 = 0
+    for id in g.live {
+        let e = g.ents[id]
+        if e.kind != VILLAGER || e.owner != BRITISH { continue }
+        assert e.alive && e.hold == 0 && g.free(tile(e.x), tile(e.y))
+        n += 1
+    }
+    assert n == 17
+}
+
+test "a villager at the far edge of the next tile still reaches the door" {
+    let g = Game.new(8, false)
+    let hall = g.place(BARRACKS, BRITISH, 20, 58)
+    let v = g.spawn(VILLAGER, BRITISH, 19.02, 59.5)
+    assert g.order_garrison(v, hall) == 0
+    for _i in 0..60 { g.step() }
+    assert g.ents[v].hold == hall
+}

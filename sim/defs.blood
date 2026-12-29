@@ -39,6 +39,8 @@ pub const ATTACK: u32 = 2
 pub const GATHER: u32 = 3
 pub const RETURN: u32 = 4
 pub const BUILD: u32 = 5
+/// Walking to shelter in a building, or already inside it.
+pub const GARRISON: u32 = 6
 
 pub const EV_DEATH: i32 = 1
 pub const EV_HIT: i32 = 2
@@ -107,6 +109,17 @@ pub fn is_building(k: u32) -> bool { k >= 10 && k <= 17 }
 pub fn is_resource(k: u32) -> bool { k >= 20 && k <= 23 }
 pub fn is_blade(k: u32) -> bool { k == SWORDSMAN || k == AXEMAN }
 pub fn is_bow(k: u32) -> bool { k == SLINGER || k == ARCHER }
+
+/// How many villagers can shelter in a building and fight from it.
+pub fn room_in(k: u32) -> i32 {
+    if k == TOWN { 15 } else if k == BARRACKS || k == RANGE { 10 } else { 0 }
+}
+
+/// Villagers inside throw rocks in the first age and shoot arrows in the second: (reach from the walls, damage).
+pub const SHELTER_CD: i32 = 55
+/// How many the computer keeps indoors during a raid.
+pub const SHELTER_AI: i32 = 5
+pub fn shelter_shot(feudal: bool) -> (f32, i32) { if feudal { (6.0, 5) } else { (4.5, 3) } }
 
 /// What a soldier turns into when its side reaches the second age.
 pub fn upgraded(k: u32) -> u32 {
@@ -190,6 +203,9 @@ pub struct Ent {
     pub rtgt: u64 = 0
     pub rally: bool = false
     pub seen: bool = false
+    /// The building a villager is inside, and how many are inside a building.
+    pub hold: u64 = 0
+    pub held: i32 = 0
 }
 
 @derive(Copy)
@@ -203,6 +219,8 @@ pub struct Shot {
     pub dmg: i32
     pub t: i32 = 0
     pub dur: i32
+    /// Drawn as a stone instead of an arrow.
+    pub rock: bool = false
 }
 
 @derive(Copy)
