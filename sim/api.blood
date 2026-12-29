@@ -3,9 +3,10 @@ namespace realm
 
 pub const ENT_STRIDE: u64 = 21
 
+/// A new match. `side` is who the player leads: 0 the British, 1 the French.
 @export("game_new")
-pub fn game_new(seed: u32, autoplay: u32) -> u64 {
-    std.hot.box_new<Game>(Game.new(seed, autoplay != 0))
+pub fn game_new(seed: u32, autoplay: u32, side: u32) -> u64 {
+    std.hot.box_new<Game>(Game.new_as(seed, autoplay != 0, if side == FRENCH { FRENCH } else { BRITISH }))
 }
 
 @export("game_free")
@@ -22,12 +23,12 @@ pub fn game_step(h: u64, n: u32) -> i32 {
     t
 }
 
-/// Resources, population, age and result for the HUD, plus the end-of-game tallies.
+/// The player's resources, population and age, the result (1 the British won, 2 the French), and the rival's tallies, plus the end-of-game tallies.
 @export("game_info")
 pub fn game_info(h: u64, mut out: [i32]) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
-    let p = g.players[0]
-    let f = g.players[1]
+    let p = g.players[g.me]
+    let f = g.players[1 - g.me]
     let idle: i32 = 0
     let army: i32 = 0
     let foes: i32 = 0
@@ -37,8 +38,8 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
     for id in g.live {
         let e = g.ents[id]
         if !e.alive { continue }
-        if e.owner == FRENCH && is_building(e.kind) && e.kind != FARM { foes += 1 }
-        if e.owner != BRITISH { continue }
+        if e.owner == 1 - g.me && is_building(e.kind) && e.kind != FARM { foes += 1 }
+        if e.owner != g.me { continue }
         if e.kind == VILLAGER && e.st == IDLE && !e.mason { idle += 1 }
         if is_army(e.kind) { army += 1 }
         if e.kind == MILL && e.built { mill = 1 }
@@ -64,7 +65,7 @@ fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
     let row: [i32; 21] = [
         id.to_i32(), e.kind.to_i32(), e.owner.to_i32(), (e.x * 256.0).to_i32(), (e.y * 256.0).to_i32(),
         e.hp, e.maxhp, e.st.to_i32(), (e.dx * 100.0).to_i32(), (e.dy * 100.0).to_i32(),
-        if e.size > 0 { if e.owner == BRITISH { e.held } else { 0 } } else { e.carry }, e.ckind.to_i32(), if e.size > 0 && (q > 0 || !e.built) { e.prog * 1000 / need } else { 0 },
+        if e.size > 0 { if e.owner == g.me { e.held } else { 0 } } else { e.carry }, e.ckind.to_i32(), if e.size > 0 && (q > 0 || !e.built) { e.prog * 1000 / need } else { 0 },
         if e.built { 1 } else { 0 }, e.amount, e.size, q.to_i32(),
         if e.moving { 1 } else { 0 }, e.cd, if e.rally { 1 } else { 0 }, if e.fork { 1 } else { 0 },
     ]
@@ -79,7 +80,7 @@ pub fn game_ents(h: u64, mut out: [i32]) -> u32 {
     for id in g.live {
         let e = g.ents[id]
         if !e.alive || e.hold != 0 || (n + 1) * ENT_STRIDE > out.len() { continue }
-        if e.owner == FRENCH && !(g.sees(id) || (e.size > 0 && e.seen)) { continue }
+        if e.owner == 1 - g.me && !(g.sees(id) || (e.size > 0 && e.seen)) { continue }
         write_ent(g, id, mut out, n * ENT_STRIDE)
         n += 1
     }
@@ -181,8 +182,8 @@ pub fn game_queue(h: u64, id: u32, mut out: [i32]) -> u32 {
 @export("game_can_place")
 pub fn game_can_place(h: u64, kind: u32, tx: i32, ty: i32) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
-    let ok = g.can_place(kind, tx, ty, BRITISH)
-    let after = !ok && g.fits(kind, tx, ty, BRITISH, true)
+    let ok = g.can_place(kind, tx, ty, g.me)
+    let after = !ok && g.fits(kind, tx, ty, g.me, true)
     std.hot.box_put<Game>(h, move g)
     // 2: fits once the trees are cleared.
     if ok { 1 } else if after { 2 } else { 0 }
@@ -263,16 +264,16 @@ pub fn game_command(h: u64, op: u32, a: i32, b: i32, c: i32, ids: [u32]) -> i32 
 
 pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) -> i32 {
     if g.over != 0 { return 5 }
-    if op == 13 { return g.ring_bell(BRITISH) }
+    if op == 13 { return g.ring_bell(g.me) }
     if op == 14 {
-        g.give_up(BRITISH)
+        g.give_up(g.me)
         g.update_fog()
         return 0
     }
     let mine: Vec<u64> = []
     for raw in ids {
         let id = raw.to_u64()
-        if g.alive(id) && g.ents[id].owner == BRITISH && g.ents[id].hold == 0 { mine.push(id) }
+        if g.alive(id) && g.ents[id].owner == g.me && g.ents[id].hold == 0 { mine.push(id) }
     }
     if mine.len() == 0 { return 5 }
     if op == 4 {
@@ -280,10 +281,10 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         if !is_building(kind) || kind == APARTMENT { return 5 }
         if kind == TOWN && g.has_town() { return 9 }
         if kind == FARM && g.count_built(MILL) == 0 { return 8 }
-        let s = g.short_of(BRITISH, kind)
+        let s = g.short_of(g.me, kind)
         if s != 0 { return s }
-        if !g.can_place(kind, b, c, BRITISH) { return 5 }
-        let site = g.found(kind, BRITISH, b, c)
+        if !g.can_place(kind, b, c, g.me) { return 5 }
+        let site = g.found(kind, g.me, b, c)
         for id in mine {
             if g.ents[id].kind == VILLAGER { g.order_build(id, site) }
         }
@@ -305,7 +306,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
     }
     if op == 8 {
         for id in mine {
-            g.players[0].lost += if is_unit(g.ents[id].kind) { 1 } else { 0 }
+            g.players[g.me].lost += if is_unit(g.ents[id].kind) { 1 } else { 0 }
             g.kill(id)
         }
         return 0
@@ -381,7 +382,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         if t != 0 && op == 1 {
             let o = g.ents[t]
             // Those who cannot reach a balloon just walk to where it hangs.
-            if o.owner == FRENCH && can_hit(e.kind, o.kind) {
+            if o.owner == 1 - g.me && can_hit(e.kind, o.kind) {
                 g.order_attack(id, t)
                 continue
             }
@@ -426,7 +427,7 @@ fn Game.reset_for_delivery(mut g: Game, id: u64, t: u64) {
 
 fn Game.has_town(g: Game) -> bool {
     for id in g.live {
-        if g.ents[id].owner == BRITISH && g.ents[id].alive && g.ents[id].kind == TOWN { return true }
+        if g.ents[id].owner == g.me && g.ents[id].alive && g.ents[id].kind == TOWN { return true }
     }
     false
 }
@@ -434,7 +435,7 @@ fn Game.has_town(g: Game) -> bool {
 fn Game.count_built(g: Game, kind: u32) -> i32 {
     let n: i32 = 0
     for id in g.live {
-        if g.ents[id].owner == BRITISH && g.ents[id].alive && g.ents[id].built && g.ents[id].kind == kind { n += 1 }
+        if g.ents[id].owner == g.me && g.ents[id].alive && g.ents[id].built && g.ents[id].kind == kind { n += 1 }
     }
     n
 }

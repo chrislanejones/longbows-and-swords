@@ -802,7 +802,7 @@ fn Game.lookout(mut g: Game, id: u64) {
     let e = g.ents[id]
     let best: f32 = 99999.0
     // The computer keeps no map of what it has seen, so its spy wanders.
-    let tries: i32 = if e.owner == BRITISH { 24 } else { 1 }
+    let tries: i32 = if e.owner == g.me { 24 } else { 1 }
     for _i in 0..tries {
         let x = 4 + g.rand(N - 8)
         let y = 4 + g.rand(N - 8)
@@ -1181,7 +1181,7 @@ pub fn Game.mason_next(mut g: Game, id: u64) {
     let keep: Vec<Spot> = []
     for s in g.spots {
         // Something else was built there since.
-        if g.fits(s.kind, s.tx, s.ty, BRITISH, true) { keep.push(s) }
+        if g.fits(s.kind, s.tx, s.ty, g.me, true) { keep.push(s) }
     }
     g.spots = move keep
     let left: Vec<Fell> = []
@@ -1196,8 +1196,8 @@ pub fn Game.mason_next(mut g: Game, id: u64) {
     let jobs: Vec<(f32, bool, u64)> = []
     for i in 0..g.spots.len() {
         let s = g.spots[i]
-        if !g.can_place(s.kind, s.tx, s.ty, BRITISH) || !g.street_clear(s) { continue }
-        if g.short_of(BRITISH, s.kind) != 0 {
+        if !g.can_place(s.kind, s.tx, s.ty, g.me) || !g.street_clear(s) { continue }
+        if g.short_of(g.me, s.kind) != 0 {
             poor = true
             continue
         }
@@ -1238,7 +1238,7 @@ pub fn Game.mason_next(mut g: Game, id: u64) {
             let n = g.spots.len() - 1
             g.spots[what] = g.spots[n]
             g.spots.truncate(n)
-            let site = g.found(s.kind, BRITISH, s.tx, s.ty)
+            let site = g.found(s.kind, g.me, s.tx, s.ty)
             g.order_build(id, site)
         } else {
             let t = g.ents[what]
@@ -1294,7 +1294,7 @@ pub fn Game.mark_block(mut g: Game, n: i32, x: i32, y: i32) -> i32 {
     for j in 0..n {
         for i in 0..n {
             let s = Spot { tx: x + plan_col(i), ty: y + plan_row(j), kind: plan_kind(n, i, j), plan: g.plans }
-            if !g.fits(s.kind, s.tx, s.ty, BRITISH, true) { continue }
+            if !g.fits(s.kind, s.tx, s.ty, g.me, true) { continue }
             let clash = false
             for o in g.spots {
                 if iabs(o.tx - s.tx) < 2 && iabs(o.ty - s.ty) < 2 { clash = true }
@@ -1479,7 +1479,7 @@ fn Game.census(mut g: Game) {
             if g.queues[id].len() > 0 && e.prog > 0 && e.built && g.queues[id][0] != AGE_UP { pop += 1 }
         }
         g.players[o].pop = pop
-        g.players[o].cap = std.num.min(cap, if o == BRITISH { POP_PLAYER } else { POP_MAX })
+        g.players[o].cap = std.num.min(cap, if o == g.me { POP_PLAYER } else { POP_MAX })
     }
     if g.over == 0 {
         if standing[1] == 0 && (g.players[1].settled || hands[1] == 0) {
@@ -1549,7 +1549,7 @@ pub fn Game.step(mut g: Game) {
             if e.mason && (g.tick + id.to_i32()) % 20 == 0 { g.mason_next(id) }
             if is_army(e.kind) && (g.tick + (id % 8).to_i32()) % 8 == 0 {
                 let t = g.acquire(id, stats(e.kind).los)
-                if t != 0 && !(is_building(g.ents[t].kind) && e.owner == BRITISH) { g.order_attack(id, t) }
+                if t != 0 && !(is_building(g.ents[t].kind) && e.owner == g.me) { g.order_attack(id, t) }
             }
         } else if e.st == MOVE {
             if e.amove && (g.tick + (id % 8).to_i32()) % 8 == 0 {

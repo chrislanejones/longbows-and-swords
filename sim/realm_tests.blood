@@ -681,3 +681,49 @@ test "the spy mostly misses" {
     assert hits > 0
     assert hits * 3 < thrown
 }
+
+test "leading the French puts the computer in charge of the British, and nothing else changes hands" {
+    let g = Game.new_as(5, false, FRENCH)
+    assert g.ais[BRITISH].on && g.ais[BRITISH].easy
+    assert !g.ais[FRENCH].on
+    // The player sees the French corner, not the British one.
+    assert g.fog[at(56, 16)] == 2
+    assert g.fog[at(16, 56)] == 0
+    let mine: Vec<u32> = []
+    let theirs: Vec<u32> = []
+    for id in g.live {
+        if g.ents[id].kind != VILLAGER { continue }
+        if g.ents[id].owner == FRENCH { mine.push(id.to_u32()) } else { theirs.push(id.to_u32()) }
+    }
+    // Orders reach the French and only the French.
+    assert g.command(1, 50 * 256, 22 * 256, 0, theirs) == 5
+    assert g.command(4, TOWN.to_i32(), 54, 14, mine) == 0
+    for _i in 0..2400 { g.step() }
+    assert g.players[FRENCH].settled
+    assert g.players[BRITISH].settled
+    let v = g.players[FRENCH].cap
+    assert v == 10
+    assert g.command(14, 0, 0, 0, []) == 0
+    assert g.over == 1
+}
+
+test "a block of houses is built and paid for by whichever side the player leads" {
+    let g = Game.new_as(5, false, FRENCH)
+    g.ais[0].on = false
+    let _ = g.place(TOWN, FRENCH, 54, 14)
+    g.players[1].settled = true
+    g.players[1].wood = 2000
+    let mine: Vec<u32> = []
+    for id in g.live { if g.ents[id].kind == VILLAGER && g.ents[id].owner == FRENCH { mine.push(id.to_u32()) } }
+    let before = g.players[0].wood
+    assert g.command(11, 2, 58, 18, mine) == 0
+    for _i in 0..2400 { g.step() }
+    let homes: i32 = 0
+    for id in g.live {
+        if g.ents[id].kind != HOUSE { continue }
+        assert g.ents[id].owner == FRENCH
+        homes += 1
+    }
+    assert homes > 0
+    assert g.players[0].wood == before
+}
