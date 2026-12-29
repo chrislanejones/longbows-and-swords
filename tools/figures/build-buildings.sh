@@ -1,0 +1,12 @@
+#!/bin/sh
+# Render every building at each stage of being raised, burnt and ruined, and pack them for the page. Takes a few minutes.
+# Needs g++, python3, Pillow and numpy.
+set -eu
+here=$(cd "$(dirname "$0")" && pwd); web=$here/../../web; raw=${1:-$here/../../build/buildings}; export SCALE=3
+mkdir -p "$raw"; g++ -O3 -march=native -ffast-math -o "$raw/render" "$here/buildings.cpp"
+{
+  for n in town barr range mill lumber mine h0 h1 h2 h3 h4 h5 h6; do for c in b f; do for s in 0 1 2 3 4 5 6; do echo "$n $c $s"; done; done; done
+  for s in 0 1 2 3 4; do echo "farm b $s"; done
+} | xargs -P "$(nproc)" -L 1 sh -c '"$0/render" "$1" "$2" "$3" "$0/$1.$2.$3.raw" "$SCALE"' "$raw"
+python3 "$here/pack_buildings.py" "$raw" "$web"
+python3 "$here/fire.py" "$web"

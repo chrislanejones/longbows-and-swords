@@ -31,9 +31,10 @@ Open `web/index.html` in a browser. No server needed.
 | `sim/sim.blood` | The 20 Hz step |
 | `sim/ai.blood` | The French |
 | `sim/api.blood` | What the page can call |
-| `web/art.js` | Sprite rendering, unit animation, farms and terrain |
-| `web/art/` | Local building, tree, resource and grass textures. See [artwork notes](docs/artwork.md) |
+| `web/art.js` | Sprites, animals and terrain |
+| `web/art/` | People, buildings, fire, trees and textures. See [artwork notes](docs/artwork.md) |
 | `web/hud.js` | HUD stone, oak, parchment and map frame, also drawn in code |
+| `tools/figures/` | The 3D models of people and buildings, and their renderers |
 | `web/game.js` | Input, rendering and HUD logic |
 | `web/realm.js` | Built output: the wasm as base64 |
 

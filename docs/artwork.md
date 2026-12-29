@@ -1,26 +1,30 @@
 # Battlefield artwork
 
-The game loads six local WebP files from `web/art/` and caches sprites at twice their world size. Keep the folder beside `art.js` when copying the playable page. No asset build step or server is required.
+The game loads local WebP sheets from `web/art/`. Keep the folder beside `art.js` when copying the playable page. No server is required.
 
-The two town sheets contain a Town Centre, house, barracks and archery range in reading order. The workshop sheet contains the grain store for the goat mill, lumber camp and mining camp, with the British row above the French row. The mill mechanism and goat are drawn separately so they can move. The building rectangles in `web/art.js` specify the source crop followed by the width, height and bottom edge in world pixels. Check these rectangles after replacing any sheet. The bottom edge is measured from the centre of the building's footprint.
+## People and buildings
 
-Trees and resources use three columns and two rows. The grass texture is tiled under a seeded terrain layer that supplies colour variation and blends into roads and riverbanks. Units, animals, fields, construction stages and effects are drawn in code.
+Villagers, soldiers and buildings are 3D models, defined in code and rendered to sprite sheets by the programs in `tools/figures/`. Both use the game's own camera: 30 degrees down, sun from the upper left.
+
+| Path | What |
+|---|---|
+| `tools/figures/render.cpp` | People: posed bodies, clothes, tools and weapons |
+| `tools/figures/build.sh` | Renders them all, about 15 minutes on 4 cores, into `web/art/people/` and `web/people.js` |
+| `tools/figures/buildings.cpp` | Buildings, with real walls, frames, rafters and tiles inside |
+| `tools/figures/build-buildings.sh` | Renders them all, about 3 minutes, into `web/art/buildings/` and `web/buildings.js` |
+| `tools/figures/fire.py` | The looping flames and smoke in `web/art/fire.webp` |
+
+Each person has 5 facings, mirrored to make 8. Each building has 7 stages: 10%, 50% and 100% built, 10%, 50% and 100% destroyed, and rubble. `web/buildings.js` also lists where each stage burns. Shadows have a sheet of their own, so that they lie on the ground under everything else. The first sheets load before play; the rest follow in the background.
+
+To add a building, write its function in `buildings.cpp`, name it in `main`, then add the name to `build-buildings.sh`, `pack_buildings.py` and `NAMES` in `web/art.js`.
+
+## Nature
+
+Trees and resources use three columns and two rows. The grass texture is tiled under a seeded terrain layer that supplies colour variation and blends into roads and riverbanks. Deer, the goat and its mill are drawn in code.
 
 ## Source prompts
 
 These original sheets and the meadow texture were generated with the built-in image generation tool, then encoded as WebP. The sheets use transparency. New generations can differ in framing, including the space between sprites.
-
-### british.webp
-
-Original sprite atlas for a realistic medieval historical strategy game. Transparent background, true RGBA. Square canvas. EXACTLY FOUR separate building sprites in a perfectly regular 2 by 2 grid of equal square cells, one per quadrant. Each is completely visible with clear transparent margins on every side, gaps down center and across middle. No overlap. No writing, numbers, borders, humans, trees, outlines, glow, bevels or bases. Each is a beautiful highly detailed realistic prerendered miniature, natural materials with fine highlights and strong deep shadows under eaves, crisp intricate roof texture. Same orthographic isometric camera for all four looking DOWN from 30 degrees elevation, two sides equally visible, 2:1 diamond footprints. Upper left warm sunlight, right walls in cool shade. Center each sprite in its quadrant, maximize its size. Have uneven, feathered patches of brown packed earth with a few tufts of weeds hugging each foundation, no platforms. 14th century English market town, weathered rich rust-red clay tiled roofs, chunky dark oak half-timbering, warm ivory lime plaster, rough stone footings, scarlet banners with simple white crosses. TOP LEFT: imposing civic town centre, stately medieval guildhall with a massively tall square belfry with pointed roof and streaming faction pennant, connected wings, arched open lower arcades, ornate upper gabled stories, broad stairs, small market stall with striped awning. TOP RIGHT: humble compact single-family cottage with a big steep roof, small dormer, smoking-free stone chimney, shuttered windows, front porch, firewood stack, tiny fenced herb garden. BOTTOM LEFT: military barracks, imposing low fortified gatehouse with two flanking square crenellated stone towers and tiled main roof, open courtyard with racks of upright spears, shields, large banners, straw training dummy and partial palisade out front. BOTTOM RIGHT: archery range, low long open-sided roofed wooden shooting gallery with a small gabled storeroom at one end, quivers, low fence, and THREE very clearly visible big circular red and white bullseye targets standing side by side on trestles in the front practice yard.
-
-### french.webp
-
-Original sprite atlas for a realistic medieval historical strategy game. Transparent background, true RGBA. Square canvas. EXACTLY FOUR separate building sprites in a perfectly regular 2 by 2 grid of equal square cells, one per quadrant. Each is completely visible with clear transparent margins on every side, gaps down center and across middle. No overlap. No writing, numbers, borders, humans, trees, outlines, glow, bevels or bases. Each is a beautiful highly detailed realistic prerendered miniature, natural materials with fine highlights and strong deep shadows under eaves, crisp intricate roof texture. Same orthographic isometric camera for all four looking DOWN from 30 degrees elevation, two sides equally visible, 2:1 diamond footprints. Upper left warm sunlight, right walls in cool shade. Center each sprite in its quadrant, maximize its size. Have uneven, feathered patches of brown packed earth with a few tufts of weeds hugging each foundation, no platforms. 14th century French market town, blue-grey slate roofs with steep elegant pitches, pale cream carved limestone masonry, touches of dark oak, royal blue cloth banners with tiny gold lilies. French town centre has delicate round corner turret with a conical slate spire. TOP LEFT: imposing civic town centre, stately medieval guildhall with a massively tall square belfry with pointed roof and streaming faction pennant, connected wings, arched open lower arcades, ornate upper gabled stories, broad stairs, small market stall with striped awning. TOP RIGHT: humble compact single-family cottage with a big steep roof, small dormer, smoking-free stone chimney, shuttered windows, front porch, firewood stack, tiny fenced herb garden. BOTTOM LEFT: military barracks, imposing low fortified gatehouse with two flanking square crenellated stone towers and tiled main roof, open courtyard with racks of upright spears, shields, large banners, straw training dummy and partial palisade out front. BOTTOM RIGHT: archery range, low long open-sided roofed wooden shooting gallery with a small gabled storeroom at one end, quivers, low fence, and THREE very clearly visible big circular red and white bullseye targets standing side by side on trestles in the front practice yard.
-
-### workshops.webp
-
-Landscape 3:2 transparent RGBA sprite atlas. Six separate original realistic medieval strategy game miniature structures in EXACTLY THREE equal columns and TWO equal rows. Single isolated complete sprite per cell with ample transparent gutters, all aligned, exactly same size, no overlap, no labels, no frames, no figures, no text, no pedestals or platforms. High detail rich realistic prerendered 14th century village workshops, dark oak timber and stone, fine warm highlights, deep shadow under roofs, accurate material textures, sun from upper left. All six seen from same orthographic 2:1 isometric view floating camera looking DOWN from 30 degrees, two walls equally visible. Very small irregular patches of earth around the foundations. Top row: English faction with warm terracotta tiled roofs, half timbered plaster and small hanging red pennants. Bottom row: French faction with dark blue-grey slate roofs, limestone and small blue pennants. Same functions in each row. LEFT column: small compact square grain storehouse with a steep gable roof, raised wooden loading deck with a few sacks of grain and a small pulley, NO sails or wheel. MIDDLE column: wide open-sided rustic lumber camp sawyer's shed with a large neatly stacked pile of freshly cut logs with pale cut ends facing viewer in foreground, axe in chopping block, trestle. RIGHT column: mining camp, a timbers and stone mine entrance shack with a tall wooden hoist crane and rope, very clear small wooden cart filled with bright golden ore and a pile of gold-bearing rocks in front.
 
 ### trees.webp
 
