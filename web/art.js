@@ -1,4 +1,4 @@
-// Sprites: people and buildings from rendered sheets, animals and terrain painted on canvases at twice world resolution.
+// Sprites: people, animals, buildings and trees from rendered sheets, terrain painted on canvases at twice world resolution.
 'use strict';
 const Art = (() => {
   const SS = 2, TW = 32, TH = 16; // half tile sizes
@@ -57,7 +57,7 @@ const Art = (() => {
   }
   // One local atlas per material set. Decode before the first HUD or world sprite is cached.
   const images = {};
-  const ready = Promise.all(['trees', 'resources', 'grass'].map(name => {
+  const ready = Promise.all(['resources', 'grass'].map(name => {
     const img = images[name] = new Image();
     img.src = 'art/' + name + '.webp';
     return img.decode();
@@ -85,8 +85,8 @@ const Art = (() => {
   const NAMES = { 10: 'town', 12: 'mill', 13: 'lumber', 14: 'mine', 16: 'barr', 17: 'range' }, stages = new Map();
   function structure(name, civ, stage) {
     const key = name + '.' + (civ ? 'f' : 'b') + '.' + stage; let f = stages.get(key); if (f) return f;
-    const [file, x, y, w, h, ox, oy, sx, sy, sw, sh, sox, soy, fires] = BUILDINGS.at[key], k = BUILDINGS.scale;
-    f = { img: need('buildings/' + file), x, y, pw: w, ph: h, w: w / k, h: h / k, ox: ox / k, oy: oy / k, bare: true, stage, fires, shadow: { img: need('buildings/shadows'), x: sx, y: sy, pw: sw, ph: sh, w: sw * 2, h: sh * 2, ox: sox, oy: soy, bare: true } };
+    const [file, x, y, w, h, ox, oy, sx, sy, sw, sh, sox, soy, fires, flags, flues] = BUILDINGS.at[key], k = BUILDINGS.scale;
+    f = { img: need('buildings/' + file), x, y, pw: w, ph: h, w: w / k, h: h / k, ox: ox / k, oy: oy / k, bare: true, stage, fires, flags, flues, shadow: { img: need('buildings/shadows'), x: sx, y: sy, pw: sw, ph: sh, w: sw * 2, h: sh * 2, ox: sox, oy: soy, bare: true } };
     stages.set(key, f); return f;
   }
   // Until its own sheet has arrived a building is shown finished.
@@ -95,9 +95,15 @@ const Art = (() => {
   const house = (v, civ, stage = 2) => settled(v === 'tall' ? 'h6' : 'h' + v % 6, civ, stage);
   const farm = stage => settled('farm', 0, stage);
   const HEIGHT = { 15: 4, 18: 0 }; for (const k in NAMES) HEIGHT[k] = structure(NAMES[k], 0, 2).oy;
-  const houseTop = (v, civ = 0) => house(v, civ).oy; HEIGHT[18] = houseTop('tall');
+  const houseTop = (v, civ = 0) => house(v, civ).oy; HEIGHT[11] = houseTop(0); HEIGHT[18] = houseTop('tall');
   // A flame, or with row 2 a column of smoke, standing on x, y.
   function fire(g, x, y, size, clock, row) { const s = need('fire'); if (s.ok) g.drawImage(s.img, (clock / 62 | 0) % 16 * 100, row * 150, 100, 150, x - size / 2, y - size * 1.44, size, size * 1.5); }
+
+  // What moves on a standing building: flags in the wind, and smoke from the chimneys that have a fire lit.
+  function alive(g, s, x, y, civ, clock, id, still) {
+    for (let i = 0; i < s.flags.length; i += 2) { const [px, py, w, h, ox, oy] = BUILDINGS.flags[civ ? 'f' : 'b'][(clock / 70 + id * 5 | 0) % 16], k = BUILDINGS.scale, sheet = need('buildings/flags'); if (sheet.ok) g.drawImage(sheet.img, px, py, w, h, x + s.flags[i] - ox / k, y + s.flags[i + 1] - oy / k, w / k, h / k); }
+    if (still) return; const a = g.globalAlpha; g.globalAlpha = a * .55; for (let i = 0; i < s.flues.length; i += 2) if ((id + i) % 3) fire(g, x + s.flues[i] + 3, y + s.flues[i + 1] + 2, 24, clock * .36 + id * 230 + i * 410, 2); g.globalAlpha = a;
+  }
 
   // A plot marked out with pegs and string.
   const lot = kind => sprite('lot' + kind, 140, 76, 70, 40, g => {
@@ -105,16 +111,21 @@ const Art = (() => {
     for (const p of c) { seg(g, p, [p[0], p[1] - 6], '#4a2d16', 2.6); seg(g, [p[0] - .5, p[1] - 1], [p[0] - .5, p[1] - 6], '#c49056', 1); }
   });
 
-  // ---- nature ----
-  const treeHeight = v => [67, 86, 69, 76, 71, 84][v % 6] * (.87 + rnd(v * 87 + 1)() * .23);
-  function tree(v) {
-    return sprite('tree' + v, 112, 116, 48, 100, g => {
-      const i = v % 6, h = treeHeight(v), w = h * (.9 + rnd(v * 163 + 4)() * .15);
-      shade(g, 18, -2, 38, 13, '#181a0b6b');
-      shade(g, 1, 0, 13, 5, '#12100588');
-      g.imageSmoothingQuality = 'high';
-      g.drawImage(images.trees, i % 3 * 256, i < 3 ? 0 : 256, 256, 256, -w / 2, 4 - h, w, h);
-    });
+  // ---- nature: trees grown and rendered by tools/figures, 14 kinds with three of each ----
+  // v is kind * 3 + which of the three. Shadows are drawn apart, under everything that stands.
+  const OAK = 0, SPRUCE = 1, BEECH = 2, BIRCH = 3, ELM = 4, PINE = 5, WILLOW = 6, POPLAR = 7, COPPER = 8, APPLE = 9, DEAD = 10, ROWAN = 11, MAPLE = 12, HAZEL = 13, woods = new Map();
+  function wood(key) {
+    let f = woods.get(key); if (f) return f; const [x, y, w, h, ox, oy, sx, sy, sw, sh, sox, soy] = TREES.at[key], k = TREES.scale;
+    f = { img: need('nature/trees'), x, y, pw: w, ph: h, w: w / k, h: h / k, ox: ox / k, oy: oy / k, bare: true, shadow: { img: need('nature/shadows'), x: sx, y: sy, pw: sw, ph: sh, w: sw * 2, h: sh * 2, ox: sox, oy: soy, bare: true } }; woods.set(key, f); return f;
+  }
+  const tree = v => wood((v / 3 | 0) + '.' + v % 3), treeHeight = v => tree(v).oy;
+  const stump = v => { const k = v / 3 | 0; return wood((k === SPRUCE || k === PINE ? 'stump1' : k === BIRCH ? 'stump2' : 'stump0') + '.0'); };
+  // Which tree grows on a tile: groves of a kind, willows and poplars by the water, and now and then something rare.
+  const GROVES = [[SPRUCE, SPRUCE, PINE, SPRUCE, PINE, BIRCH], [PINE, PINE, BIRCH, SPRUCE, HAZEL, PINE], [BIRCH, BIRCH, BIRCH, HAZEL, ROWAN, OAK], [OAK, OAK, HAZEL, BEECH, ELM, OAK], [BEECH, BEECH, MAPLE, OAK, BEECH, HAZEL], [ELM, OAK, MAPLE, BIRCH, ELM, SPRUCE]], WET = [WILLOW, WILLOW, POPLAR, HAZEL, POPLAR, BIRCH], RARE = [COPPER, APPLE, DEAD, ROWAN, MAPLE, APPLE, COPPER, DEAD];
+  function grows(x, y, seed, wet) {
+    const h = (a, b, c) => { let n = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(c + seed, 1274126177); n = Math.imul(n ^ n >>> 13, 1103515245); n ^= n >>> 16; return (n >>> 0) / 4294967296; };
+    let best = 9, grove = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const cx = Math.floor(x / 8) + i, cy = Math.floor(y / 8) + j, d = Math.hypot(x / 8 - cx - h(cx, cy, 1), y / 8 - cy - h(cx, cy, 2)) + h(x, y, 3) * .16; if (d < best) { best = d; grove = h(cx, cy, 4) * 6 | 0; } }
+    const r = h(x, y, 5), set = r < .06 ? RARE : wet && r < .7 ? WET : GROVES[grove]; return set[h(x, y, 6) * set.length | 0] * 3 + (h(x, y, 7) * 3 | 0);
   }
   function resource(v, berries) {
     return sprite((berries ? 'bush' : 'gold') + v, 76, 48, 36, 33, g => {
@@ -126,20 +137,9 @@ const Art = (() => {
   }
   const gold = v => resource(v % 3, false), bush = v => resource(v % 3, true);
 
-  // ---- people: facing right, frames 0..7 ----
-  function bands(g, left, right, ...colors) {
-    const grad = g.createLinearGradient(left, 0, right, 0);
-    colors.forEach((color, i) => grad.addColorStop(i / (colors.length - 1), color));
-    return grad;
-  }
-  function limb(g, a, b, w, base, light) {
-    seg(g, a, b, '#271a14', w + .8);
-    seg(g, a, b, base, w);
-    seg(g, [a[0] - .5, a[1] - .5], [b[0] - .5, b[1] - .5], light, w * .36);
-  }
   // ---- people: rendered from 3D figures by tools/figures, five facings each and mirrored for the rest ----
-  const FRAMES = [4, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], START = {}, figures = new Map();
-  for (const [group, anims] of [['base', [0, 1, 14]], ['work', [2, 3, 4, 5, 6, 7, 8]], ['load', [9, 10, 11, 12, 13]]]) { let n = 0; for (const a of anims) { START[a] = [group, n]; n += FRAMES[a] * 5; } }
+  const FRAMES = [4, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], START = {}, figures = new Map();
+  for (const [group, anims] of [['base', [0, 1, 14]], ['work', [2, 3, 4, 5, 6, 7, 8, 15, 16]], ['load', [9, 10, 11, 12, 13]]]) { let n = 0; for (const a of anims) { START[a] = [group, n]; n += FRAMES[a] * 5; } }
   const shadow = () => sprite('shadow', 40, 16, 16, 8, g => { shade(g, 5, -.4, 14, 4.6, '#14100a70'); shade(g, 0, 0, 8.5, 3.4, '#100c0880'); });
   function frameOf(name, n, scale) {
     const key = name + n, s = need('people/' + name); let f = figures.get(key); if (f) return f;
@@ -148,101 +148,25 @@ const Art = (() => {
   }
   // The French have four of the eight villagers, so that each side needs fewer pictures.
   const setOf = (kind, civ, look) => kind === 1 ? `v${civ ? 4 + look % 4 : look % 6}${civ ? 'f' : 'b'}` : `s${kind}${civ ? 'f' : 'b'}`;
-  // look: even numbers are men, odd are women. tool: 1 axe, 2 pick, 3 hoe, 4 hammer, 5 bow, 6 picking berries, 7 butchering.
+  // look: even numbers are men, odd are women. tool: 1 axe, 2 pick, 3 hoe, 4 hammer, 5 bow, 6 picking berries, 7 butchering, 8 dagger, 9 pitchfork.
   // load: 1 grain, 2 wood, 3 gold, 4 berries, 5 meat. anim: 0 idle, 1 walk, 2 act. dir: 0 towards the viewer .. 2 right .. 4 away.
   function person(kind, civ, anim, f, tool, load, dir, look = 0) {
-    const set = setOf(kind, civ, look); let a = anim === 2 ? kind === 1 ? 1 + (tool || 1) : 14 : anim === 1 && load ? 8 + load : anim, [group, start] = START[a];
+    const set = setOf(kind, civ, look); let a = anim === 2 ? kind === 1 ? tool > 7 ? 7 + tool : 1 + (tool || 1) : 14 : anim === 1 && load ? 8 + load : anim, [group, start] = START[a];
     if (!need('people/' + set + '-' + group).ok) { a = anim === 1 ? 1 : 0; [group, start] = START[a]; }
     return frameOf(set + '-' + group, start + (f % FRAMES[a]) * 5 + dir, PEOPLE.scale);
   }
   const portrait = (kind, civ, look = 0) => frameOf('portraits', PEOPLE.sets.indexOf(setOf(kind, civ, look)), PEOPLE.big);
-  const first = ['portraits', ...[0, 1, 2, 3, 4, 5].map(v => `v${v}b-base`), 's3b-base', 's4b-base', 's3f-base'].map(n => 'people/' + n).concat('buildings/b2', 'buildings/f2', 'buildings/shadows', 'buildings/farm', 'fire');
+  const first = ['portraits', ...[0, 1, 2, 3, 4, 5].map(v => `v${v}b-base`), 's3b-base', 's4b-base', 's3f-base'].map(n => 'people/' + n).concat('buildings/b2', 'buildings/f2', 'buildings/shadows', 'buildings/farm', 'buildings/flags', 'nature/trees', 'nature/shadows', 'nature/stag', 'nature/doe', 'nature/goatmill', 'fire');
 
-  // ---- animals: facing right ----
-  function animal(g, goat, moving, f) {
-    const t = f / 8 * Math.PI * 2, graze = !moving && f > 3;
-    const y = moving ? -Math.abs(Math.sin(t)) * (goat ? .7 : 2.1) : 0;
-    const coat = goat ? '#d8c6a5' : '#ac6436', dark = goat ? '#826c51' : '#6d391f';
-    const light = goat ? '#fff2db' : '#e6a05d';
-    shade(g, 4, 0, 17, 4.8, '#1e170b80');
-    g.save();
-    if (goat) g.scale(.77,.79);
-    for (const side of [1,-1]) for (const end of [-1,1]) {
-      const phase = t + (side === 1 ? Math.PI : 0) + end * 1.25;
-      const stride = moving ? Math.sin(phase) * (goat ? 2.6 : 4.8) : side * 1.5;
-      const lift = moving ? Math.max(0, Math.cos(phase)) * 2.8 : 0;
-      const x = end * 6.4 + side * 1.1, foot = x + stride, ground = -1.3 - lift - side * .5;
-      const joint = [x + end * 1.2 + stride * .5, -6.2 + y + lift * .3];
-      const color = side === 1 ? dark : coat;
-      seg(g, [x, -12 + y], joint, dark, 2.9);
-      seg(g, [x, -12 + y], joint, color, 2.1);
-      seg(g, joint, [foot,ground], dark, 1.65);
-      seg(g, [foot,ground], [foot+.9,ground+.3], '#302419', 1.65);
-    }
-    g.translate(0,y);
-    const fur = g.createLinearGradient(0,-19,0,-8);
-    for (const [p,c] of [[0,light],[.34,coat],[.69,dark],[.9,'#dfc69e'],[1,dark]]) fur.addColorStop(p,c);
-    poly(g, [[-10,-15],[-8,-18],[-5,-18.5],[3,-17.6],[8,-18.4],[10,-15],
-      [8,-11],[5,-9.5],[-2,-10],[-6,-9.5],[-9,-11]],fur,dark,.6);
-    blob(g,-6.8,-13.7,3.5,4.5,fur);
-    seg(g, [-9,-15],[-11,goat ? -18 : -13], '#eee1c7', 2.3);
-    const neck = graze ? [13,-5] : [11.5,-23];
-    seg(g,[7,-14],neck,dark,5);
-    seg(g,[6.7,-15.1],neck,coat,4);
-    seg(g,[7,-16.9],[neck[0]-.8,neck[1]], light,1);
-    g.translate(...neck);
-    if (graze) g.rotate(.76);
-    poly(g,[[-2,-1],[-.2,-3.2],[3,-2.8],[6.4,.7],[5,2.3],[1,1.8]],coat,dark,.6);
-    seg(g,[1,1.4],[4.6,1.9],'#e6d4b3',1.1);
-    blob(g,5.7,1.2,1,.85,'#342319');
-    blob(g,2.2,-1,.65,.75,'#211712');
-    if (goat) {
-      poly(g,[[2,1],[4,2],[2.4,5]],'#ede2c9');
-      for (const k of [0,2]) {
-        g.strokeStyle = '#6d5636'; g.lineWidth = 1.4; g.beginPath();
-        g.moveTo(k,-2); g.quadraticCurveTo(k-1,-8,k-6,-6); g.stroke();
-      }
-    } else {
-      for (const k of [-1.5,1]) {
-        const a = [k,-2], b = [k-3,-9];
-        seg(g,a,b,'#d5b889',1.1);
-        seg(g,mix(a,b,.55),[k+2,-8],'#e2ca9e',.85);
-        seg(g,mix(a,b,.75),[k-5,-8],'#d5b889',.85);
-      }
-    }
-    poly(g,[[0,-2],[-4,-4.5],[-2.8,-1.6],[0,-.6]],light,dark,.6);
-    g.restore();
-    if (goat) seg(g,[2,-14],[3,-8],'#6a371e',1.6);
+  // ---- animals: rendered like the people, in eight facings and with their own shadows ----
+  // anim: 0 looking up and grazing, 1 walking, 2 bounding, 3 dead. dir: 0 towards the viewer, 2 right, 4 away, 6 left.
+  const beasts = new Map(), PACES = [12, 8, 8, 1], FROM = [0, 96, 160, 224];
+  function beast(name, n) {
+    const key = name + n; let f = beasts.get(key); if (f) return f; const [x, y, w, h, ox, oy] = PEOPLE.beasts[name].slice(n * 6, n * 6 + 6), k = PEOPLE.scale;
+    f = { img: need('nature/' + name), x, y, pw: w, ph: h, w: w / k, h: h / k, ox: ox / k, oy: oy / k, bare: true }; beasts.set(key, f); return f;
   }
-  const deer = (anim, f) => sprite(`deer${anim}.${f}`, 56, 50, 28, 38, g => {
-    if (anim !== 3) return animal(g, false, anim === 1, f);
-    shade(g, 0, 0, 15, 5, '#511d1480');
-    blob(g, 0, -4, 10, 5, '#94522e');
-    blob(g, 1, -2.4, 7, 2.6, '#d5b187');
-    seg(g, [8,-5], [14,-3], '#a8703c', 3.4);
-    blob(g, 15,-3,3,2.2,'#a8703c');
-    for (const x of [-7,-3,4]) seg(g, [x,-2], [x+5,2], '#7d4f28', 1.6);
-  });
-  const goat = f => sprite('goat' + f, 44, 40, 22, 29, g => animal(g, true, true, f));
-  const millstone = sprite.bind(null, 'stone', 50, 50, 25, 36, g => {
-    const r = rnd(82);
-    shade(g, 3, 1, 21, 10, '#1d130da8');
-    for (const [w,y] of [[15,-4],[9,-10]]) {
-      const stone = bands(g,-w,w,'#5f5043','#b4a188','#827260','#504539');
-      blob(g,0,y+5,w,w*.47,stone);
-      g.fillStyle = stone;
-      g.fillRect(-w,y,2*w,5);
-      blob(g,0,y,w,w*.47,'#caba9d');
-      blob(g,0,y,w-1,w*.47-.7,w === 15 ? '#a68a53' : '#a0917d');
-      for (let i = 0; i < 90; i++) {
-        const a = r()*6.28, radius = r()*w;
-        blob(g,Math.cos(a)*radius,y+Math.sin(a)*radius*.47,.6,.45,i%2 ? '#3f342a66' : '#ffe6b885');
-      }
-    }
-    limb(g, [0,-10], [0,-24], 3, '#58321a', '#b9874d');
-    seg(g, [-1.7,-21],[1.7,-21],'#33291e',1.8);
-  });
-  const stump = () => sprite('stump', 24, 18, 12, 12, g => { blob(g, 1, 1, 7, 3.4, 'rgba(20,28,8,.3)'); seg(g, [0, 0], [0, -4], '#523719', 7); blob(g, 0, -5, 3.8, 2.4, '#d8b27a'); blob(g, 0, -5, 1.7, 1, '#a87b45'); });
+  const deer = (stag, anim, f, dir) => beast(stag ? 'stag' : 'doe', FROM[anim] + f % PACES[anim] * 8 + dir);
+  const goatMill = f => beast('goatmill', f & 127); // once round in 128 steps
 
   // ---- ground ----
   function ground(terrain, N, seed) {
@@ -293,5 +217,5 @@ const Art = (() => {
     }
     return c;
   }
-  return { ready: Promise.all([ready, ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, person, portrait, building, house, houseTop, lot, farm, fire, tree, treeHeight, gold, bush, deer, goat, millstone, stump, ground, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready: Promise.all([ready, ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, person, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, deer, goatMill, stump, ground, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();

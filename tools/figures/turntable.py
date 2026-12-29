@@ -1,0 +1,48 @@
+"""Film every model on a turntable: turntable.py <work dir> <web dir> [names...]. Needs g++, ffmpeg with VP9, Pillow and numpy.
+Each film is one full turn in 96 pictures, or one round of the goat's mill in 128. Takes about half an hour on 4 cores."""
+import os, struct, subprocess, sys
+from multiprocessing import Pool
+import numpy as np
+from PIL import Image
+work, web, *only = sys.argv[1:]; here = os.path.dirname(os.path.abspath(__file__)); out = web + '/art/turn'; N, SIDE = 96, 432
+os.makedirs(work, exist_ok=True); os.makedirs(out, exist_ok=True)
+
+# name: (program, what to draw, how many world pixels fit across, how many of them lie above the feet)
+FILMS = {f'v{i}{c}': ('render', f'v{i}{c}', 58, 47) for c, who in (('b', range(6)), ('f', range(4, 8))) for i in who}
+FILMS |= {f's{i}{c}': ('render', f's{i}{c}', 58, 47) for c in 'bf' for i in range(2, 6)}
+FILMS |= {'stag': ('render', 'stag', 88, 62), 'doe': ('render', 'doe', 76, 50), 'goat': ('render', 'goat', 60, 40), 'goatmill': ('render', 'goatmill', 88, 52)}
+for k, (side, up) in {'town': (290, 190), 'barr': (230, 142), 'range': (220, 125), 'mill': (165, 112), 'lumber': (160, 95), 'mine': (160, 100), 'h6': (190, 142), **{f'h{i}': (152, 102) for i in range(6)}}.items():
+    for c in 'bf': FILMS[k + c] = ('buildings', f'{k} {c} 2', side, up)
+FILMS['farm'] = ('buildings', 'farm b 4', 220, 118)
+for i, up in enumerate([92, 96, 98, 106, 92, 104, 84, 116, 88, 66, 88, 82, 90, 60]): FILMS[f'tree{i}'] = ('trees', f'{i} 0', (up + 24) * 1.08, up)
+
+yy, xx = np.mgrid[0:SIDE, 0:SIDE] / SIDE; r = np.clip(np.hypot(xx - .5, (yy - .42) * 1.1) / .72, 0, 1)[..., None]
+BACK = np.array([150, 163, 98]) * (1 - r) + np.array([70, 82, 40]) * r
+
+def place(im, foot_x, foot_y, up):  # put the picture on the meadow, feet where they belong
+    big = Image.new('RGBA', (SIDE, SIDE)); big.paste(im, (round(SIDE / 2 - foot_x), round(up - foot_y))); a = np.asarray(big, float); k = a[..., 3:] / 255
+    return (a[..., :3] * k + BACK * (1 - k)).clip(0, 255).astype('uint8').tobytes()
+
+def frame(job):
+    name, i = job; prog, what, side, up = FILMS[name]; k = SIDE / side; f = f'{work}/{name}.{i}.raw'
+    cmd = [*what.split(), f, k, i * 360 / N]
+    subprocess.run([f'{work}/{prog}', *map(str, cmd)], check=True); d = open(f, 'rb').read(); os.remove(f)
+    w, h, half, above = struct.unpack('4i', d[:16]); o = 20
+    if prog == 'buildings':
+        o = 24 + struct.unpack('i', d[20:24])[0] * 8
+        for _ in range(2): o += 4 + struct.unpack('i', d[o:o + 4])[0] * 8
+    return place(Image.frombytes('RGBA', (w, h), d[o:o + w * h * 4]), half * k, above * k, up * k)
+
+def figure(job):  # people and animals: a process draws a run of frames
+    name, i = job; _, what, side, up = FILMS[name]; k = SIDE / side; f = f'{work}/{name}.{i}.raw'
+    subprocess.run([f'{work}/render', what, f, str(k), '0' if name == 'goatmill' else '99', str(i)], check=True); d = open(f, 'rb').read(); os.remove(f)
+    *_, w, h, oy = struct.unpack('6i', d[:24]); return place(Image.frombytes('RGBA', (w, h), d[24:]), w // 2, oy, up * k)
+
+if __name__ == '__main__':
+    for p in 'render', 'buildings', 'trees': subprocess.run(['g++', '-O3', '-march=native', '-ffast-math', '-o', f'{work}/{p}', f'{here}/{p}.cpp'], check=True)
+    with Pool(int(os.environ.get('JOBS', os.cpu_count()))) as pool:
+        for name in only or FILMS:
+            if not only and os.path.exists(f'{out}/{name}.webm'): continue
+            enc = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{SIDE}x{SIDE}', '-r', '16', '-i', '-', '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuv420p', '-crf', '33', '-b:v', '0', '-g', '16', '-row-mt', '1', '-threads', '4', f'{work}/{name}.webm'], stdin=subprocess.PIPE)
+            for pic in pool.imap(figure if FILMS[name][0] == 'render' else frame, [(name, i) for i in range(128 if name == 'goatmill' else N)]): enc.stdin.write(pic)
+            enc.stdin.close(); assert enc.wait() == 0; os.replace(f'{work}/{name}.webm', f'{out}/{name}.webm'); print(name, os.path.getsize(f'{out}/{name}.webm') // 1024, 'kB', flush=True)

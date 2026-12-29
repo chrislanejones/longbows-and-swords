@@ -1,0 +1,35 @@
+// The turntable: every model in the game, filmed through one full turn. Drag to spin it by hand.
+'use strict';
+const Turn = (() => {
+  const $ = id => document.getElementById(id), LIST = [], add = (film, name, note) => LIST.push([film, name, note]);
+  for (const [c, who] of [['b', 'British'], ['f', 'French']]) {
+    for (const [k, name] of [['town', 'Town Centre'], ['barr', 'Barracks'], ['range', 'Archery Range'], ['mill', 'Mill'], ['lumber', 'Lumber Yard'], ['mine', 'Mining Camp']]) add(k + c, name, who);
+    for (let i = 0; i < 6; i++) add('h' + i + c, 'House', `${who}, ${i + 1} of 6`); add('h6' + c, 'Apartments', who);
+    for (const [k, name] of [[3, 'Axeman'], [4, 'Slinger'], [2, 'Swordsman'], [5, c === 'b' ? 'Longbowman' : 'Crossbowman']]) add('s' + k + c, name, who);
+    const looks = c === 'b' ? [0, 1, 2, 3, 4, 5] : [4, 5, 6, 7]; looks.forEach((v, i) => add('v' + v + c, 'Villager', `${who}, ${i + 1} of ${looks.length}`));
+  }
+  add('farm', 'Farm', 'Ripe wheat'); add('goatmill', 'Goat mill', 'The goat walks, the stone rolls'); add('goat', 'Goat', 'Works at the mill'); add('stag', 'Stag', 'Food for hunters'); add('doe', 'Doe', 'Food for hunters');
+  ['Oak', 'Spruce', 'Beech', 'Silver birch', 'Elm', 'Scots pine', 'Weeping willow', 'Poplar', 'Copper beech', 'Apple in blossom', 'Dead oak', 'Rowan', 'Field maple', 'Hazel'].forEach((n, i) => add('tree' + i, n, 'Tree'));
+  let at = 0, back = null, held = null, want = -1; const still = matchMedia('(prefers-reduced-motion:reduce)'), video = $('film'), urls = new Map(), T = { shown: false };
+  // The whole film is fetched first, so that it can be wound to any angle at once.
+  const load = film => { if (!urls.has(film)) urls.set(film, fetch(`art/turn/${film}.webm`).then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(b => URL.createObjectURL(b)).catch(() => `art/turn/${film}.webm`)); return urls.get(film); };
+  const wrap = i => (i + LIST.length) % LIST.length;
+  async function show(i) {
+    at = wrap(i); const [film, name, note] = LIST[at]; $('turnname').textContent = name; $('turnnote').textContent = note + '. Drag to spin.'; $('turncount').textContent = `${at + 1} of ${LIST.length}`; $('turnbad').hidden = true; video.setAttribute('aria-label', `${name}, turning`);
+    const url = await load(film); if (LIST[at][0] !== film || !T.shown) return; video.src = url; want = -1; if (!still.matches) video.play().catch(() => {}); load(LIST[wrap(at + 1)][0]);
+  }
+  function close() { T.shown = false; $('turn').hidden = true; video.pause(); if (back) back.focus(); }
+  T.open = film => { const i = LIST.findIndex(e => e[0] === film); back = document.activeElement; T.shown = true; $('turn').hidden = false; show(Math.max(0, i)); $('turnnext').focus(); };
+  // Winding: one full turn for a drag across the picture. Seeks wait for one another.
+  const wind = t => { const d = video.duration; if (!d) return; want = ((t % d) + d) % d; if (!video.seeking) { video.currentTime = want; want = -1; } };
+  video.onseeked = () => { if (want >= 0) { video.currentTime = want; want = -1; } }; video.onerror = () => { if (T.shown) $('turnbad').hidden = false; };
+  video.onpointerdown = e => { if (!video.duration) return; video.setPointerCapture(e.pointerId); video.pause(); held = [e.clientX, video.currentTime, video.duration / video.clientWidth]; };
+  video.onpointermove = e => { if (held) wind(held[1] + (e.clientX - held[0]) * held[2]); }; video.onpointerup = video.onpointercancel = () => { held = null; };
+  const play = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); }; video.ondblclick = play; $('turnplay').onclick = play;
+  video.onplay = video.onpause = () => { $('turnplay').textContent = video.paused ? 'Turn' : 'Hold'; };
+  $('turnprev').onclick = () => show(at - 1); $('turnnext').onclick = () => show(at + 1); $('turnclose').onclick = close; $('turn').onpointerdown = e => { if (e.target === $('turn')) close(); };
+  addEventListener('keydown', e => { // keep every key from the game underneath
+    if (!T.shown) return; e.stopImmediatePropagation(); if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') show(at - 1); else if (e.key === 'ArrowRight') show(at + 1); else if (e.key === 'Tab') { const f = [...$('turn').querySelectorAll('button')], i = f.indexOf(document.activeElement); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); } else return; e.preventDefault();
+  }, true);
+  T.films = LIST; return T;
+})();

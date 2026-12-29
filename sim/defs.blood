@@ -87,7 +87,7 @@ pub struct Stats {
 
 pub fn stats(kind: u32) -> Stats {
     match kind {
-        1 => Stats { hp: 30, atk: 3, speed: 1.35, cd: 36, los: 6.0, food: 50, time: 260 },
+        1 => Stats { hp: 30, atk: 4, speed: 1.35, cd: 36, los: 6.0, food: 50, time: 260 },
         2 => Stats { hp: 62, atk: 9, melee: 1, pierce: 2, speed: 1.45, cd: 32, los: 7.0, food: 60, gold: 20, time: 300 },
         3 => Stats { hp: 46, atk: 6, speed: 1.45, cd: 34, los: 7.0, food: 50, wood: 30, time: 260 },
         4 => Stats { hp: 28, atk: 4, range: 3.6, speed: 1.5, cd: 38, los: 7.0, food: 30, wood: 25, time: 260 },
@@ -205,6 +205,10 @@ pub fn damage(att: u32, def: u32, owner: u32) -> i32 {
     if hit < 1 { 1 } else { hit }
 }
 
+/// A pitchfork reaches further than a dagger and hits harder.
+pub const FORK_HIT: i32 = 2
+pub const FORK_REACH: f32 = 1.2
+
 @derive(Copy)
 pub struct Ent {
     pub kind: u32 = 0
@@ -256,6 +260,10 @@ pub struct Ent {
     /// What a sheltering villager was building, to pick up again afterwards.
     pub back: u64 = 0
     pub back_mason: bool = false
+    /// Works the fields, so fights with a pitchfork instead of a dagger.
+    pub fork: bool = false
+    /// A villager hitting back: 1 was idle, 2 has work to return to.
+    pub guard: u32 = 0
 }
 
 @derive(Copy)

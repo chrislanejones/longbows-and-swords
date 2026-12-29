@@ -1,7 +1,7 @@
 /// The wasm surface. The page holds an opaque handle, sends commands and copies out flat integer tables.
 namespace realm
 
-pub const ENT_STRIDE: u64 = 20
+pub const ENT_STRIDE: u64 = 21
 
 @export("game_new")
 pub fn game_new(seed: u32, autoplay: u32) -> u64 {
@@ -59,12 +59,12 @@ fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
     let e = g.ents[id]
     let q = g.queues[id].len()
     let need: i32 = if !e.built { stats(e.kind).time } else if q > 0 { stats(g.queues[id][0]).time } else { 1 }
-    let row: [i32; 20] = [
+    let row: [i32; 21] = [
         id.to_i32(), e.kind.to_i32(), e.owner.to_i32(), (e.x * 256.0).to_i32(), (e.y * 256.0).to_i32(),
         e.hp, e.maxhp, e.st.to_i32(), (e.dx * 100.0).to_i32(), (e.dy * 100.0).to_i32(),
         if e.size > 0 { if e.owner == BRITISH { e.held } else { 0 } } else { e.carry }, e.ckind.to_i32(), if e.size > 0 && (q > 0 || !e.built) { e.prog * 1000 / need } else { 0 },
         if e.built { 1 } else { 0 }, e.amount, e.size, q.to_i32(),
-        if e.moving { 1 } else { 0 }, e.cd, if e.rally { 1 } else { 0 },
+        if e.moving { 1 } else { 0 }, e.cd, if e.rally { 1 } else { 0 }, if e.fork { 1 } else { 0 },
     ]
     for i in 0..ENT_STRIDE { out[at0 + i] = row[i] }
 }

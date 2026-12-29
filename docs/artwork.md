@@ -2,33 +2,42 @@
 
 The game loads local WebP sheets from `web/art/`. Keep the folder beside `art.js` when copying the playable page. No server is required.
 
-## People and buildings
+## 3D models
 
-Villagers, soldiers and buildings are 3D models, defined in code and rendered to sprite sheets by the programs in `tools/figures/`. Both use the game's own camera: 30 degrees down, sun from the upper left.
+People, animals, buildings and trees are 3D models, defined in code and rendered to sprite sheets by the programs in `tools/figures/`. All use the game's own camera: 30 degrees down, sun from the upper left.
 
 | Path | What |
 |---|---|
-| `tools/figures/render.cpp` | People: posed bodies, clothes, tools and weapons |
-| `tools/figures/build.sh` | Renders them all, about 15 minutes on 4 cores, into `web/art/people/` and `web/people.js` |
+| `tools/figures/render.cpp` | People, deer, and the goat with its mill: posed bodies, clothes, tools and weapons |
+| `tools/figures/build.sh` | Renders them all, about 15 minutes on 4 cores, into `web/art/people/`, `web/art/nature/` and `web/people.js` |
 | `tools/figures/buildings.cpp` | Buildings, with real walls, frames, rafters and tiles inside |
 | `tools/figures/build-buildings.sh` | Renders them all, about 3 minutes, into `web/art/buildings/` and `web/buildings.js` |
+| `tools/figures/trees.cpp` | Trees, grown branch by branch and then given leaves or needles |
+| `tools/figures/build-trees.sh` | Renders them all in under a minute into `web/art/nature/` and `web/trees.js` |
+| `tools/figures/turntable.py` | Films every model turning once round, about an hour, into `web/art/turn/` |
 | `tools/figures/fire.py` | The looping flames and smoke in `web/art/fire.webp` |
 
-Each person has 5 facings, mirrored to make 8. Each building has 7 stages: 10%, 50% and 100% built, 10%, 50% and 100% destroyed, and rubble. `web/buildings.js` also lists where each stage burns. Shadows have a sheet of their own, so that they lie on the ground under everything else. The first sheets load before play; the rest follow in the background.
+Each person has 5 facings, mirrored to make 8. Deer have all 8, because their long shadows cannot be mirrored. The goat, beam and stone of the mill are one model in 128 steps of a full circle.
 
-To add a building, write its function in `buildings.cpp`, name it in `main`, then add the name to `build-buildings.sh`, `pack_buildings.py` and `NAMES` in `web/art.js`.
+Each building has 7 stages: 10%, 50% and 100% built, 10%, 50% and 100% destroyed, and rubble. `web/buildings.js` also lists where each stage burns, where its flags fly and where its chimneys smoke; the page animates those. Shadows of buildings and trees have sheets of their own, so that they lie on the ground under everything else. The first sheets load before play; the rest follow in the background.
 
-## Nature
+To add a building, write its function in `buildings.cpp`, name it in `main`, then add the name to `build-buildings.sh`, `pack_buildings.py`, `turntable.py`, `NAMES` in `web/art.js` and the list in `web/turn.js`.
 
-Trees and resources use three columns and two rows. The grass texture is tiled under a seeded terrain layer that supplies colour variation and blends into roads and riverbanks. Deer, the goat and its mill are drawn in code.
+### Trees
+
+There are 14 kinds, each grown three times: oak, spruce, beech, silver birch, elm, Scots pine, weeping willow, poplar, copper beech, apple in blossom, dead oak, rowan, field maple and hazel. The simulation only knows that wood stands on a tile. `grows` in `web/art.js` picks the kind from the map seed and the position, so that forests form groves and willows stand by the rivers. A stump matches the bark of its tree.
+
+### Turntable
+
+The Models button, or a click on the portrait of whatever is selected, opens the turntable (`web/turn.js`). Each film is one VP9 WebM of a full turn with a key picture every second, so that dragging can wind it to any angle.
+
+## Painted sheets
+
+Gold and berry bushes use three columns and two rows. The grass texture is tiled under a seeded terrain layer that supplies colour variation and blends into roads and riverbanks.
 
 ## Source prompts
 
 These original sheets and the meadow texture were generated with the built-in image generation tool, then encoded as WebP. The sheets use transparency. New generations can differ in framing, including the space between sprites.
-
-### trees.webp
-
-Transparent background RGBA landscape sprite sheet for an original high detail realistic medieval strategy game, EXACTLY 3 equal columns x 2 equal rows, 6 isolated full grown forest trees, one centered in each cell, all complete, spaced apart, with wide clear transparent margins between individual trees. No lettering, gridlines, humans, grass platforms, ground or cast shadows. Detailed realistic prerendered cutout miniature trees, with visible branching textured trunks and root flares. Orthographic isometric camera looking DOWN by 30 degrees, see canopy tops. Early summer northern European woodland, warm sunlight striking from upper left, rich deep forest green shadowed boughs, clusters of tiny leaves sunlit on top. Naturalistic asymmetrical silhouettes with gaps. Top row from left to right: wide mid-green gnarled English oak, tall irregular deep green Norway spruce, lime green rounded leafy beech tree. Bottom row: tall narrow silver birch, dense dark green wide oak, tall irregular Scots pine with distinct layers of blue-green needles. Every tree stands separately, no overlap. Fill each cell.
 
 ### grass.webp
 

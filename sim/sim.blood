@@ -193,6 +193,7 @@ fn Game.reset_order(mut g: Game, id: u64, st: u32) {
     g.ents[id].mason = false
     g.ents[id].back = 0
     g.ents[id].back_mason = false
+    g.ents[id].guard = 0
     g.ents[id].amove = false
     g.ents[id].stuck = 0
     g.ents[id].fails = 0
@@ -253,6 +254,7 @@ pub fn Game.order_gather(mut g: Game, id: u64, t: u64) {
     }
     g.ents[id].tgt = t
     g.ents[id].work = t
+    g.ents[id].fork = g.ents[t].kind == FARM
     g.ents[id].wx = g.ents[t].x
     g.ents[id].wy = g.ents[t].y
     if g.ents[t].kind == FARM { g.ents[t].tgt = id }
@@ -614,6 +616,20 @@ fn Game.hurt(mut g: Game, id: u64, dmg: i32, src: u64) {
     }
     // Soldiers with nothing better to do hit back.
     if is_army(e.kind) && e.st == IDLE && g.alive(src) && is_unit(g.ents[src].kind) { g.order_attack(id, src) }
+    // Villagers defend themselves against anyone within arm's reach, then go back to work.
+    let busy = e.st == GATHER || e.st == RETURN
+    if e.kind == VILLAGER && (busy || e.st == IDLE) && g.alive(src) && is_unit(g.ents[src].kind) && g.gap(e.x, e.y, src) < 1.6 {
+        g.order_attack(id, src)
+        g.ents[id].guard = if busy { 2 } else { 1 }
+    }
+}
+
+/// The fight is over, or the attacker has run: back to the same job.
+fn Game.stand_down(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    g.reset_order(id, IDLE)
+    if e.guard != 2 { return }
+    if g.alive(e.work) && (g.ents[e.work].kind == FARM || is_resource(g.ents[e.work].kind)) { g.order_gather(id, e.work) } else { g.next_work(id) }
 }
 
 /// A wounded deer bolts away from the hunter. It never fights back.
@@ -668,7 +684,7 @@ fn Game.run_deer(mut g: Game) {
 fn Game.strike(mut g: Game, id: u64, t: u64) {
     let e = g.ents[id]
     let o = g.ents[t]
-    let dmg = damage(e.kind, o.kind, e.owner)
+    let dmg = damage(e.kind, o.kind, e.owner) + (if e.fork && e.kind == VILLAGER { FORK_HIT } else { 0 })
     if stats(e.kind).range > 0.0 {
         let d = dist(e.x, e.y, o.x, o.y)
         let dur = std.num.max((d * 1.7).to_i32(), 3)
@@ -684,6 +700,10 @@ fn Game.strike(mut g: Game, id: u64, t: u64) {
 fn Game.fight(mut g: Game, id: u64) {
     let e = g.ents[id]
     let army = is_army(e.kind)
+    if e.guard != 0 && (!g.alive(e.tgt) || g.ents[e.tgt].hold != 0 || g.gap(e.x, e.y, e.tgt) > 2.5) {
+        g.stand_down(id)
+        return
+    }
     if !g.alive(e.tgt) || g.ents[e.tgt].hold != 0 {
         let next: u64 = 0
         if army { next = g.acquire(id, stats(e.kind).los) }
@@ -700,7 +720,7 @@ fn Game.fight(mut g: Game, id: u64) {
     }
     let o = g.ents[e.tgt]
     let r = reach_of(e.kind, e.owner)
-    let need: f32 = if r > 0.0 { r } else if o.size > 0 { 0.85 } else { 0.8 }
+    let need: f32 = if r > 0.0 { r } else if e.fork && e.kind == VILLAGER { FORK_REACH } else if o.size > 0 { 0.85 } else { 0.8 }
     let d = g.gap(e.x, e.y, e.tgt)
     if d <= need {
         g.paths[id].clear()

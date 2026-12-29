@@ -334,3 +334,29 @@ test "builders in the woods can always get out when the bell rings" {
         assert left == 0 || g.spots.len() < left || g.fells.len() > 0
     }
 }
+
+test "a villager struck at work fights back and returns to it, and a pitchfork beats a dagger" {
+    let g = Game.new(9, false)
+    settle(mut g)
+    let tree = g.find_resource(TREE, 16.0, 56.0, 30.0, BRITISH)
+    let farm = g.place(FARM, BRITISH, 20, 60)
+    let dealt: [i32; 2] = [0, 0]
+    for k in 0..2u64 {
+        let job = if k == 0 { tree } else { farm }
+        let v = g.spawn(VILLAGER, BRITISH, g.ents[job].x + 1.0, g.ents[job].y + 1.0)
+        g.order_gather(v, job)
+        for _i in 0..40 { g.step() }
+        assert g.ents[v].st == GATHER
+        let foe = g.spawn(VILLAGER, FRENCH, g.ents[v].x + 0.6, g.ents[v].y)
+        g.hurt(v, 1, foe)
+        assert g.ents[v].st == ATTACK && g.ents[v].tgt == foe
+        let was = g.ents[foe].hp
+        for _i in 0..12 { if g.ents[foe].hp == was { g.step() } }
+        dealt[k] = was - g.ents[foe].hp
+        g.kill(foe)
+        for _i in 0..4 { g.step() }
+        assert g.ents[v].st == GATHER && g.ents[v].work == job
+    }
+    assert dealt[0] == 4
+    assert dealt[1] == 6
+}

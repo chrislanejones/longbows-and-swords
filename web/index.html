@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Longbows &amp; Swords</title>
-<meta name="claude:search" content="A medieval real-time strategy game in the style of Age of Empires II. You lead the British against a computer-run French side: start with five villagers and a slinger scout, build a town, gather food, wood and gold, reach the second age and raze every French building. Isometric hand-drawn look, simulation written in Blood and compiled to WebAssembly.">
+<meta name="claude:search" content="A medieval real-time strategy game in the style of Age of Empires II. You lead the British against a computer-run French side: start with five villagers and a slinger scout, build a town, gather food, wood and gold, reach the second age and raze every French building. Every person, building, animal and tree is rendered from a 3D model and can be spun round on a turntable. Simulation written in Blood and compiled to WebAssembly.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700;800&family=Grenze+Gotisch:wght@600&display=swap">
 <style>
@@ -39,7 +39,13 @@ button:focus-visible{outline:3px solid #fff3c9;outline-offset:2px}
 .cmd i{position:absolute;inset:auto 2px 2px 2px;font:700 13.5px/18px "Alegreya",serif;background:rgba(28,16,7,.86);color:#fbe7b2;white-space:nowrap}
 .cmd.no{filter:saturate(.2) brightness(.66)}.cmd.on{outline:2px solid #fff3c9}
 #info{position:relative;height:180px;display:flex;gap:16px;padding:14px 18px;overflow:hidden}
-#facebox{flex:none;width:112px}#face{display:block;width:112px;height:112px;background:radial-gradient(circle at 50% 40%,#a3b168,#56642f);box-shadow:0 0 0 2px #2a1804,0 0 0 5px #c4943a,0 0 0 6px #2a1804,0 3px 6px 6px rgba(60,30,6,.35)}
+#facebox{flex:none;width:112px;position:relative;cursor:pointer}#facebox em{position:absolute;right:4px;top:84px;font:800 13px/22px "Alegreya",serif;padding:0 7px;color:#fbe7b2;background:rgba(28,16,7,.86);border-radius:2px;pointer-events:none}#facebox:hover em{background:#7f121c}
+#turntable{width:min(560px,100%)}#turntable .card{padding:16px 26px 20px;position:relative}#turntable h2{font:600 40px/1 "Grenze Gotisch",serif;color:#5d1210;margin:0}#turntable p{margin:2px 0 12px}
+#stage{position:relative;aspect-ratio:1;max-height:56vh;margin:0 auto;box-shadow:0 0 0 2px #2a1804,0 0 0 5px #c4943a,0 0 0 6px #2a1804;background:radial-gradient(circle at 50% 42%,#96a362,#465228)}#film{display:block;width:100%;height:100%;cursor:grab;touch-action:none}#film:active{cursor:grabbing}#turnbad{position:absolute;inset:auto 0 45%;color:#fff6df}
+#turnrow{display:flex;gap:8px;justify-content:center;align-items:center;margin-top:18px}#turnrow button{min-height:42px;min-width:84px;padding:0 14px;color:var(--cream);font-weight:700;text-shadow:0 1px 2px #000}#turnclose{position:absolute;right:14px;top:14px;min-height:36px;padding:0 12px;color:var(--cream);font-weight:700}#turncount{min-width:76px;color:var(--fade);font-variant-numeric:lining-nums}
+.quiet{margin-top:14px;min-height:42px;padding:0 20px;color:var(--cream);font-weight:700;text-shadow:0 1px 2px #000}
+@media(max-width:1180px){#facebox em{top:66px}}
+#face{display:block;width:112px;height:112px;background:radial-gradient(circle at 50% 40%,#a3b168,#56642f);box-shadow:0 0 0 2px #2a1804,0 0 0 5px #c4943a,0 0 0 6px #2a1804,0 3px 6px 6px rgba(60,30,6,.35)}
 #hp{margin-top:14px}#hp div{height:11px;background:#3a1208;box-shadow:0 0 0 1px #2a1804,0 0 0 2px #c4943a;overflow:hidden}#hp u{display:block;height:100%;background:linear-gradient(#a8dd62,#4f8a1e)}
 #hp span{display:block;text-align:center;font-weight:800;font-size:15px;line-height:1.35;margin-top:3px;font-variant-numeric:lining-nums}
 #who{flex:1}#who h2{margin:0;font:600 31px/1 "Grenze Gotisch",serif;color:#5d1210}
@@ -91,12 +97,12 @@ table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:19px}th{c
   <div class="res" title="Gold"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="17" rx="9" ry="4.5" fill="#a8791a"/><ellipse cx="12" cy="14" rx="9" ry="4.5" fill="#e6b52e"/><ellipse cx="13" cy="8" rx="7" ry="3.6" fill="#a8791a"/><ellipse cx="13" cy="6" rx="7" ry="3.6" fill="#ffd95e"/></svg><span id="gold">0</span></div>
   <div class="res" id="popbox" title="Population / housing"><svg viewBox="0 0 24 24"><path d="M2 12L12 3l10 9v2h-3v7H5v-7H2z" fill="#d9b45c"/><path d="M10 21v-6h4v6z" fill="#3a2413"/></svg><span id="pop">0/0</span></div>
   <div id="ageback"></div><div id="age"><canvas class="arm" data-c="0"></canvas><span id="agename">First Age</span><canvas class="arm" data-c="0"></canvas></div>
-  <div id="menu"><button id="speed" class="bevel" title="Game speed">1×</button><button id="pause" class="bevel" title="Pause (P)">Pause</button><button id="mute" class="bevel" title="Sound (M)">Sound on</button></div>
+  <div id="menu"><button id="models" class="bevel" title="See every model from all sides">Models</button><button id="speed" class="bevel" title="Game speed">1×</button><button id="pause" class="bevel" title="Pause (P)">Pause</button><button id="mute" class="bevel" title="Sound (M)">Sound on</button></div>
 </header>
 <div id="goal" class="scroll" hidden></div><div id="say" aria-live="polite"></div><div id="tip" class="scroll" hidden></div>
 <section id="bar">
   <div id="well"><div id="cmds"></div></div>
-  <div id="info" class="scroll"><div id="facebox"><canvas id="face" width="208" height="208"></canvas><div id="hp"><div><u></u></div><span></span></div></div><div id="who"></div><canvas id="crest"></canvas></div>
+  <div id="info" class="scroll"><div id="facebox"><canvas id="face" width="208" height="208"></canvas><em>Turn</em><div id="hp"><div><u></u></div><span></span></div></div><div id="who"></div><canvas id="crest"></canvas></div>
   <div id="map"><canvas id="frame"></canvas><canvas id="mini" aria-label="Map"></canvas>
     <button class="orb" id="gotown" title="Go to your Town Centre (H)" aria-label="Go to your Town Centre"><canvas></canvas></button>
     <button class="orb" id="bell" title="Ring the town bell (B)" aria-label="Ring the town bell"><svg viewBox="0 0 24 24"><path d="M12 2a2 2 0 0 1 2 2c4 1 5 4 5 8 0 3 1 5 3 6H2c2-1 3-3 3-6 0-4 1-7 5-8a2 2 0 0 1 2-2z" fill="#e6b52e" stroke="#4b2f08"/><path d="M9.5 19h5a2.5 2.5 0 0 1-5 0z" fill="#8a5b1c" stroke="#4b2f08"/><path d="M8 9c.5-2 1.5-3 3-3" stroke="#fff3c4" stroke-width="1.6" fill="none"/></svg></button>
@@ -109,14 +115,21 @@ table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:19px}th{c
   <h1>Longbows &amp; Swords</h1>
   <p>Five villagers, a slinger to scout, a forest, and the French across the map. Build a Town Centre, grow a town, then raze every French building before they raze yours.</p>
   <ul class="keys" id="keys"></ul>
-  <button class="go" id="go">Lead the British</button>
+  <button class="go" id="go">Lead the British</button><br><button class="quiet bevel" id="models2">See every model turn</button>
+</div></div></div>
+<div id="turn" class="veil" role="dialog" aria-modal="true" aria-labelledby="turnname" hidden><div class="rim" id="turntable"><div class="card scroll">
+  <button id="turnclose" class="bevel">Close</button><h2 id="turnname"></h2><p id="turnnote"></p>
+  <div id="stage"><video id="film" loop muted playsinline></video><div id="turnbad" hidden>This model could not be loaded.</div></div>
+  <div id="turnrow"><button id="turnprev" class="bevel">Previous</button><button id="turnplay" class="bevel">Hold</button><span id="turncount"></span><button id="turnnext" class="bevel">Next</button></div>
 </div></div></div>
 <div id="end" class="veil" hidden><div class="rim"><div class="card scroll"><div class="arms"><canvas class="arm" id="endarm" data-c="0"></canvas></div><h1 id="endh"></h1><p id="endp"></p><table id="tally"></table><button class="go" id="again">New battle</button></div></div></div>
 <script src="realm.js"></script>
 <script src="people.js"></script>
 <script src="buildings.js"></script>
+<script src="trees.js"></script>
 <script src="art.js"></script>
 <script src="hud.js"></script>
+<script src="turn.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
