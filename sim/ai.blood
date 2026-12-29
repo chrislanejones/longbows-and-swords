@@ -162,19 +162,22 @@ pub fn Game.think(mut g: Game, o: u32) {
     }
 
     // Villagers, then the Feudal Age, then soldiers.
-    let want: i32 = if feudal { 34 } else { 22 }
+    let easy = g.ais[o].easy
+    let want: i32 = if easy { if feudal { 24 } else { 17 } } else if feudal { 34 } else { 22 }
+    // A gentle opponent keeps only a little more than the next raid needs.
+    let enough = easy && army >= g.ais[o].wave + 3
     if town != 0 && vills < want && g.queues[town].len() < 1 { let _ = g.enqueue(town, VILLAGER) }
-    if town != 0 && !feudal && !ageing && vills >= 15 && barracks > 0 && g.players[o].food >= 500 {
+    if town != 0 && !feudal && !ageing && vills >= 15 && barracks > 0 && g.players[o].food >= 500 && (!easy || g.tick > 10800) {
         let _ = g.enqueue(town, AGE_UP)
     }
     let saving = !feudal && !ageing && vills >= 15 && army >= 5
     for b in g.live.clone() {
         let e = g.ents[b]
         if e.owner != o || !e.alive || !e.built || g.queues[b].len() > 1 { continue }
-        if e.kind == BARRACKS && !saving {
+        if e.kind == BARRACKS && !saving && !enough {
             let _ = g.enqueue(b, if feudal { SWORDSMAN } else { AXEMAN })
         }
-        if e.kind == RANGE && !saving { let _ = g.enqueue(b, if feudal { ARCHER } else { SLINGER }) }
+        if e.kind == RANGE && !saving && !enough { let _ = g.enqueue(b, if feudal { ARCHER } else { SLINGER }) }
     }
 
     // Buildings, most urgent first, one per second.
@@ -307,8 +310,9 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
     }
     let launch = front != 0 && army >= g.ais[o].wave && g.tick >= g.ais[o].next_wave && !under_attack
     if launch {
-        g.ais[o].wave = std.num.min(g.ais[o].wave + 4, 26)
-        g.ais[o].next_wave = g.tick + 2400
+        let easy = g.ais[o].easy
+        g.ais[o].wave = std.num.min(g.ais[o].wave + (if easy { 2 } else { 4 }), if easy { 18 } else { 26 })
+        g.ais[o].next_wave = g.tick + (if easy { 3600 } else { 2400 })
     }
     let mx = hx * 0.76 + 8.6
     let my = hy * 0.76 + 8.6

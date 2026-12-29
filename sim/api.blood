@@ -39,7 +39,7 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         if !e.alive { continue }
         if e.owner == FRENCH && is_building(e.kind) && e.kind != FARM { foes += 1 }
         if e.owner != BRITISH { continue }
-        if e.kind == VILLAGER && e.st == IDLE { idle += 1 }
+        if e.kind == VILLAGER && e.st == IDLE && !e.mason { idle += 1 }
         if is_army(e.kind) { army += 1 }
         if e.kind == MILL && e.built { mill = 1 }
         if e.kind == TOWN { town = 1 }
@@ -183,22 +183,56 @@ pub fn game_can_place(h: u64, kind: u32, tx: i32, ty: i32) -> u32 {
     if ok { 1 } else { 0 }
 }
 
+/// Marked house spots as (x, y, kind, block).
+@export("game_spots")
+pub fn game_spots(h: u64, mut out: [i32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    let n: u64 = 0
+    for s in g.spots {
+        if n * 4 + 4 > out.len() { break }
+        out[n * 4] = s.tx
+        out[n * 4 + 1] = s.ty
+        out[n * 4 + 2] = s.kind.to_i32()
+        out[n * 4 + 3] = s.plan
+        n += 1
+    }
+    std.hot.box_put<Game>(h, move g)
+    n.to_u32()
+}
+
+/// Layout of an n by n block as (dx, dy, kind).
+@export("game_plan")
+pub fn game_plan(n: i32, mut out: [i32]) -> u32 {
+    let k: u64 = 0
+    for j in 0..n {
+        for i in 0..n {
+            if k * 3 + 3 > out.len() { continue }
+            out[k * 3] = plan_col(i)
+            out[k * 3 + 1] = plan_row(j)
+            out[k * 3 + 2] = plan_kind(n, i, j).to_i32()
+            k += 1
+        }
+    }
+    k.to_u32()
+}
+
 /// Rules lookup, so the page never repeats a number: cost, time and combat values.
 @export("game_stats")
 pub fn game_stats(kind: u32, owner: u32, mut out: [i32]) -> u32 {
     let s = stats(kind)
-    let row: [i32; 12] = [
+    let row: [i32; 13] = [
         s.hp, s.atk, s.melee, s.pierce, (reach_of(kind, owner) * 10.0).to_i32(), (s.speed * 100.0).to_i32(),
-        s.food, s.wood, s.gold, s.time, s.size, room_in(kind),
+        s.food, s.wood, s.gold, s.time, s.size, room_in(kind), beds(kind),
     ]
-    for i in 0..12u64 { out[i] = row[i] }
-    12
+    for i in 0..13u64 { out[i] = row[i] }
+    13
 }
 
 /// Orders for the player's units. Positions are tiles * 256.
 /// 1 smart (c = target id), 2 attack-move, 3 stop, 4 build (a = kind, tile b,c),
 /// 5 train (a = kind), 6 cancel queue slot a, 7 rally (c = target id), 8 delete,
-/// 9 garrison (c = building id), 10 send a building's garrison back to work.
+/// 9 garrison (c = building id), 10 send a building's garrison back to work,
+/// 11 mark a block of houses (a = houses per side, tile b,c) and build it, 12 clear the block marked at tile b,c.
 @export("game_command")
 pub fn game_command(h: u64, op: u32, a: i32, b: i32, c: i32, ids: [u32]) -> i32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return -1 }
@@ -217,7 +251,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
     if mine.len() == 0 { return 5 }
     if op == 4 {
         let kind = a.to_u32()
-        if !is_building(kind) { return 5 }
+        if !is_building(kind) || kind == APARTMENT { return 5 }
         if kind == TOWN && g.has_town() { return 9 }
         if kind == FARM && g.count_built(MILL) == 0 { return 8 }
         let s = g.short_of(BRITISH, kind)
@@ -263,6 +297,23 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         for id in mine {
             if g.ents[id].held > 0 { g.empty_out(id, true) }
         }
+        return 0
+    }
+    if op == 11 {
+        if a < 2 || a > 9 || g.mark_block(a, b, c) == 0 { return 5 }
+        for id in mine {
+            if g.ents[id].kind == VILLAGER { g.mason_next(id) }
+        }
+        return 0
+    }
+    if op == 12 {
+        let plan = g.plan_at(b, c)
+        if plan == 0 { return 5 }
+        let keep: Vec<Spot> = []
+        for s in g.spots {
+            if s.plan != plan { keep.push(s) }
+        }
+        g.spots = move keep
         return 0
     }
     let limit = N.to_f32() - 0.1
@@ -321,6 +372,11 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
                 }
                 if g.order_garrison(id, t) == 0 { continue }
             }
+        }
+        // Back to a block that was marked out earlier.
+        if op == 1 && t == 0 && e.kind == VILLAGER && g.plan_at(tile(x), tile(y)) != 0 {
+            g.mason_next(id)
+            continue
         }
         g.order_move(id, px, py)
     }

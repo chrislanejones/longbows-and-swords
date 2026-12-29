@@ -4,6 +4,8 @@ namespace realm
 pub const N: i32 = 72
 pub const TPS: i32 = 20
 pub const POP_MAX: i32 = 100
+/// The player can go far past the usual limit by laying out blocks of houses.
+pub const POP_PLAYER: i32 = 600
 
 pub const BRITISH: u32 = 0
 pub const FRENCH: u32 = 1
@@ -22,6 +24,8 @@ pub const MINING: u32 = 14
 pub const FARM: u32 = 15
 pub const BARRACKS: u32 = 16
 pub const RANGE: u32 = 17
+/// A house with more houses stacked on top. Only found in the middle of big blocks.
+pub const APARTMENT: u32 = 18
 pub const TREE: u32 = 20
 pub const GOLD: u32 = 21
 pub const BERRIES: u32 = 22
@@ -94,6 +98,7 @@ pub fn stats(kind: u32) -> Stats {
         15 => Stats { hp: 160, los: 2.0, size: 3, wood: 60, time: 140 },
         16 => Stats { hp: 900, los: 6.0, size: 3, wood: 175, time: 480 },
         17 => Stats { hp: 900, los: 6.0, size: 3, wood: 175, time: 480 },
+        18 => Stats { hp: 700, los: 5.0, size: 2, wood: 60, time: 420 },
         20 => Stats { hp: 100, size: 1 },
         21 => Stats { hp: 400, size: 1 },
         22 => Stats { hp: 125, size: 1 },
@@ -105,10 +110,33 @@ pub fn stats(kind: u32) -> Stats {
 
 pub fn is_unit(k: u32) -> bool { k >= 1 && k <= 5 }
 pub fn is_army(k: u32) -> bool { k >= 2 && k <= 5 }
-pub fn is_building(k: u32) -> bool { k >= 10 && k <= 17 }
+pub fn is_building(k: u32) -> bool { k >= 10 && k <= 18 }
 pub fn is_resource(k: u32) -> bool { k >= 20 && k <= 23 }
 pub fn is_blade(k: u32) -> bool { k == SWORDSMAN || k == AXEMAN }
 pub fn is_bow(k: u32) -> bool { k == SLINGER || k == ARCHER }
+
+/// People a finished building gives room for.
+pub fn beds(k: u32) -> i32 {
+    if k == HOUSE { 5 } else if k == TOWN || k == APARTMENT { 10 } else { 0 }
+}
+
+/// Tile offset of the i-th house along a block. Houses stand in pairs with an alley between, so each one
+/// has a side on an alley; along the alleys there is a cross-street every three houses.
+pub fn plan_col(i: i32) -> i32 { i * 2 + i / 2 }
+pub fn plan_row(j: i32) -> i32 { j * 2 + j / 3 }
+/// Blocks of six by six and up have apartments in the middle.
+pub fn plan_kind(n: i32, i: i32, j: i32) -> u32 {
+    if n >= 6 && i >= 2 && j >= 2 && i < n - 2 && j < n - 2 { APARTMENT } else { HOUSE }
+}
+
+/// A place marked out for a house. Nothing is paid until a villager starts on it.
+@derive(Copy)
+pub struct Spot {
+    pub tx: i32
+    pub ty: i32
+    pub kind: u32
+    pub plan: i32
+}
 
 /// How many villagers can shelter in a building and fight from it.
 pub fn room_in(k: u32) -> i32 {
@@ -206,6 +234,8 @@ pub struct Ent {
     /// The building a villager is inside, and how many are inside a building.
     pub hold: u64 = 0
     pub held: i32 = 0
+    /// Works through the marked house spots, waiting for wood when it runs out.
+    pub mason: bool = false
 }
 
 @derive(Copy)
@@ -248,6 +278,8 @@ pub struct Ai {
     pub on: bool = false
     pub wave: i32 = 6
     pub next_wave: i32 = 5600
+    /// The French play a gentler game: later and smaller raids, a slower town, a later second age.
+    pub easy: bool = false
     pub hx: f32 = 0.0
     pub hy: f32 = 0.0
 }

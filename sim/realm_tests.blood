@@ -191,3 +191,70 @@ test "a villager at the far edge of the next tile still reaches the door" {
     for _i in 0..60 { g.step() }
     assert g.ents[v].hold == hall
 }
+
+/// An empty field: no trees, water or people.
+fn field() -> Game {
+    let g = Game.new(8, false)
+    g.live.clear()
+    g.res.clear()
+    for i in 0..g.block.len() {
+        g.block[i] = 0
+        g.occ[i] = 0
+        g.fog[i] = 1
+    }
+    // Someone to play against, or the match is over at once.
+    let _ = g.place(HOUSE, FRENCH, 66, 4)
+    g
+}
+
+test "every house in every block size can be reached by the alleys" {
+    for n in 3i32..10i32 {
+        let g = field()
+        assert g.mark_block(n, 20, 20) == n * n
+        let homes = g.spots.clone()
+        let people: i32 = 0
+        for s in homes {
+            assert g.can_place(s.kind, s.tx, s.ty, BRITISH)
+            let _ = g.place(s.kind, BRITISH, s.tx, s.ty)
+            people += beds(s.kind)
+        }
+        assert people + 10 <= POP_PLAYER
+        assert (n < 6 && people == n * n * 5) || (n >= 6 && people > n * n * 5)
+        for s in homes {
+            let p = g.find_path(15, 15, s.tx - 1, s.ty - 1, s.tx + 2, s.ty + 2)
+            assert p.len() > 0
+            let end = p[0].to_i32()
+            assert g.gap((end % N).to_f32() + 0.5, (end / N).to_f32() + 0.5, g.occ[at(s.tx, s.ty)].to_u64()) < 0.85
+        }
+    }
+}
+
+test "villagers work through a marked block and pay house by house" {
+    let g = field()
+    let a = g.spawn(VILLAGER, BRITISH, 18.5, 18.5)
+    let b = g.spawn(VILLAGER, BRITISH, 18.5, 19.5)
+    g.players[0].wood = 90
+    let crew: Vec<u32> = [a.to_u32(), b.to_u32()]
+    assert g.command(11, 3, 20, 20, crew) == 0
+    // Marking is free; only the two houses begun are paid for.
+    assert g.players[0].wood == 30
+    for _i in 0..900 { g.step() }
+    assert g.count(BRITISH, HOUSE, true) == 3 && g.spots.len() == 6
+    assert g.ents[a].mason && g.ents[b].mason
+    g.players[0].wood = 500
+    for _i in 0..1600 { g.step() }
+    assert g.count(BRITISH, HOUSE, true) == 9 && g.spots.len() == 0
+    assert g.players[0].cap == 45 && g.players[0].wood == 320
+    assert !g.ents[a].mason
+}
+
+test "a crowd of six hundred still moves" {
+    let g = field()
+    for i in 0..600i32 { let _ = g.spawn(if i % 2 == 0 { VILLAGER } else { ARCHER }, BRITISH, 10.5 + (i % 30).to_f32(), 10.5 + (i / 30).to_f32()) }
+    let _ = g.place(TOWN, BRITISH, 60, 60)
+    for id in g.live.clone() {
+        if is_unit(g.ents[id].kind) { g.order_move(id, 50.0, 50.0) }
+    }
+    for _i in 0..200 { g.step() }
+    assert g.players[0].pop == 600
+}

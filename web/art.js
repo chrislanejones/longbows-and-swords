@@ -94,7 +94,7 @@ const Art = (() => {
     16: [0, 650, 624, 604, 165, 139, 37],
     17: [626, 663, 628, 582, 174, 132, 35],
   };
-  const HEIGHT = { 15: 4 };
+  const HEIGHT = { 15: 4, 18: 116 };
   for (const [kind, rect] of Object.entries(buildings)) HEIGHT[kind] = rect[5] - rect[6];
 
   function building(kind, civ) {
@@ -119,6 +119,105 @@ const Art = (() => {
       g.drawImage(sheet, sx, sy + (workshop ? civ * 320 : 0), sw, sh, -w / 2, -up, w, h);
     });
   }
+
+  // ---- houses: several shapes from one painted cottage, shown going up piece by piece ----
+  // Corners of each cottage in its sheet cell. `long` and `gable` run from the front corner to the far ends of its two walls.
+  const cottages = [
+    { corner: [352, 478], long: [78, 407], gable: [528, 390], wall: 133, eaves: [[62, 262], [360, 335]], ridge: [[190, 22], [467, 105]], tip: [556, 246] },
+    { corner: [250, 505], long: [528, 410], gable: [62, 460], wall: 160, eaves: [[543, 245], [250, 345]], ridge: [[447, 65], [152, 158]], tip: [38, 299] },
+  ];
+  const FLOOR = 98, CELL = [618, 575];
+  // floors added, mirrored, width, height
+  const shapes = [
+    [0, 0, 1, 1], [0, 1, 1, 1], [1, 0, .92, .95], [1, 1, .8, 1], [0, 0, 1.1, .86], [0, 1, .84, 1.06],
+  ];
+  const TALL = [2, 0, 1, .98];
+  const shapeOf = (v, civ) => { if (v === 'tall') return TALL; const s = shapes[v % shapes.length]; return civ ? [0, ...s.slice(1)] : s; };
+  const houseTop = (v, civ = 0) => { const [n, , , h] = shapeOf(v, civ); return (74 + n * FLOOR * .178) * h; };
+
+  // The finished house at sheet scale. Extra storeys repeat the cottage's own painted window bay, on the same
+  // two wall angles as its eaves, so walls, floors and roof stay square with each other.
+  const SL = .26, SR = -.5, BAY = [240, 98];
+  function wholeHouse(g, civ, floors) {
+    const img = civ ? images.french : images.british, paint = () => g.drawImage(img, 636, 60, ...CELL, 0, 0, ...CELL);
+    if (!floors) return paint();
+    const [cx, cy] = cottages[civ].corner, eaves = cy - cottages[civ].wall, line = x => eaves + (x - cx) * (x < cx ? SL : SR), clip = pts => { poly(g, pts, null); g.clip(); };
+    g.save(); clip([[-9, line(-9)], [cx, eaves], [534, line(534)], [534, 292], [700, 292], [700, 700], [-9, 700]]); paint(); g.restore();
+    for (let f = 0; f < floors; f++) {
+      const up = (f + 1) * FLOOR;
+      // One window bay at x..x+w on a wall; mirrored round the corner so the light falls the same way.
+      const bay = (x, w, slope, mirror, n) => {
+        const z = w / BAY[1] * (mirror ? -1 : 1), x0 = mirror ? x + w : x;
+        g.save(); g.transform(z, slope * z - SL, 0, 1, x0 - BAY[0] * z, line(x0) - up - line(BAY[0]) - BAY[0] * (slope * z - SL));
+        const top = x => line(x) - 1; clip([[BAY[0] - .5, top(BAY[0])], [BAY[0] + BAY[1] + .5, top(BAY[0] + BAY[1])], [BAY[0] + BAY[1] + .5, top(BAY[0] + BAY[1]) + FLOOR + 2], [BAY[0] - .5, top(BAY[0]) + FLOOR + 2]]); paint();
+        if (n % 3 === 1) { g.globalCompositeOperation = 'overlay'; poly(g, [[284, 342], [311, 350], [311, 393], [284, 386]], '#ffc04acc'); g.globalCompositeOperation = 'source-over'; poly(g, [[284, 342], [311, 350], [311, 393], [284, 386]], '#ffb54a55'); }
+        if (floors > 1 && n % 2 === 0) { // a window box planted from the cottage garden
+          poly(g, [[268, 396], [322, 411], [322, 420], [268, 405]], '#6b4225', '#2f1c0b', 1.5);
+          for (let i = 0; i < 9; i++) { const u = 271 + i * 6, v = 395 + i * 1.6; blob(g, u, v - 1, 5, 4.5, i % 2 ? '#4e6b35' : '#6b8746'); if (i % 3 !== 1) blob(g, u, v - 4, 2.6, 2.4, (i + f) % 2 ? '#c8483f' : '#e9d9a8'); }
+        }
+        g.restore();
+      };
+      const post = 14, L = cottages[civ].long[0], R = cottages[civ].gable[0], nl = 3, nr = 2, wl = (cx - L - post * 1.5) / nl, wr = (R - cx - post) / nr;
+      for (let i = 0; i < nl; i++) bay(L + post / 2 + i * wl, wl, SL, false, i + f * 2);
+      for (let i = 0; i < nr; i++) bay(cx + post / 2 + i * wr, wr, SR, true, i + f * 2 + 1);
+      const wall = [[cx, eaves - up], [R, line(R) - up], [R, line(R) - up + FLOOR + 1], [cx, eaves - up + FLOOR + 1]]; poly(g, wall, '#2b170a4a');
+      for (const [x, w] of [[L, post / 2 + 2], [cx - post, post * 1.5], [R - post / 2 - 2, post / 2 + 2]]) { // upright corner posts
+        const y0 = x => line(x) - up - 2, pts = x < cx && x + w > cx ? [[x, y0(x)], [cx, y0(cx)], [x + w, y0(x + w)], [x + w, y0(x + w) + FLOOR + 3], [cx, y0(cx) + FLOOR + 3], [x, y0(x) + FLOOR + 3]] : [[x, y0(x)], [x + w, y0(x + w)], [x + w, y0(x + w) + FLOOR + 3], [x, y0(x) + FLOOR + 3]];
+        poly(g, pts, x < cx ? '#54351f' : '#38210f'); if (x < cx) seg(g, [x + 2.5, y0(x) + 2], [x + 2.5, y0(x) + FLOOR], '#8b6240', 2.5); if (x < cx && x + w > cx) poly(g, [[cx, y0(cx)], pts[2], pts[3], pts[4]], '#38210f');
+      }
+    }
+    // Everything above the eaves goes on top, with plain tiles where the porch met the roof.
+    const roof = [[-9, line(-9) + 3], [cx, eaves + 3], [522, line(522) + 3], [530, 275], [700, 275], [700, -99], [-9, -99]];
+    g.save(); g.translate(0, -floors * FLOOR); g.save(); clip(roof); paint(); g.restore();
+    poly(g, [[364, line(364) - 11], [402, line(402) - 13], [402, line(402) + 4], [364, line(364) + 4]], '#38210f'); // over the top of the ground-floor banner
+    for (const d of [140, 98]) { g.save(); g.translate(-d, -d * SL); clip([[252, line(252) - 54], [349, line(349) - 54], [349, line(349) + 3], [252, line(252) + 3]]); paint(); g.restore(); }
+    g.restore();
+    g.save(); clip([[111, 315], [163, 275], [206, 260], [253, 318], [214, 341], [168, 295], [121, 323]]); paint(); g.restore();
+  }
+
+  // Posts, beams and rafters. `up` and `roof` run 0..1 as they are raised.
+  function houseFrame(g, civ, lift, up, roof) {
+    const m = cottages[civ], [cx, cy] = m.corner, tall = m.wall + lift, h = tall * up;
+    const beam = (a, b, w = 12) => { seg(g, a, b, '#3d2413', w); seg(g, [a[0] - w * .2, a[1] - w * .2], [b[0] - w * .2, b[1] - w * .2], '#b0763f', w * .4); };
+    for (const [end, n] of [[m.long, 4], [m.gable, 3]]) {
+      const base = t => [cx + (end[0] - cx) * t, cy + (end[1] - cy) * t], at = (t, z) => { const p = base(t); return [p[0], p[1] - z]; };
+      for (let i = 0; i <= n; i++) beam(at(i / n, 0), at(i / n, h));
+      for (let z = 66; z < h; z += 70) beam(at(0, z), at(1, z), 10);
+      if (up >= 1) { beam(at(0, tall), at(1, tall)); beam(at(0, tall - 60), at(1 / n, tall), 8); beam(at(1, tall - 60), at(1 - 1 / n, tall), 8); }
+    }
+    if (roof <= 0) return;
+    const n = 8, k = Math.ceil(roof * n), E = t => { const p = mix(...m.eaves, t); return [p[0], p[1] - lift]; }, R = t => { const p = mix(...m.ridge, t); return [p[0], p[1] - lift]; };
+    beam(R(1), [m.tip[0], m.tip[1] - lift], 11);
+    for (let i = 0; i < k; i++) { const t = 1 - i / (n - 1); beam(E(t), R(t), 10); }
+    beam(R(1), R(Math.max(0, 1 - k / n)), 12); beam(E(1), E(Math.max(0, 1 - k / n)), 10);
+  }
+
+  const STAGES = 24;
+  // v: a shape number or 'tall' for apartments; p: 0..1 how far the builders have got.
+  function house(v, civ, p = 1) {
+    const step = Math.min(STAGES, Math.max(0, Math.floor(p * STAGES))), [floors, flip, wide, high] = shapeOf(v, civ);
+    const key = v === 'tall' ? v : v % shapes.length, lift = floors * FLOOR, k = .178, whole = q => wholeHouse(q, civ, floors), up = Math.ceil(houseTop(v, civ)) + 4;
+    return sprite(`h${key}.${civ}.${step}`, 184, up + 40, 92, up + 2, g => {
+      shade(g, 0, 1, 54 * wide, 23, '#261d1299'); if (step > 12) shade(g, 21, -2, 46 * wide, 20 + floors * 2, '#211b1259');
+      const c = document.createElement('canvas'); c.width = 700; c.height = 600 + lift; const q = c.getContext('2d'); q.lineCap = q.lineJoin = 'round'; q.translate(40, lift + 10);
+      const m = cottages[civ], [cx, cy] = m.corner, t = step / STAGES, part = (a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+      if (step === STAGES) whole(q);
+      else {
+        houseFrame(q, civ, lift, part(.1, .36), part(.58, .74));
+        // Masonry and plaster climb the walls, then tiles climb the rafters.
+        const h = 50 * part(0, .1) + (m.wall + lift - 50) * part(.36, .66) + 310 * part(.74, 1);
+        const far = x => { const e = x < cx === m.long[0] < cx ? m.long : m.gable; return cy - h + (x - cx) * (e[1] - cy) / (e[0] - cx); };
+        q.beginPath(); q.moveTo(-40, far(-40)); q.lineTo(cx, cy - h); q.lineTo(660, far(660)); q.lineTo(660, 600); q.lineTo(-40, 600); q.closePath(); q.clip(); whole(q);
+      }
+      g.imageSmoothingQuality = 'high'; if (flip) g.scale(-1, 1);
+      const w = k * wide, z = k * high; g.drawImage(c, -(309 + 40) * w, 22 - (575 + lift + 10) * z, 700 * w, (600 + lift) * z);
+    });
+  }
+  // A plot marked out with pegs and string.
+  const lot = kind => sprite('lot' + kind, 140, 76, 70, 40, g => {
+    const h = .9, c = [P(-h, -h), P(h, -h), P(h, h), P(-h, h)]; poly(g, c, kind === 18 ? '#c98f3a40' : '#d9c08c38'); g.setLineDash([4, 3]); poly(g, c, null, '#f4e6bd', 1.2); g.setLineDash([]);
+    for (const p of c) { seg(g, p, [p[0], p[1] - 6], '#4a2d16', 2.6); seg(g, [p[0] - .5, p[1] - 1], [p[0] - .5, p[1] - 6], '#c49056', 1); }
+  });
 
   function farm(stage) { // 0 bare .. 4 ripe
     return sprite('farm' + stage, 220, 130, 110, 65, g => {
@@ -543,5 +642,5 @@ const Art = (() => {
     }
     return c;
   }
-  return { ready, SS, TEAM, put, person, building, farm, site, scaffold, rubble, tree, treeHeight, gold, bush, deer, goat, millstone, stump, ground, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready, SS, TEAM, put, person, building, house, houseTop, lot, farm, site, scaffold, rubble, tree, treeHeight, gold, bush, deer, goat, millstone, stump, ground, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();

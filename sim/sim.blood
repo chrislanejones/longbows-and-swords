@@ -190,6 +190,7 @@ fn Game.reset_order(mut g: Game, id: u64, st: u32) {
     if g.alive(w) && g.ents[w].kind == FARM && g.ents[w].tgt == id { g.ents[w].tgt = 0 }
     g.ents[id].st = st
     g.ents[id].tgt = 0
+    g.ents[id].mason = false
     g.ents[id].amove = false
     g.ents[id].stuck = 0
     g.ents[id].fails = 0
@@ -859,6 +860,10 @@ fn Game.construct(mut g: Game, id: u64) {
 /// A finished builder looks for more to build, then starts the trade the building is for.
 fn Game.after_build(mut g: Game, id: u64, b: u64) {
     let e = g.ents[id]
+    if e.mason {
+        g.mason_next(id)
+        return
+    }
     let o = g.ents[b]
     let next: u64 = 0
     let bd: f32 = 9.0
@@ -884,6 +889,89 @@ fn Game.after_build(mut g: Game, id: u64, b: u64) {
     if o.kind == MINING { w = g.find_resource(GOLD, o.x, o.y, 9.0, e.owner) }
     if o.kind == MILL { w = g.find_resource(BERRIES, o.x, o.y, 9.0, e.owner) }
     if w != 0 { g.order_gather(id, w) } else { g.reset_order(id, IDLE) }
+}
+
+/// Start the nearest marked house spot. Short of wood, help on a house already begun, or wait.
+pub fn Game.mason_next(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    let best: i32 = -1
+    let bd: f32 = 9999.0
+    let keep: Vec<Spot> = []
+    for s in g.spots {
+        // Something else was built there since.
+        if !g.can_place(s.kind, s.tx, s.ty, BRITISH) { continue }
+        let d = dist(e.x, e.y, s.tx.to_f32() + 1.0, s.ty.to_f32() + 1.0)
+        if d < bd {
+            bd = d
+            best = keep.len().to_i32()
+        }
+        keep.push(s)
+    }
+    g.spots = move keep
+    if best >= 0 && g.short_of(BRITISH, g.spots[best.to_u64()].kind) == 0 {
+        let s = g.spots[best.to_u64()]
+        g.spots[best.to_u64()] = g.spots[g.spots.len() - 1]
+        let n = g.spots.len() - 1
+        g.spots.truncate(n)
+        let site = g.found(s.kind, BRITISH, s.tx, s.ty)
+        g.order_build(id, site)
+        g.ents[id].mason = true
+        return
+    }
+    let help: u64 = 0
+    bd = 14.0
+    for t in g.live {
+        let c = g.ents[t]
+        if c.owner != e.owner || !c.alive || c.built || beds(c.kind) == 0 { continue }
+        let d = dist(e.x, e.y, c.x, c.y)
+        if d < bd {
+            bd = d
+            help = t
+        }
+    }
+    if help != 0 {
+        g.order_build(id, help)
+        g.ents[id].mason = true
+        return
+    }
+    if best >= 0 {
+        g.reset_order(id, IDLE)
+        g.ents[id].mason = true
+        return
+    }
+    // All done: back to the old trade.
+    let w = e.work
+    g.reset_order(id, IDLE)
+    if w == 0 { return }
+    if g.alive(w) && g.ents[w].amount > 0 { g.order_gather(id, w) } else { g.next_work(id) }
+}
+
+/// Mark out an n by n block of houses. Spots that do not fit are left out. Returns how many were marked.
+pub fn Game.mark_block(mut g: Game, n: i32, x: i32, y: i32) -> i32 {
+    let marked: i32 = 0
+    g.plans += 1
+    for j in 0..n {
+        for i in 0..n {
+            let s = Spot { tx: x + plan_col(i), ty: y + plan_row(j), kind: plan_kind(n, i, j), plan: g.plans }
+            if !g.can_place(s.kind, s.tx, s.ty, BRITISH) { continue }
+            let clash = false
+            for o in g.spots {
+                if iabs(o.tx - s.tx) < 2 && iabs(o.ty - s.ty) < 2 { clash = true }
+            }
+            if clash { continue }
+            g.spots.push(s)
+            marked += 1
+        }
+    }
+    marked
+}
+
+/// The block whose marked spot covers this tile, or 0.
+pub fn Game.plan_at(g: Game, x: i32, y: i32) -> i32 {
+    for s in g.spots {
+        if x >= s.tx && y >= s.ty && x < s.tx + 2 && y < s.ty + 2 { return s.plan }
+    }
+    0
 }
 
 // ---- buildings -----------------------------------------------------------------------------
@@ -1028,12 +1116,12 @@ fn Game.census(mut g: Game) {
             if e.owner != o || !e.alive { continue }
             if is_unit(e.kind) { pop += 1 }
             if e.kind == VILLAGER { hands[o] += 1 }
-            if e.built && (e.kind == HOUSE || e.kind == TOWN) { cap += if e.kind == TOWN { 10 } else { 5 } }
+            if e.built { cap += beds(e.kind) }
             if is_building(e.kind) && e.kind != FARM { standing[o] += 1 }
             if g.queues[id].len() > 0 && e.prog > 0 && e.built && g.queues[id][0] != AGE_UP { pop += 1 }
         }
         g.players[o].pop = pop
-        g.players[o].cap = std.num.min(cap, POP_MAX)
+        g.players[o].cap = std.num.min(cap, if o == BRITISH { POP_PLAYER } else { POP_MAX })
     }
     if g.over == 0 {
         if standing[1] == 0 && (g.players[1].settled || hands[1] == 0) {
@@ -1063,6 +1151,7 @@ pub fn Game.step(mut g: Game) {
         g.ents[id].moving = false
         if e.cd > 0 { g.ents[id].cd -= 1 }
         if e.st == IDLE {
+            if e.mason && (g.tick + id.to_i32()) % 20 == 0 { g.mason_next(id) }
             if is_army(e.kind) && (g.tick + (id % 8).to_i32()) % 8 == 0 {
                 let t = g.acquire(id, stats(e.kind).los)
                 if t != 0 && !(is_building(g.ents[t].kind) && e.owner == BRITISH) { g.order_attack(id, t) }
