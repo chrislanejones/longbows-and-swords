@@ -16,7 +16,7 @@
     Math.floor(gathered / 10) + kills * 10 + razed * 50 + trained * 5 + (second ? 100 : 0);
 
   function paint() {
-    const { info, playing } = window.scoreState();
+    const { info, playing, me } = window.scoreState();
     box.hidden = !on || !playing;
     if (box.hidden) return;
     // Sit just above the bottom bar (and the small-screen map), whatever their height.
@@ -24,8 +24,8 @@
     box.style.bottom = `${innerHeight - top + 8}px`;
     // name, country, second age?, diplomacy to you, score, team
     const players = [
-      ['You', 'British', info[6], 'Self', score(info[18], info[11], info[16], info[17], info[6]), '', '#fff6df'],
-      ['Computer', 'French', info[10], 'Enemy', score(info[21], info[12], info[19], info[20], info[10]), '', '#ff6b52'],
+      ['You', me ? 'French' : 'British', info[6], 'Self', score(info[18], info[11], info[16], info[17], info[6]), '', '#fff6df'],
+      ['Computer', me ? 'British' : 'French', info[10], 'Enemy', score(info[21], info[12], info[19], info[20], info[10]), '', '#ff6b52'],
     ].sort((a, b) => b[4] - a[4]);
     box.replaceChildren(...players.map(([name, country, second, diplomacy, points, team, color]) => {
       const row = document.createElement('div');

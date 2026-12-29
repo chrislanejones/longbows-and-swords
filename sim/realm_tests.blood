@@ -587,3 +587,143 @@ test "the player is only asked, may fight on, and may forfeit" {
     assert g.over == 2 && g.yielded
     assert g.command(14, 0, 0, 0, nobody) == 5
 }
+
+/// A finished Town Centre and plenty to spend, with the computer kept out of it.
+fn workshop(seed: u32) -> (Game, u64) {
+    let g = Game.new(seed, false)
+    g.ais[1].on = false
+    let town = settle(mut g)
+    g.players[0].wood = 1000
+    g.players[0].gold = 1000
+    (g, town)
+}
+
+test "a side gets two balloons a match, and only a cancelled one is given back" {
+    let (g, town) = workshop(5)
+    assert g.enqueue(town, BALLOON) == 0
+    assert g.enqueue(town, BALLOON) == 0
+    assert g.enqueue(town, BALLOON) == 11
+    g.dequeue(town, 1)
+    assert g.players[0].wood == 900
+    assert g.enqueue(town, BALLOON) == 0
+    for _i in 0..900 { g.step() }
+    let up: i32 = 0
+    for id in g.live.clone() {
+        if g.ents[id].kind == BALLOON {
+            up += 1
+            g.kill(id)
+        }
+    }
+    assert up == 2
+    assert g.enqueue(town, BALLOON) == 11
+}
+
+test "a balloon scouts far and wide with no orders, and stays on the map" (seed: u64) {
+    let (g, _) = workshop(seed.to_u32() + 1)
+    let b = g.spawn(BALLOON, BRITISH, 16.0, 60.0)
+    g.update_fog()
+    let before: i32 = 0
+    for f in g.fog { if f != 0 { before += 1 } }
+    for _i in 0..2400 {
+        g.step()
+        let e = g.ents[b]
+        assert e.x >= 1.0 && e.y >= 1.0 && e.x <= 71.0 && e.y <= 71.0
+    }
+    let after: i32 = 0
+    for f in g.fog { if f != 0 { after += 1 } }
+    assert after > before + 900
+}
+
+test "a balloon told where to go gets roughly there, then scouts again" {
+    let (g, _) = workshop(5)
+    let b = g.spawn(BALLOON, BRITISH, 16.0, 60.0)
+    g.order_move(b, 40.0, 40.0)
+    let closest: f32 = 999.0
+    for _i in 0..1300 {
+        g.step()
+        closest = std.f32.min(closest, dist(g.ents[b].x, g.ents[b].y, 40.0, 40.0))
+    }
+    assert closest < 2.6
+    assert g.ents[b].st == IDLE
+    assert g.ents[b].moving
+}
+
+test "bows bring a balloon down in two or three shots, and blades cannot touch it" {
+    assert damage(ARCHER, BALLOON, BRITISH) * 2 >= stats(BALLOON).hp
+    assert damage(SLINGER, BALLOON, BRITISH) * 3 >= stats(BALLOON).hp
+    let (g, _) = workshop(5)
+    let axe = g.spawn(AXEMAN, FRENCH, 40.0, 40.0)
+    let b = g.spawn(BALLOON, BRITISH, 40.0, 41.0)
+    assert g.acquire(axe, 9.0) != b
+    g.order_attack(axe, b)
+    assert g.ents[axe].tgt == 0
+    let bow = g.spawn(ARCHER, FRENCH, 40.0, 38.0)
+    assert g.acquire(bow, 9.0) == b
+    for _i in 0..200 { g.step() }
+    assert !g.alive(b)
+}
+
+test "the spy mostly misses" {
+    let (g, _) = workshop(5)
+    let v = g.spawn(AXEMAN, FRENCH, 40.0, 40.0)
+    let thrown: i32 = 0
+    let hits: i32 = 0
+    let b = g.spawn(BALLOON, BRITISH, 40.0, 40.0)
+    for _i in 0..6000 {
+        g.ents[b].x = 40.0
+        g.ents[b].y = 40.0
+        g.ents[v].hp = 46
+        g.step()
+        if g.ents[v].hp < 46 { hits += 1 }
+        for s in g.shots { if s.src == b && s.t == 1 { thrown += 1 } }
+    }
+    assert thrown > 80
+    assert hits > 0
+    assert hits * 3 < thrown
+}
+
+test "leading the French puts the computer in charge of the British, and nothing else changes hands" {
+    let g = Game.new_as(5, false, FRENCH)
+    assert g.ais[BRITISH].on && g.ais[BRITISH].easy
+    assert !g.ais[FRENCH].on
+    // The player sees the French corner, not the British one.
+    assert g.fog[at(56, 16)] == 2
+    assert g.fog[at(16, 56)] == 0
+    let mine: Vec<u32> = []
+    let theirs: Vec<u32> = []
+    for id in g.live {
+        if g.ents[id].kind != VILLAGER { continue }
+        if g.ents[id].owner == FRENCH { mine.push(id.to_u32()) } else { theirs.push(id.to_u32()) }
+    }
+    // Orders reach the French and only the French.
+    assert g.command(1, 50 * 256, 22 * 256, 0, theirs) == 5
+    assert g.command(4, TOWN.to_i32(), 54, 14, mine) == 0
+    for _i in 0..2400 { g.step() }
+    assert g.players[FRENCH].settled
+    assert g.players[BRITISH].settled
+    let v = g.players[FRENCH].cap
+    assert v == 10
+    assert g.command(14, 0, 0, 0, []) == 0
+    assert g.over == 1
+}
+
+test "a block of houses is built and paid for by whichever side the player leads" {
+    let g = Game.new_as(5, false, FRENCH)
+    g.ais[0].on = false
+    let _ = g.place(TOWN, FRENCH, 54, 14)
+    g.players[1].settled = true
+    g.players[1].wood = 2000
+    let mine: Vec<u32> = []
+    for id in g.live { if g.ents[id].kind == VILLAGER && g.ents[id].owner == FRENCH { mine.push(id.to_u32()) } }
+    let before = g.players[0].wood
+    assert g.command(11, 2, 58, 18, mine) == 0
+    for _i in 0..2400 { g.step() }
+    let homes: i32 = 0
+    for id in g.live {
+        if g.ents[id].kind != HOUSE { continue }
+        assert g.ents[id].owner == FRENCH
+        homes += 1
+    }
+    assert homes > 0
+    assert g.players[0].wood == before
+}

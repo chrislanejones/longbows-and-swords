@@ -3,6 +3,8 @@ namespace realm
 
 pub struct Game {
     pub rng: u32
+    /// The side the person at the screen leads. The computer has the other.
+    pub me: u32 = BRITISH
     pub tick: i32 = 0
     pub ents: Vec<Ent>
     /// Waypoints per entity, next one last. Tiles are packed as y * N + x.
@@ -286,10 +288,13 @@ fn Game.raise_hills(mut g: Game, lay: u32) {
     }
 }
 
-pub fn Game.new(seed: u32, autoplay: bool) -> Game {
+pub fn Game.new(seed: u32, autoplay: bool) -> Game { Game.new_as(seed, autoplay, BRITISH) }
+
+pub fn Game.new_as(seed: u32, autoplay: bool, me: u32) -> Game {
     let cells = (N * N).to_u64()
     let g = Game {
         rng: seed ^ 0x9E3779B9
+        me
         ents: [], paths: [], queues: [], live: [], res: []
         block: Vec.filled<u32>(cells, 0)
         occ: Vec.filled<u32>(cells, 0)
@@ -379,8 +384,8 @@ pub fn Game.new(seed: u32, autoplay: bool) -> Game {
         g.players.push(Player {})
         let hx: f32 = if o == 0 { 16.0 } else { 56.0 }
         let hy: f32 = if o == 0 { 56.0 } else { 16.0 }
-        g.ais.push(Ai { on: autoplay || o == FRENCH, hx, hy })
-        if o == FRENCH {
+        g.ais.push(Ai { on: autoplay || o != me, hx, hy })
+        if o != me {
             g.ais[o].easy = true
             g.ais[o].wave = 4
             g.ais[o].next_wave = FIRST_RAID
@@ -477,7 +482,7 @@ pub fn Game.fits(g: Game, kind: u32, tx: i32, ty: i32, owner: u32, clearing: boo
             let o = g.occ[at(x, y)]
             if o == WATER_MARK { return false }
             if o != 0 && !(clearing && g.ents[o.to_u64()].kind == TREE) { return false }
-            if owner == BRITISH && !g.ais[0].on && g.fog[at(x, y)] == 0 { return false }
+            if owner == g.me && !g.ais[g.me].on && g.fog[at(x, y)] == 0 { return false }
         }
     }
     g.level(tx, ty, n)
@@ -648,7 +653,7 @@ pub fn Game.update_fog(mut g: Game) {
     while k < g.live.len() {
         let e = g.ents[g.live[k]]
         k += 1
-        if !e.alive || e.owner != BRITISH { continue }
+        if !e.alive || e.owner != g.me { continue }
         let r = if e.built { stats(e.kind).los } else { 2.0 }
         let ri = r.to_i32() + 1
         let cx = tile(e.x)
@@ -664,11 +669,11 @@ pub fn Game.update_fog(mut g: Game) {
     while k < g.live.len() {
         let id = g.live[k]
         k += 1
-        if g.ents[id].owner == FRENCH && g.sees(id) { g.ents[id].seen = true }
+        if g.ents[id].owner != g.me && g.sees(id) { g.ents[id].seen = true }
     }
 }
 
-/// Whether the British currently see any tile this entity stands on.
+/// Whether the player can currently see any tile this entity stands on.
 pub fn Game.sees(g: Game, id: u64) -> bool {
     let e = g.ents[id]
     if e.size == 0 {

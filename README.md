@@ -8,7 +8,7 @@
   · <a href="https://codeberg.org/chrislanejones/longbows-and-swords">Codeberg</a>
 </p>
 
-A small Age of Empires II-style RTS: you are the British, the computer is the French. The whole game
+A small Age of Empires II-style RTS: lead the British or the French against the computer. The whole game
 (map, pathfinding, economy, combat, fog, AI) is written in [Blood](https://github.com/anomalyco/blood) and
 compiled to WebAssembly. JavaScript only draws, plays sounds and passes on clicks.
 
@@ -18,6 +18,7 @@ Open `web/index.html` in a browser. No server needed.
 
 ## Rules
 
+- Every battle opens by asking which side you want. The computer takes the other.
 - Start with five villagers, a slinger to scout with, and no buildings. Build the Town Centre first, then houses for population.
 - Food comes from berries, deer and farms; wood from trees; gold from mines.
 - The land has hills to cross, cliffs that block the way and two rivers. Each river has two fords, less than a foot deep.
@@ -27,12 +28,15 @@ Open `web/index.html` in a browser. No server needed.
 - First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade:
   axemen become swordsmen and slingers become archers. Longbows reach further; crossbows hit harder but reload slower.
 - Villagers can garrison the Town Centre (15), barracks and archery range (10 each). From inside they throw rocks,
-  or shoot arrows in the Second Age. The French do the same when raided.
+  or shoot arrows in the Second Age. The computer does the same when raided.
 - Houses hold 5. Mark out a block from 3 × 3 up to 9 × 9 and villagers build it house by house, with cobbled alleys
   between. Trees in the way are cleared first. Roads run from each block and building to the Town Centre.
-  Blocks of 6 × 6 and up have apartments in the middle, which hold 10. The population limit is 600 (100 for the French).
+  Blocks of 6 × 6 and up have apartments in the middle, which hold 10. The population limit is 600 (100 for the computer).
+- The Town Centre can launch a spy balloon (100 wood, 50 gold), some 800 years ahead of its time and held together by patches.
+  It flies over everything and scouts by itself. You can tell it where to go, but it steers badly, and the spy's stones
+  nearly always miss. Archers bring it down in two shots, slingers in three; blades cannot reach it. Each side gets two per match.
 - **B** rings the town bell: every villager runs to the nearest shelter. Ring again and they go back to their jobs.
-- You win when every French building is gone, or when the French surrender. They give up once about 80% of their town
+- You win when every enemy building is gone, or when the computer surrenders. They give up once about 80% of their town
   and army is lost. If that happens to you, the game stops and asks: fight on, or forfeit.
 
 ## Layout
@@ -42,7 +46,7 @@ Open `web/index.html` in a browser. No server needed.
 | `sim/defs.blood` | Costs and combat numbers: tune the game here |
 | `sim/world.blood` | Map generation, A* pathfinding, fog |
 | `sim/sim.blood` | The 20 Hz step |
-| `sim/ai.blood` | The French |
+| `sim/ai.blood` | The computer opponent |
 | `sim/api.blood` | What the page can call |
 | `web/art.js` | Sprites |
 | `web/ground.js` | Ground, hills and streets |

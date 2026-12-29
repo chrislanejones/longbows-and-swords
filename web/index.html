@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Longbows &amp; Swords</title>
-<meta name="claude:search" content="A medieval real-time strategy game in the style of Age of Empires II. You lead the British against a computer-run French side: start with five villagers and a slinger scout, build a town, gather food, wood and gold, reach the second age and raze every French building. Hills, cliffs, rivers, birds, people and buildings are all rendered from 3D models, most of which can be spun round on a turntable. Simulation written in Blood and compiled to WebAssembly.">
+<meta name="claude:search" content="A medieval real-time strategy game in the style of Age of Empires II. Lead the British or the French against a computer-run rival: start with five villagers and a slinger scout, build a town, gather food, wood and gold, reach the second age and raze every French building. Hills, cliffs, rivers, birds, people and buildings are all rendered from 3D models, most of which can be spun round on a turntable. Simulation written in Blood and compiled to WebAssembly.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700;800&family=Grenze+Gotisch:wght@600&display=swap">
 <style>
@@ -75,6 +75,7 @@ button:focus-visible{outline:3px solid #fff3c9;outline-offset:2px}
 .rim{width:min(680px,100%);padding:20px;background:linear-gradient(rgba(255,240,205,.08),rgba(20,12,4,.35)),var(--stone);box-shadow:0 0 0 2px #2a1804,0 0 0 5px #c4943a,0 0 0 7px #2a1804,0 14px 40px rgba(0,0,0,.7)}
 .card{padding:22px 30px 28px;text-align:center}
 .card h1{font:600 clamp(42px,9vw,70px)/1 "Grenze Gotisch",serif;margin:8px 0 4px;color:#5d1210}.card p{margin:6px auto;max-width:46ch;font-size:19px}
+#sides{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 30px;margin:8px 0 14px}#sides>div{width:210px}#sides canvas{display:block;width:60px;height:70px;margin:0 auto 6px}#sides .go{width:100%;padding:0 10px}#sides p{margin:6px 0 0}#go1{background:linear-gradient(#3d63bd,#1b2f6d);text-shadow:0 1px 2px #0a1433;box-shadow:inset 0 0 0 2px #e9c266,inset 0 0 0 3px #101d49,0 3px 6px rgba(60,30,6,.6)}
 .arms{display:flex;justify-content:center;gap:26px;margin-top:4px}.arms canvas{width:72px;height:84px}
 .keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 22px;text-align:left;margin:14px 0 20px;padding:0;list-style:none;color:var(--fade)}.keys b{color:var(--ink)}
 .go{min-height:54px;padding:0 38px;font:600 27px/1 "Grenze Gotisch",serif;color:#fdf0cf;background:linear-gradient(#c42a37,#7f121c);border:1px solid #2a1804;border-radius:3px;box-shadow:inset 0 0 0 2px #e9c266,inset 0 0 0 3px #4a0a10,0 3px 6px rgba(60,30,6,.6);text-shadow:0 1px 2px #3a0508}.go:hover{filter:brightness(1.15)}
@@ -112,11 +113,15 @@ table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:19px}th{c
   </div>
 </section>
 <div id="start" class="veil"><div class="rim"><div class="card scroll">
-  <div class="arms"><canvas class="arm" data-c="0"></canvas><canvas class="arm" data-c="1"></canvas></div>
   <h1>Longbows &amp; Swords</h1>
-  <p>Five villagers, a slinger to scout, a forest, and the French across the map. Build a Town Centre, grow a town, then break the French before they break you. A side that has lost nearly everything surrenders.</p>
+  <p>Five villagers, a slinger to scout, a forest, and a rival across the map. Build a Town Centre, grow a town, then break them before they break you. A side that has lost nearly everything surrenders.</p>
+  <h2 id="ask">Which side will you lead?</h2>
+  <div id="sides">
+    <div><canvas class="arm" data-c="0"></canvas><button class="go" id="go0" aria-describedby="why0">The British</button><p id="why0">Longbows shoot further</p></div>
+    <div><canvas class="arm" data-c="1"></canvas><button class="go" id="go1" aria-describedby="why1">The French</button><p id="why1">Crossbows hit harder</p></div>
+  </div>
   <ul class="keys" id="keys"></ul>
-  <button class="go" id="go">Lead the British</button><br><button class="quiet bevel" id="models2">See every model turn</button>
+  <button class="quiet bevel" id="models2">See every model turn</button>
 </div></div></div>
 <div id="turn" class="veil" role="dialog" aria-modal="true" aria-labelledby="turnname" hidden><div class="rim" id="turntable"><div class="card scroll">
   <button id="turnclose" class="bevel">Close</button><h2 id="turnname"></h2><p id="turnnote"></p>

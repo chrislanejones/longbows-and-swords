@@ -130,6 +130,25 @@ const Art = (() => {
   const FRAMES = [4, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], START = {}, figures = new Map();
   for (const [group, anims] of [['base', [0, 1, 14]], ['work', [2, 3, 4, 5, 6, 7, 8, 15, 16]], ['load', [9, 10, 11, 12, 13]], ['fall', [17]]]) { let n = 0; for (const a of anims) { START[a] = [group, n]; n += FRAMES[a] * 5; } }
   const shadow = () => sprite('shadow', 40, 16, 16, 8, g => { shade(g, 5, -.4, 14, 4.6, '#14100a70'); shade(g, 0, 0, 8.5, 3.4, '#100c0880'); });
+  // A spy's balloon: patched cloth, frayed ropes and a wicker basket, hanging in the air over (0, 0).
+  const balloon = o => sprite('balloon' + o, 84, 124, 42, 120, g => {
+    const dark = '#2f1c0b', cloth = o ? ['#3f5fae', '#d9cfae'] : ['#a8322c', '#dccfa8'], Y = -80, R = 34;
+    const skin = () => { g.beginPath(); g.moveTo(-9, -36); g.bezierCurveTo(-14, -48, -R, -58, -R, Y); g.bezierCurveTo(-R, Y - 46, R, Y - 46, R, Y); g.bezierCurveTo(R, -58, 14, -48, 9, -36); g.closePath(); };
+    for (const x of [-8, -3, 3, 8]) seg(g, [x, -36], [x * .85, -15], '#5b4022', 1);
+    g.save(); skin(); g.clip();
+    for (let i = 0; i < 7; i++) { const a = Math.sin((i / 7 - .5) * Math.PI) * R, b = Math.sin(((i + 1) / 7 - .5) * Math.PI) * R; g.fillStyle = cloth[i % 2]; g.beginPath(); g.moveTo(0, Y - 36); g.quadraticCurveTo(a * 1.25, Y - 26, a, Y); g.quadraticCurveTo(a * .9, -56, a * .26, -35); g.lineTo(b * .26, -35); g.quadraticCurveTo(b * .9, -56, b, Y); g.quadraticCurveTo(b * 1.25, Y - 26, 0, Y - 36); g.fill(); }
+    // Patches, none of them matching, with their stitches showing.
+    for (const [x, y, w, h, r, c] of [[-17, -88, 13, 11, .2, '#8a7a4c'], [11, -72, 12, 13, -.25, '#6f5636'], [-6, -62, 10, 9, .5, '#b59a5c'], [18, -96, 10, 9, .4, '#7d8a5a']]) { g.save(); g.translate(x, y); g.rotate(r); g.fillStyle = c; g.fillRect(-w / 2, -h / 2, w, h); g.setLineDash([2, 1.6]); g.strokeStyle = dark; g.lineWidth = .9; g.strokeRect(-w / 2, -h / 2, w, h); g.restore(); }
+    blob(g, 3, -100, 2.4, 3.4, '#2a1a10'); // a hole nobody has got to yet
+    const q = g.createRadialGradient(-12, Y - 14, 4, 0, Y, R * 1.5); q.addColorStop(0, '#fff4d050'); q.addColorStop(.45, '#fff4d000'); q.addColorStop(1, '#1a0f0890'); g.fillStyle = q; g.fillRect(-R, -120, R * 2, 90);
+    g.restore(); skin(); g.strokeStyle = dark; g.lineWidth = 1.2; g.stroke();
+    for (const [x, y] of [[-8, -36], [-2, -36], [5, -36]]) poly(g, [[x, y - 1], [x + 4, y - 1], [x + 1.5, y + 5]], cloth[0]); // the hem has gone to rags
+    blob(g, 0, -28, 2.4, 4.6, '#e0701c'); blob(g, 0, -27, 1.3, 2.8, '#ffe08a');
+    // The spy, hooded, leaning out with his spyglass.
+    poly(g, [[-5, -10], [-4, -20], [3, -20], [4, -10]], '#3d3a30'); blob(g, -.5, -21, 3.8, 4, '#2d2b24'); blob(g, 1, -20.6, 2.2, 2.5, '#d9a878'); seg(g, [2, -20.6], [10, -18.6], dark, 2.6); seg(g, [2, -20.6], [9.6, -18.8], '#c4943a', 1.4);
+    poly(g, [[-9, -13], [9, -13], [7, 0], [-7, 0]], '#9a6a34', dark, 1); for (let i = 0; i < 3; i++) seg(g, [-8 + i * .5, -9.5 + i * 3.3], [8 - i * .5, -9.5 + i * 3.3], '#6b4520', .9); for (let x = -6; x < 7; x += 3) seg(g, [x, -12], [x * .85, -1], '#c08d4e', .7); seg(g, [-9.5, -13], [9.5, -13], '#5b3a18', 2.2);
+    blob(g, -10, -5, 2.4, 3.2, '#8d8264'); blob(g, 9.5, -5, 2.4, 3.2, '#8d8264'); // sandbags
+  });
   const haze = () => sprite('haze', 64, 64, 32, 32, g => { const q = g.createRadialGradient(0, 0, 2, 0, 0, 32); q.addColorStop(0, '#b9ab90e0'); q.addColorStop(.5, '#b0a28a70'); q.addColorStop(1, '#a89a8200'); g.fillStyle = q; g.fillRect(-32, -32, 64, 64); });
   function frameOf(name, n, scale) {
     const key = name + n, s = need('people/' + name); let f = figures.get(key); if (f) return f;
@@ -160,5 +179,5 @@ const Art = (() => {
   const deer = (stag, anim, f, dir) => beast(stag ? 'stag' : 'doe', FROM[anim] + f % PACES[anim] * 8 + dir);
   const goatMill = f => beast('goatmill', f & 127); // once round in 128 steps
 
-  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, person, fallen, haze, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, person, fallen, haze, balloon, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();
