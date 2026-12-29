@@ -1,0 +1,307 @@
+/// The computer opponent. It plays by the same costs, housing and gathering rules as the player.
+namespace realm
+
+fn Game.count(g: Game, o: u32, kind: u32, built_only: bool) -> i32 {
+    let n: i32 = 0
+    for id in g.live {
+        let e = g.ents[id]
+        if e.owner == o && e.alive && e.kind == kind && (e.built || !built_only) { n += 1 }
+    }
+    n
+}
+
+fn Game.first(g: Game, o: u32, kind: u32) -> u64 {
+    for id in g.live {
+        let e = g.ents[id]
+        if e.owner == o && e.alive && e.kind == kind && e.built { return id }
+    }
+    0
+}
+
+/// Search outward for a site; `gap` keeps walkways open between buildings.
+fn Game.find_site(g: Game, o: u32, kind: u32, cx: i32, cy: i32, r0: i32, r1: i32, gap: i32) -> (i32, i32) {
+    let n = stats(kind).size
+    for r in r0..r1 {
+        for oy in -r..r + 1 {
+            for ox in -r..r + 1 {
+                if iabs(ox) != r && iabs(oy) != r { continue }
+                let x = cx + ox - n / 2
+                let y = cy + oy - n / 2
+                if !g.can_place(kind, x, y, o) { continue }
+                let ok = true
+                for yy in y - gap..y + n + gap {
+                    for xx in x - gap..x + n + gap {
+                        if !inside(xx, yy) || g.occ[at(xx, yy)] != 0 { ok = false }
+                    }
+                }
+                if ok { return (x, y) }
+            }
+        }
+    }
+    (-1, -1)
+}
+
+/// The villager best placed to leave its work for a building job.
+fn Game.pick_builder(g: Game, o: u32, x: f32, y: f32) -> u64 {
+    let best: u64 = 0
+    let bd: f32 = 9999.0
+    for id in g.live {
+        let e = g.ents[id]
+        if e.owner != o || e.kind != VILLAGER || !e.alive || e.st == BUILD { continue }
+        let d = dist(x, y, e.x, e.y)
+        if e.st != IDLE { d += 4.0 }
+        if e.carry > 5 { d += 4.0 }
+        if d < bd {
+            bd = d
+            best = id
+        }
+    }
+    best
+}
+
+fn Game.ai_build(mut g: Game, o: u32, kind: u32, cx: f32, cy: f32, r0: i32, r1: i32, gap: i32) -> bool {
+    if g.short_of(o, kind) != 0 { return false }
+    let (x, y) = g.find_site(o, kind, tile(cx), tile(cy), r0, r1, gap)
+    if x < 0 { return false }
+    let v = g.pick_builder(o, x.to_f32(), y.to_f32())
+    if v == 0 { return false }
+    let b = g.found(kind, o, x, y)
+    g.order_build(v, b)
+    true
+}
+
+/// Distance from a spot to the nearest place that takes this resource, finished or not.
+fn Game.drop_distance(g: Game, o: u32, res: u32, x: f32, y: f32) -> f32 {
+    let bd: f32 = 9999.0
+    for id in g.live {
+        let e = g.ents[id]
+        if e.owner != o || !e.alive || !accepts(e.kind, res) { continue }
+        let d = g.gap(x, y, id)
+        if d < bd { bd = d }
+    }
+    bd
+}
+
+fn Game.assign(mut g: Game, o: u32, v: u64, res: u32) -> bool {
+    let hx = g.ais[o].hx
+    let hy = g.ais[o].hy
+    let t: u64 = 0
+    if res == R_WOOD { t = g.find_resource(TREE, hx, hy, 40.0, o) }
+    if res == R_GOLD { t = g.find_resource(GOLD, hx, hy, 40.0, o) }
+    if res == R_FOOD {
+        t = g.find_resource(BERRIES, hx, hy, 14.0, o)
+        if t == 0 { t = g.find_resource(DEER, hx, hy, 16.0, o) }
+        if t == 0 { t = g.find_farm(o, hx, hy, 30.0) }
+    }
+    if t == 0 { return false }
+    g.order_gather(v, t)
+    true
+}
+
+/// Once a second: spend, assign idle hands, then command the army.
+pub fn Game.think(mut g: Game, o: u32) {
+    let hx = g.ais[o].hx
+    let hy = g.ais[o].hy
+    let feudal = g.players[o].feudal
+    let vills = g.count(o, VILLAGER, false)
+    let army = g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false)
+    let barracks = g.count(o, BARRACKS, true)
+    let town = g.first(o, TOWN)
+    let ageing = town != 0 && g.queues[town].contains(AGE_UP)
+
+    // First things first: everyone raises the Town Centre.
+    if g.count(o, TOWN, false) == 0 && g.short_of(o, TOWN) == 0 {
+        let (x, y) = g.find_site(o, TOWN, tile(hx), tile(hy), 0, 9, 0)
+        if x >= 0 {
+            let b = g.found(TOWN, o, x, y)
+            for v in g.live.clone() {
+                if g.ents[v].owner == o && g.ents[v].kind == VILLAGER { g.order_build(v, b) }
+            }
+            return
+        }
+    }
+    if town == 0 && !g.players[o].settled { return }
+
+    // Who does what.
+    let jobs: [i32; 3] = [0, 0, 0]
+    let builders: i32 = 0
+    for id in g.live {
+        let e = g.ents[id]
+        if e.owner != o || e.kind != VILLAGER || !e.alive { continue }
+        if e.st == GATHER || e.st == RETURN { jobs[e.ckind] += 1 }
+        if e.st == BUILD { builders += 1 }
+    }
+
+    // Villagers, then the Feudal Age, then soldiers.
+    let want: i32 = if feudal { 34 } else { 22 }
+    if town != 0 && vills < want && g.queues[town].len() < 1 { let _ = g.enqueue(town, VILLAGER) }
+    if town != 0 && !feudal && !ageing && vills >= 15 && barracks > 0 && g.players[o].food >= 500 {
+        let _ = g.enqueue(town, AGE_UP)
+    }
+    let saving = !feudal && !ageing && vills >= 15 && army >= 5
+    for b in g.live.clone() {
+        let e = g.ents[b]
+        if e.owner != o || !e.alive || !e.built || g.queues[b].len() > 1 { continue }
+        if e.kind == BARRACKS && !saving {
+            let _ = g.enqueue(b, if feudal { SWORDSMAN } else { AXEMAN })
+        }
+        if e.kind == RANGE && !saving { let _ = g.enqueue(b, if feudal { ARCHER } else { SLINGER }) }
+    }
+
+    // Buildings, most urgent first, one per second.
+    let p = g.players[o]
+    let houses_coming = g.count(o, HOUSE, false) - g.count(o, HOUSE, true)
+    let done = false
+    if builders < 4 {
+        if p.pop + 3 + barracks * 2 >= p.cap && p.cap < POP_MAX && houses_coming < 1 + barracks {
+            done = g.ai_build(o, HOUSE, hx, hy, 6, 16, 1) || g.ai_build(o, HOUSE, hx, hy, 6, 18, 0)
+        }
+        if !done && vills >= 6 && g.count(o, LUMBER, false) < 3 {
+            let t = g.find_resource(TREE, hx, hy, 40.0, o)
+            if t != 0 {
+                let tx = g.ents[t].x
+                let ty = g.ents[t].y
+                if g.drop_distance(o, R_WOOD, tx, ty) > 5.0 { done = g.ai_build(o, LUMBER, tx, ty, 1, 5, 0) }
+            }
+        }
+        if !done && vills >= 7 && g.count(o, MILL, false) == 0 {
+            let t = g.find_resource(BERRIES, hx, hy, 16.0, o)
+            if t != 0 {
+                let tx = g.ents[t].x
+                let ty = g.ents[t].y
+                done = g.ai_build(o, MILL, tx, ty, 1, 6, 0)
+            } else {
+                done = g.ai_build(o, MILL, hx, hy, 6, 16, 1) || g.ai_build(o, MILL, hx, hy, 5, 16, 0)
+            }
+        }
+        if !done && vills >= 10 && g.count(o, BARRACKS, false) == 0 {
+            done = g.ai_build(o, BARRACKS, hx * 0.8 + 7.2, hy * 0.8 + 7.2, 1, 12, 1)
+        }
+        if !done && barracks > 0 && g.count(o, MINING, false) < 2 {
+            let t = g.find_resource(GOLD, hx, hy, 34.0, o)
+            if t != 0 {
+                let tx = g.ents[t].x
+                let ty = g.ents[t].y
+                if g.drop_distance(o, R_GOLD, tx, ty) > 4.0 { done = g.ai_build(o, MINING, tx, ty, 1, 6, 0) }
+            }
+        }
+        if !done && vills >= 15 && barracks > 0 && g.count(o, RANGE, false) < 1 + (vills / 28) {
+            done = g.ai_build(o, RANGE, hx * 0.8 + 7.2, hy * 0.8 + 7.2, 1, 14, 1)
+        }
+        if !done && feudal && vills >= 26 && p.wood > 300 && g.count(o, BARRACKS, false) < 2 {
+            done = g.ai_build(o, BARRACKS, hx * 0.8 + 7.2, hy * 0.8 + 7.2, 1, 14, 1)
+        }
+        // Farms once the berries thin out: as many as there should be farmers.
+        let berries = g.find_resource(BERRIES, hx, hy, 14.0, o)
+        let farms = g.count(o, FARM, false)
+        let farm_goal: i32 = if berries != 0 { (vills - 10) / 2 } else { vills / 2 }
+        if !done && g.count(o, MILL, true) > 0 && farms < farm_goal && g.find_farm(o, hx, hy, 30.0) == 0 {
+            done = g.ai_build(o, FARM, hx, hy, 4, 15, 0)
+        }
+    }
+
+    // Foundations left without a builder get a new one; hopeless ones are cancelled and refunded.
+    for b in g.live.clone() {
+        let e = g.ents[b]
+        if e.owner != o || !e.alive || e.built || !is_building(e.kind) || e.kind == TOWN { continue }
+        g.ents[b].timer += 1
+        let crewed = false
+        for v in g.live {
+            if g.ents[v].st == BUILD && g.ents[v].tgt == b { crewed = true }
+        }
+        if e.timer > 90 {
+            g.pay(o, e.kind, 1)
+            g.kill(b)
+        } else if !crewed && e.timer % 6 == 5 {
+            let v = g.pick_builder(o, e.x, e.y)
+            if v != 0 { g.order_build(v, b) }
+        }
+    }
+
+    // Idle hands go wherever the plan is furthest behind.
+    let share: [i32; 3] = [60, 40, 0]
+    if barracks > 0 { share = [48, 34, 18] }
+    if feudal { share = [42, 34, 24] }
+    for v in g.live.clone() {
+        let e = g.ents[v]
+        if e.owner != o || e.kind != VILLAGER || !e.alive || e.st != IDLE { continue }
+        let total = jobs[0] + jobs[1] + jobs[2] + 1
+        let pick: u32 = 0
+        let worst: i32 = -99999
+        for r in 0..3u32 {
+            let lack = share[r] * total - jobs[r] * 100
+            if lack > worst {
+                worst = lack
+                pick = r
+            }
+        }
+        if !g.assign(o, v, pick) {
+            pick = R_WOOD
+            if !g.assign(o, v, R_WOOD) { let _ = g.assign(o, v, R_GOLD) }
+        }
+        jobs[pick] += 1
+    }
+    // Rebalance one villager when a stockpile overflows while another is dry.
+    if g.tick % 200 < 20 {
+        for r in 0..3u32 {
+            if share[r] == 0 || jobs[r] * 100 >= share[r] * (jobs[0] + jobs[1] + jobs[2]) - 100 { continue }
+            for v in g.live.clone() {
+                let e = g.ents[v]
+                if e.owner == o && e.kind == VILLAGER && e.alive && e.st == GATHER && e.ckind != r && e.carry == 0 && jobs[e.ckind] * 100 > share[e.ckind] * (jobs[0] + jobs[1] + jobs[2]) {
+                    let _ = g.assign(o, v, r)
+                    break
+                }
+            }
+            break
+        }
+    }
+
+    g.command_army(o, army)
+}
+
+fn Game.command_army(mut g: Game, o: u32, army: i32) {
+    let hx = g.ais[o].hx
+    let hy = g.ais[o].hy
+    let p = g.players[o]
+    let under_attack = g.tick - p.alarm_tick < 160 && dist(p.alarm_x, p.alarm_y, hx, hy) < 24.0
+    // The nearest enemy building to home is the front line.
+    let front: u64 = 0
+    let bd: f32 = 9999.0
+    for id in g.live {
+        let e = g.ents[id]
+        if e.owner == o || !e.alive || !is_building(e.kind) || e.kind == FARM { continue }
+        let d = dist(e.x, e.y, hx, hy)
+        if d < bd {
+            bd = d
+            front = id
+        }
+    }
+    let launch = front != 0 && army >= g.ais[o].wave && g.tick >= g.ais[o].next_wave && !under_attack
+    if launch {
+        g.ais[o].wave = std.num.min(g.ais[o].wave + 4, 26)
+        g.ais[o].next_wave = g.tick + 2400
+    }
+    let mx = hx * 0.76 + 8.6
+    let my = hy * 0.76 + 8.6
+    let k: i32 = 0
+    for u in g.live.clone() {
+        let e = g.ents[u]
+        if e.owner != o || !is_army(e.kind) || !e.alive { continue }
+        k += 1
+        let ox = (k % 5).to_f32() * 0.8 - 1.6
+        let oy = ((k / 5) % 5).to_f32() * 0.8 - 1.6
+        let home = dist(e.x, e.y, hx, hy)
+        if launch {
+            g.order_attack_move(u, g.ents[front].x + ox, g.ents[front].y + oy)
+        } else if e.st != IDLE {
+            continue
+        } else if under_attack && home < 30.0 {
+            g.order_attack_move(u, p.alarm_x + ox * 0.5, p.alarm_y + oy * 0.5)
+        } else if home > 26.0 && front != 0 {
+            // Already on campaign: press on to the next building.
+            g.order_attack_move(u, g.ents[front].x + ox, g.ents[front].y + oy)
+        } else if dist(e.x, e.y, mx, my) > 5.0 {
+            g.order_attack_move(u, mx + ox, my + oy)
+        }
+    }
+}

@@ -1,0 +1,119 @@
+namespace realm
+
+/// A finished Town Centre for the British, skipping the building work.
+fn settle(mut g: Game) -> u64 {
+    let t = g.place(TOWN, BRITISH, 14, 54)
+    g.players[0].settled = true
+    t
+}
+
+/// Ticks one unit needs to fell another in a straight duel.
+fn blows(a: u32, d: u32) -> i32 {
+    let hit = damage(a, d, BRITISH)
+    (stats(d).hp + hit - 1) / hit * stats(a).cd
+}
+
+test "second-age soldiers beat the ones they replace, and blades beat bows up close" {
+    assert blows(SWORDSMAN, AXEMAN) < blows(AXEMAN, SWORDSMAN)
+    assert blows(ARCHER, SLINGER) < blows(SLINGER, ARCHER)
+    assert blows(AXEMAN, SLINGER) < blows(SLINGER, AXEMAN)
+    assert blows(SWORDSMAN, ARCHER) < blows(ARCHER, SWORDSMAN)
+}
+
+test "longbows reach further, crossbows hit harder" {
+    assert reach_of(ARCHER, BRITISH) > reach_of(ARCHER, FRENCH)
+    assert damage(ARCHER, AXEMAN, FRENCH) > damage(ARCHER, AXEMAN, BRITISH)
+}
+
+test "reaching the second age re-arms the whole army" {
+    let g = Game.new(4, false)
+    let a = g.spawn(AXEMAN, BRITISH, 16.0, 60.0)
+    let b = g.spawn(SLINGER, BRITISH, 17.0, 60.0)
+    let f = g.spawn(AXEMAN, FRENCH, 56.0, 20.0)
+    g.reach_second_age(BRITISH)
+    assert g.ents[a].kind == SWORDSMAN
+    assert g.ents[b].kind == ARCHER
+    assert g.ents[f].kind == AXEMAN
+}
+
+test "villagers hunt deer for food" {
+    let g = Game.new(6, false)
+    let _ = settle(mut g)
+    let v = g.live[0]
+    let d = g.find_resource(DEER, 16.0, 56.0, 30.0, BRITISH)
+    assert d != 0
+    g.order_gather(v, d)
+    for _i in 0..1800 { g.step() }
+    assert g.players[0].food > 200
+}
+
+test "both towns get mirrored land and can reach each other" (seed: u64) {
+    let g = Game.new(seed.to_u32() + 1, false)
+    for y in 0..N {
+        for x in 0..N {
+            let a = g.occ[at(x, y)]
+            let b = g.occ[at(N - 1 - x, N - 1 - y)]
+            assert (a == 0) == (b == 0)
+            if g.terrain[at(x, y)] == T_WATER { assert !g.free(x, y) }
+        }
+    }
+    let p = g.find_path(18, 59, 53, 12, 53, 12)
+    assert p.len() > 20
+    assert p[0] == at(53, 12).to_u32()
+}
+
+test "villagers bring wood home" {
+    let g = Game.new(5, false)
+    let _ = settle(mut g)
+    let v: u64 = 0
+    for id in g.live {
+        if g.ents[id].kind == VILLAGER && g.ents[id].owner == BRITISH { v = id }
+    }
+    let t = g.find_resource(TREE, g.ents[v].x, g.ents[v].y, 30.0, BRITISH)
+    assert t != 0
+    g.order_gather(v, t)
+    for _i in 0..1600 { g.step() }
+    assert g.players[0].wood > 475
+}
+
+test "a cancelled unit is refunded, and no roof means no unit" {
+    let g = Game.new(9, false)
+    let town = settle(mut g)
+    assert g.enqueue(town, VILLAGER) == 0
+    assert g.players[0].food == 150
+    g.dequeue(town, 0)
+    assert g.players[0].food == 200
+    assert g.enqueue(town, SWORDSMAN) == 5
+    assert g.enqueue(town, AGE_UP) == 1
+}
+
+test "razing the last building ends the match" {
+    let g = Game.new(3, false)
+    for _i in 0..600 { g.step() }
+    assert g.players[1].settled && g.over == 0
+    for id in g.live.clone() {
+        if g.ents[id].owner == FRENCH && is_building(g.ents[id].kind) { g.kill(id) }
+    }
+    g.step()
+    assert g.over == 1
+}
+
+test "six villagers raise the first Town Centre" {
+    let g = Game.new(12, false)
+    g.step()
+    let crew: Vec<u32> = []
+    for id in g.live {
+        if g.ents[id].owner == BRITISH { crew.push(id.to_u32()) }
+    }
+    assert crew.len() == 6
+    assert g.command(4, TOWN.to_i32(), 14, 54, crew) == 0
+    assert g.command(4, TOWN.to_i32(), 8, 50, crew) == 9
+    for _i in 0..500 { g.step() }
+    assert g.players[0].settled
+    assert g.players[0].cap == 10
+    assert g.players[0].wood == 200
+    // Nobody is walled up inside it.
+    for id in g.live {
+        if g.ents[id].kind == VILLAGER { assert g.free(tile(g.ents[id].x), tile(g.ents[id].y)) }
+    }
+}

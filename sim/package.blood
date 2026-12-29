@@ -1,0 +1,5 @@
+Package {
+    name: "realm"
+    src: "."
+    ffi: Ffi { symbols: ["game_*"] }
+}

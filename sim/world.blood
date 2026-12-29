@@ -1,0 +1,470 @@
+/// The game state, map generation, spatial queries and pathfinding.
+namespace realm
+
+pub struct Game {
+    pub rng: u32
+    pub tick: i32 = 0
+    pub ents: Vec<Ent>
+    /// Waypoints per entity, next one last. Tiles are packed as y * N + x.
+    pub paths: Vec<Vec<u32>>
+    pub queues: Vec<Vec<u32>>
+    /// Living units and buildings, and living resources.
+    pub live: Vec<u64>
+    pub res: Vec<u64>
+    pub res_ver: i32 = 1
+    /// Entity that blocks walking on a tile, and entity that occupies it (farms occupy, never block).
+    pub block: Vec<u32>
+    pub occ: Vec<u32>
+    pub terrain: Vec<u8>
+    pub fog: Vec<u8>
+    pub players: Vec<Player>
+    pub ais: Vec<Ai>
+    pub shots: Vec<Shot>
+    pub events: Vec<i32>
+    pub over: i32 = 0
+    heap: Vec<u64>
+    cost: Vec<u32>
+    came: Vec<u32>
+    mark: Vec<u32>
+    stamp: u32 = 0
+}
+
+pub fn inside(x: i32, y: i32) -> bool { x >= 0 && y >= 0 && x < N && y < N }
+pub fn at(x: i32, y: i32) -> u64 { (y * N + x).to_u64() }
+pub fn tile(v: f32) -> i32 { std.f32.floor(v).to_i32() }
+pub fn dist(ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    ((ax - bx) * (ax - bx) + (ay - by) * (ay - by)).sqrt()
+}
+pub fn iabs(v: i32) -> i32 { if v < 0 { -v } else { v } }
+pub fn clampf(v: f32, lo: f32, hi: f32) -> f32 { if v < lo { lo } else if v > hi { hi } else { v } }
+
+@overflow(wrap)
+fn next_rng(s: u32) -> u32 {
+    let x = s
+    x ^= x << 13
+    x ^= x >> 17
+    x ^= x << 5
+    x
+}
+
+pub fn Game.rand(mut g: Game, n: i32) -> i32 {
+    g.rng = next_rng(g.rng)
+    ((g.rng >> 8) % n.to_u32()).to_i32()
+}
+
+@overflow(wrap)
+fn hash2(x: i32, y: i32, seed: u32) -> f32 {
+    let h: u32 = x.to_u32() * 374761393 + y.to_u32() * 668265263 + seed * 69069
+    h = (h ^ (h >> 13)) * 1274126177
+    h = h ^ (h >> 16)
+    (h % 10007).to_f32() / 10007.0
+}
+
+/// Smooth value noise in 0..1.
+fn noise(x: f32, y: f32, seed: u32) -> f32 {
+    let ix = tile(x)
+    let iy = tile(y)
+    let fx = x - ix.to_f32()
+    let fy = y - iy.to_f32()
+    let u = fx * fx * (3.0 - 2.0 * fx)
+    let v = fy * fy * (3.0 - 2.0 * fy)
+    let a = hash2(ix, iy, seed)
+    let b = hash2(ix + 1, iy, seed)
+    let c = hash2(ix, iy + 1, seed)
+    let d = hash2(ix + 1, iy + 1, seed)
+    (a + (b - a) * u) * (1.0 - v) + (c + (d - c) * u) * v
+}
+
+pub fn Game.spawn(mut g: Game, kind: u32, owner: u32, x: f32, y: f32) -> u64 {
+    let id = g.ents.len()
+    let s = stats(kind)
+    g.ents.push(Ent { kind, owner, alive: true, x, y, px: x, py: y, hp: s.hp, maxhp: s.hp })
+    g.paths.push([])
+    g.queues.push([])
+    if is_resource(kind) { g.res.push(id) } else { g.live.push(id) }
+    id
+}
+
+/// Put a building or resource on the grid with its top-left tile at (tx, ty).
+pub fn Game.place(mut g: Game, kind: u32, owner: u32, tx: i32, ty: i32) -> u64 {
+    let s = stats(kind)
+    let half = s.size.to_f32() * 0.5
+    let id = g.spawn(kind, owner, tx.to_f32() + half, ty.to_f32() + half)
+    g.ents[id].tx = tx
+    g.ents[id].ty = ty
+    g.ents[id].size = s.size
+    if is_resource(kind) { g.ents[id].amount = s.hp }
+    if kind == FARM { g.ents[id].amount = 250 }
+    if kind == DEER {
+        g.ents[id].amount = 140
+        g.ents[id].x += 0.5
+        g.ents[id].y += 0.5
+    }
+    g.stamp_tiles(id, id.to_u32())
+    id
+}
+
+pub fn Game.stamp_tiles(mut g: Game, id: u64, v: u32) {
+    let e = g.ents[id]
+    for y in e.ty..e.ty + e.size {
+        for x in e.tx..e.tx + e.size {
+            g.occ[at(x, y)] = v
+            if e.kind != FARM { g.block[at(x, y)] = v }
+        }
+    }
+}
+
+pub fn Game.free(g: Game, x: i32, y: i32) -> bool { inside(x, y) && g.block[at(x, y)] == 0 }
+
+/// Resources go down in point-mirrored pairs, so neither side gets the better land.
+fn Game.twin(mut g: Game, kind: u32, x: i32, y: i32) {
+    let mx = N - 1 - x
+    let my = N - 1 - y
+    if !inside(x, y) || (x == mx && y == my) { return }
+    if g.occ[at(x, y)] != 0 || g.occ[at(mx, my)] != 0 { return }
+    if g.terrain[at(x, y)] == 3 || g.terrain[at(mx, my)] == 3 { return }
+    let _ = g.place(kind, GAIA, x, y)
+    let _ = g.place(kind, GAIA, mx, my)
+}
+
+fn Game.clump(mut g: Game, kind: u32, cx: i32, cy: i32, n: i32) {
+    let left = n
+    let r: i32 = 0
+    while left > 0 && r < 6 {
+        for y in cy - r..cy + r + 1 {
+            for x in cx - r..cx + r + 1 {
+                let edge = iabs(x - cx) == r || iabs(y - cy) == r
+                if edge && left > 0 && g.rand(100) < 70 && inside(x, y) && g.occ[at(x, y)] == 0 {
+                    g.twin(kind, x, y)
+                    if g.occ[at(x, y)] != 0 { left -= 1 }
+                }
+            }
+        }
+        r += 1
+    }
+}
+
+pub fn Game.new(seed: u32, autoplay: bool) -> Game {
+    let cells = (N * N).to_u64()
+    let g = Game {
+        rng: seed ^ 0x9E3779B9
+        ents: [], paths: [], queues: [], live: [], res: []
+        block: Vec.filled<u32>(cells, 0)
+        occ: Vec.filled<u32>(cells, 0)
+        terrain: Vec.filled<u8>(cells, 0)
+        fog: Vec.filled<u8>(cells, 0)
+        players: [], ais: [], shots: [], events: []
+        heap: []
+        cost: Vec.filled<u32>(cells, 0)
+        came: Vec.filled<u32>(cells, 0)
+        mark: Vec.filled<u32>(cells, 0)
+    }
+    if g.rng == 0 { g.rng = 77 }
+    for _i in 0..6 { let _ = g.rand(9) }
+    // Entity 0 is a permanent blank, so id 0 can mean "none".
+    let _ = g.ents.push(Ent {})
+    g.paths.push([])
+    g.queues.push([])
+    let lay = g.rng
+
+    // Ground: 0 grass, 1 dry grass, 2 meadow, 3 road, 4 water, 5 river bank.
+    for y in 0..N {
+        for x in 0..N {
+            let v = noise(x.to_f32() * 0.11, y.to_f32() * 0.11, lay)
+            let t: u8 = if v > 0.66 { 1 } else if v < 0.3 { 2 } else { 0 }
+            g.terrain[at(x, y)] = t
+        }
+    }
+    // Two rivers cut across the far corners, away from both towns. Nothing crosses them.
+    let phase = g.rand(60).to_f32() * 0.1
+    for y in 0..N {
+        for x in 0..N {
+            let run = (x - y).to_f32()
+            let mid = 17.5 + (run * 0.17 + phase).sin() * 2.6 + (run * 0.41).sin() * 1.1
+            let off = std.f32.abs((x + y).to_f32() - mid)
+            if off > 3.9 { continue }
+            let t = if off < 2.6 { T_WATER } else { T_BANK }
+            let mx = N - 1 - x
+            let my = N - 1 - y
+            g.terrain[at(x, y)] = t
+            g.terrain[at(mx, my)] = t
+            if t == T_WATER {
+                g.block[at(x, y)] = WATER_MARK
+                g.occ[at(x, y)] = WATER_MARK
+                g.block[at(mx, my)] = WATER_MARK
+                g.occ[at(mx, my)] = WATER_MARK
+            }
+        }
+    }
+    // A winding road joins the two towns and always stays clear of trees.
+    let bend = 5.0 + g.rand(5).to_f32()
+    if g.rand(2) == 0 { bend = -bend }
+    for i in 0..400 {
+        let t = i.to_f32() / 399.0
+        let wob = (t * 6.2832).sin() * bend
+        let cx = 16.0 + 40.0 * t + wob * 0.7
+        let cy = 56.0 - 40.0 * t + wob * 0.7
+        for oy in -1i32..2i32 {
+            for ox in -1i32..2i32 {
+                let rx = tile(cx) + ox
+                let ry = tile(cy) + oy
+                if inside(rx, ry) && iabs(ox) + iabs(oy) < 2 { g.terrain[at(rx, ry)] = 3 }
+            }
+        }
+    }
+
+    for o in 0..2u32 {
+        g.players.push(Player {})
+        let hx: f32 = if o == 0 { 16.0 } else { 56.0 }
+        let hy: f32 = if o == 0 { 56.0 } else { 16.0 }
+        g.ais.push(Ai { on: autoplay || o == FRENCH, hx, hy })
+        // Six settlers and no roof over their heads: the Town Centre is the first job.
+        for k in 0..6u32 {
+            let _ = g.spawn(VILLAGER, o, hx - 1.2 + (k % 3).to_f32() * 1.2, hy + (k / 3).to_f32() * 1.2)
+        }
+    }
+
+    // Starting resources around the British town; twin() mirrors them for the French.
+    let flip = g.rand(2) == 0
+    if flip { g.clump(BERRIES, 9, 53, 7) } else { g.clump(BERRIES, 17, 63, 7) }
+    if flip { g.clump(GOLD, 20, 64, 7) } else { g.clump(GOLD, 8, 49, 7) }
+    g.clump(GOLD, 28 + g.rand(4), 60 + g.rand(4), 5)
+    g.clump(GOLD, 24 + g.rand(5), 30 + g.rand(5), 6)
+    g.clump(BERRIES, 30 + g.rand(5), 50 + g.rand(4), 6)
+    g.clump(TREE, 24, 48, 38)
+    g.clump(TREE, 5, 62, 42)
+    g.clump(TREE, 12, 43, 42)
+    g.clump(TREE, 20, 69, 26)
+    for _i in 0..16 {
+        let x = 8 + g.rand(18)
+        let y = 48 + g.rand(16)
+        if dist(x.to_f32(), y.to_f32(), 16.0, 56.0) > 7.0 { g.twin(TREE, x, y) }
+    }
+    // Deer: a small herd by each town and a few more out in the wild.
+    let (dx, dy): (i32, i32) = if flip { (8, 60) } else { (21, 63) }
+    for k in 0..3i32 { g.twin(DEER, dx + k % 2 * 2, dy + k) }
+    let wx = 28 + g.rand(6)
+    let wy = 44 + g.rand(6)
+    for k in 0..4i32 { g.twin(DEER, wx + k % 2 * 2, wy + k) }
+    // Forests.
+    for y in 0..N {
+        for x in 0..N {
+            if x + y * N >= N * N / 2 { continue }
+            let fx = x.to_f32()
+            let fy = y.to_f32()
+            if dist(fx, fy, 16.0, 56.0) < 11.5 || dist(fx, fy, 56.0, 16.0) < 11.5 { continue }
+            let v = noise(fx * 0.17 + 40.0, fy * 0.17 + 9.0, lay ^ 0x55AA)
+            let edge = if x < 2 || y < 2 || x > N - 3 || y > N - 3 { 0.25 } else { 0.0 }
+            if v + edge > 0.53 && g.rand(100) < 90 { g.twin(TREE, x, y) }
+        }
+    }
+    g.update_fog()
+    g
+}
+
+// ---- queries -------------------------------------------------------------------------------
+
+/// Distance from a point to an entity: to the footprint's edge for buildings, to the centre for units.
+pub fn Game.gap(g: Game, x: f32, y: f32, id: u64) -> f32 {
+    let e = g.ents[id]
+    if e.size == 0 { return dist(x, y, e.x, e.y) }
+    let cx = clampf(x, e.tx.to_f32(), (e.tx + e.size).to_f32())
+    let cy = clampf(y, e.ty.to_f32(), (e.ty + e.size).to_f32())
+    dist(x, y, cx, cy)
+}
+
+pub fn Game.nearest_free(g: Game, x: i32, y: i32) -> (i32, i32) {
+    let cx = std.num.clamp(x, 0, N - 1)
+    let cy = std.num.clamp(y, 0, N - 1)
+    if g.free(cx, cy) { return (cx, cy) }
+    for r in 1i32..16i32 {
+        let best: i32 = 99999
+        let bx: i32 = -1
+        let by: i32 = -1
+        for oy in -r..r + 1 {
+            for ox in -r..r + 1 {
+                if iabs(ox) != r && iabs(oy) != r { continue }
+                let d = ox * ox + oy * oy
+                if d < best && g.free(cx + ox, cy + oy) {
+                    best = d
+                    bx = cx + ox
+                    by = cy + oy
+                }
+            }
+        }
+        if bx >= 0 { return (bx, by) }
+    }
+    (cx, cy)
+}
+
+pub fn Game.can_place(g: Game, kind: u32, tx: i32, ty: i32, owner: u32) -> bool {
+    let n = stats(kind).size
+    for y in ty..ty + n {
+        for x in tx..tx + n {
+            if !inside(x, y) { return false }
+            if g.occ[at(x, y)] != 0 { return false }
+            if owner == BRITISH && !g.ais[0].on && g.fog[at(x, y)] == 0 { return false }
+        }
+    }
+    true
+}
+
+// ---- pathfinding ---------------------------------------------------------------------------
+
+fn heap_push(mut h: Vec<u64>, v: u64) {
+    h.push(v)
+    let i = h.len() - 1
+    while i > 0 {
+        let p = (i - 1) / 2
+        let pv = h[p]
+        if pv <= v { break }
+        h[i] = pv
+        i = p
+    }
+    h[i] = v
+}
+
+fn heap_pop(mut h: Vec<u64>) -> u64 {
+    let top = h[0]
+    let n = h.len() - 1
+    let v = h[n]
+    h.truncate(n)
+    if n == 0 { return top }
+    let i: u64 = 0
+    while true {
+        let c = i * 2 + 1
+        if c >= n { break }
+        if c + 1 < n && h[c + 1] < h[c] { c += 1 }
+        let cv = h[c]
+        if cv >= v { break }
+        h[i] = cv
+        i = c
+    }
+    h[i] = v
+    top
+}
+
+/// Octile distance (10 straight, 14 diagonal) to the rectangle.
+fn guess(x: i32, y: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
+    let dx: i32 = if x < x0 { x0 - x } else if x > x1 { x - x1 } else { 0 }
+    let dy: i32 = if y < y0 { y0 - y } else if y > y1 { y - y1 } else { 0 }
+    if dx > dy { dx * 10 + dy * 4 } else { dy * 10 + dx * 4 }
+}
+
+/// A* to any tile of the rectangle, or to the closest tile it can reach. Next waypoint is last.
+pub fn Game.find_path(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<u32> {
+    let out: Vec<u32> = []
+    if !inside(sx, sy) { return out }
+    g.stamp += 1
+    let st = g.stamp
+    g.heap.clear()
+    let start = at(sx, sy)
+    g.cost[start] = 0
+    g.came[start] = start.to_u32()
+    g.mark[start] = st
+    let best = start
+    let best_h = guess(sx, sy, x0, y0, x1, y1)
+    heap_push(mut g.heap, best_h.to_u64() * 65536 + start)
+    while g.heap.len() > 0 {
+        let top = heap_pop(mut g.heap)
+        let node = top % 65536
+        let f = (top / 65536).to_i32()
+        let x = (node % N.to_u64()).to_i32()
+        let y = (node / N.to_u64()).to_i32()
+        let h = guess(x, y, x0, y0, x1, y1)
+        let c = g.cost[node].to_i32()
+        if f > c + h { continue }
+        if h < best_h {
+            best_h = h
+            best = node
+        }
+        if h == 0 { break }
+        let under = g.block[node]
+        for oy in -1i32..2i32 {
+            for ox in -1i32..2i32 {
+                if ox == 0 && oy == 0 { continue }
+                let nx = x + ox
+                let ny = y + oy
+                // A unit caught inside a new building may walk out through it.
+                let trapped = under != 0 && inside(nx, ny) && g.block[at(nx, ny)] == under
+                if !g.free(nx, ny) && !trapped { continue }
+                let diag = ox != 0 && oy != 0
+                if diag && under == 0 && (!g.free(nx, y) || !g.free(x, ny)) { continue }
+                let nc = c + (if diag { 14 } else { 10 })
+                let ni = at(nx, ny)
+                if g.mark[ni] == st && g.cost[ni].to_i32() <= nc { continue }
+                g.mark[ni] = st
+                g.cost[ni] = nc.to_u32()
+                g.came[ni] = node.to_u32()
+                let nh = guess(nx, ny, x0, y0, x1, y1)
+                heap_push(mut g.heap, (nc + nh).to_u64() * 65536 + ni)
+            }
+        }
+    }
+    let n = best
+    while n != start {
+        out.push(n.to_u32())
+        n = g.came[n].to_u64()
+    }
+    out
+}
+
+/// Whether a unit can walk straight between two points.
+pub fn Game.clear_line(g: Game, ax: f32, ay: f32, bx: f32, by: f32) -> bool {
+    let d = dist(ax, ay, bx, by)
+    let n = (d * 4.0).to_i32() + 1
+    for i in 1..n + 1 {
+        let t = i.to_f32() / n.to_f32()
+        let x = ax + (bx - ax) * t
+        let y = ay + (by - ay) * t
+        if !g.free(tile(x - 0.27), tile(y - 0.27)) || !g.free(tile(x + 0.27), tile(y - 0.27)) { return false }
+        if !g.free(tile(x - 0.27), tile(y + 0.27)) || !g.free(tile(x + 0.27), tile(y + 0.27)) { return false }
+    }
+    true
+}
+
+pub fn Game.update_fog(mut g: Game) {
+    let cells = g.fog.len()
+    for i in 0..cells {
+        if g.fog[i] == 2 { g.fog[i] = 1 }
+        if g.over != 0 { g.fog[i] = 2 }
+    }
+    let k: u64 = 0
+    while k < g.live.len() {
+        let e = g.ents[g.live[k]]
+        k += 1
+        if !e.alive || e.owner != BRITISH { continue }
+        let r = if e.built { stats(e.kind).los } else { 2.0 }
+        let ri = r.to_i32() + 1
+        let cx = tile(e.x)
+        let cy = tile(e.y)
+        for oy in -ri..ri + 1 {
+            for ox in -ri..ri + 1 {
+                if (ox * ox + oy * oy).to_f32() > r * r + 1.0 { continue }
+                if inside(cx + ox, cy + oy) { g.fog[at(cx + ox, cy + oy)] = 2 }
+            }
+        }
+    }
+    k = 0
+    while k < g.live.len() {
+        let id = g.live[k]
+        k += 1
+        if g.ents[id].owner == FRENCH && g.sees(id) { g.ents[id].seen = true }
+    }
+}
+
+/// Whether the British currently see any tile this entity stands on.
+pub fn Game.sees(g: Game, id: u64) -> bool {
+    let e = g.ents[id]
+    if e.size == 0 {
+        let x = std.num.clamp(tile(e.x), 0, N - 1)
+        let y = std.num.clamp(tile(e.y), 0, N - 1)
+        return g.fog[at(x, y)] == 2
+    }
+    for y in e.ty..e.ty + e.size {
+        for x in e.tx..e.tx + e.size {
+            if g.fog[at(x, y)] == 2 { return true }
+        }
+    }
+    false
+}

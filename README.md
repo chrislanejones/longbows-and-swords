@@ -1,1 +1,37 @@
-# longbow-and-lily
+# Longbow & Lily
+
+A small Age of Empires II-style RTS: you are the British, the computer is the French. The whole game
+(map, pathfinding, economy, combat, fog, AI) is written in [Blood](https://github.com/anomalyco/blood) and
+compiled to WebAssembly. JavaScript only draws, plays sounds and passes on clicks.
+
+Open `web/index.html` in a browser. No server needed.
+
+## Rules
+
+- Start with six villagers and no buildings. Build the Town Centre first, then houses for population.
+- Food comes from berries, deer and farms; wood from trees; gold from mines.
+- First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade:
+  axemen become swordsmen and slingers become archers. Longbows reach further; crossbows hit harder but reload slower.
+- You win when every French building is gone.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `sim/defs.blood` | Costs and combat numbers: tune the game here |
+| `sim/world.blood` | Map generation, A* pathfinding, fog |
+| `sim/sim.blood` | The 20 Hz step |
+| `sim/ai.blood` | The French |
+| `sim/api.blood` | What the page can call |
+| `web/art.js`, `web/game.js` | Sprites (drawn in code), input and HUD |
+| `web/realm.js` | Built output: the wasm as base64 |
+
+## Build and test
+
+Needs Blood 0.0.26, clang and `wasm-ld`.
+
+```sh
+tools/build.sh                              # sim -> web/realm.js
+(cd sim && blood test)                      # rules tests
+node tools/simulate.mjs build/realm.wasm 8  # eight AI-against-AI matches
+```

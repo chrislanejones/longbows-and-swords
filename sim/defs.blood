@@ -1,0 +1,235 @@
+/// Rules data: every unit, building and resource in the game, plus the plain structs the sim runs on.
+namespace realm
+
+pub const N: i32 = 72
+pub const TPS: i32 = 20
+pub const POP_MAX: i32 = 100
+
+pub const BRITISH: u32 = 0
+pub const FRENCH: u32 = 1
+pub const GAIA: u32 = 2
+
+pub const VILLAGER: u32 = 1
+pub const SWORDSMAN: u32 = 2
+pub const AXEMAN: u32 = 3
+pub const SLINGER: u32 = 4
+pub const ARCHER: u32 = 5
+pub const TOWN: u32 = 10
+pub const HOUSE: u32 = 11
+pub const MILL: u32 = 12
+pub const LUMBER: u32 = 13
+pub const MINING: u32 = 14
+pub const FARM: u32 = 15
+pub const BARRACKS: u32 = 16
+pub const RANGE: u32 = 17
+pub const TREE: u32 = 20
+pub const GOLD: u32 = 21
+pub const BERRIES: u32 = 22
+pub const DEER: u32 = 23
+/// Queue entry for the one upgrade in the game: axemen become swordsmen, slingers become archers.
+pub const AGE_UP: u32 = 100
+
+pub const R_FOOD: u32 = 0
+pub const R_WOOD: u32 = 1
+pub const R_GOLD: u32 = 2
+
+pub const IDLE: u32 = 0
+pub const MOVE: u32 = 1
+pub const ATTACK: u32 = 2
+pub const GATHER: u32 = 3
+pub const RETURN: u32 = 4
+pub const BUILD: u32 = 5
+
+pub const EV_DEATH: i32 = 1
+pub const EV_HIT: i32 = 2
+pub const EV_ARROW: i32 = 3
+pub const EV_ALARM: i32 = 4
+pub const EV_BUILT: i32 = 5
+pub const EV_TRAINED: i32 = 6
+pub const EV_AGE: i32 = 7
+pub const EV_CHOP: i32 = 8
+pub const EV_MINE: i32 = 9
+pub const EV_FARM_GONE: i32 = 10
+pub const EV_HAMMER: i32 = 11
+pub const EV_FELL: i32 = 12
+
+/// Ground types past the walkable ones, and the grid mark that keeps feet and foundations off water.
+pub const T_ROAD: u8 = 3
+pub const T_WATER: u8 = 4
+pub const T_BANK: u8 = 5
+pub const WATER_MARK: u32 = 4_000_000_000
+
+@derive(Copy)
+pub struct Stats {
+    pub hp: i32
+    pub atk: i32 = 0
+    pub melee: i32 = 0
+    pub pierce: i32 = 0
+    pub range: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub cd: i32 = 32
+    pub los: f32 = 6.0
+    pub size: i32 = 0
+    pub food: i32 = 0
+    pub wood: i32 = 0
+    pub gold: i32 = 0
+    /// Ticks to train, or ticks of one villager's work to build.
+    pub time: i32 = 0
+}
+
+pub fn stats(kind: u32) -> Stats {
+    match kind {
+        1 => Stats { hp: 30, atk: 3, speed: 1.35, cd: 36, los: 6.0, food: 50, time: 260 },
+        2 => Stats { hp: 62, atk: 9, melee: 1, pierce: 2, speed: 1.45, cd: 32, los: 7.0, food: 60, gold: 20, time: 300 },
+        3 => Stats { hp: 46, atk: 6, speed: 1.45, cd: 34, los: 7.0, food: 50, wood: 30, time: 260 },
+        4 => Stats { hp: 28, atk: 4, range: 3.6, speed: 1.5, cd: 38, los: 7.0, food: 30, wood: 25, time: 260 },
+        5 => Stats { hp: 36, atk: 6, range: 4.6, speed: 1.5, cd: 34, los: 8.0, wood: 30, gold: 40, time: 300 },
+        10 => Stats { hp: 1500, atk: 6, range: 7.0, cd: 26, los: 10.0, size: 4, wood: 275, time: 1800 },
+        11 => Stats { hp: 380, los: 4.0, size: 2, wood: 30, time: 220 },
+        12 => Stats { hp: 450, los: 5.0, size: 2, wood: 100, time: 320 },
+        13 => Stats { hp: 450, los: 5.0, size: 2, wood: 100, time: 320 },
+        14 => Stats { hp: 450, los: 5.0, size: 2, wood: 100, time: 320 },
+        15 => Stats { hp: 160, los: 2.0, size: 3, wood: 60, time: 140 },
+        16 => Stats { hp: 900, los: 6.0, size: 3, wood: 175, time: 480 },
+        17 => Stats { hp: 900, los: 6.0, size: 3, wood: 175, time: 480 },
+        20 => Stats { hp: 100, size: 1 },
+        21 => Stats { hp: 400, size: 1 },
+        22 => Stats { hp: 125, size: 1 },
+        23 => Stats { hp: 6, speed: 2.6 },
+        100 => Stats { hp: 0, food: 500, time: 900 },
+        _ => Stats { hp: 1 },
+    }
+}
+
+pub fn is_unit(k: u32) -> bool { k >= 1 && k <= 5 }
+pub fn is_army(k: u32) -> bool { k >= 2 && k <= 5 }
+pub fn is_building(k: u32) -> bool { k >= 10 && k <= 17 }
+pub fn is_resource(k: u32) -> bool { k >= 20 && k <= 23 }
+pub fn is_blade(k: u32) -> bool { k == SWORDSMAN || k == AXEMAN }
+pub fn is_bow(k: u32) -> bool { k == SLINGER || k == ARCHER }
+
+/// What a soldier turns into when its side reaches the second age.
+pub fn upgraded(k: u32) -> u32 {
+    if k == AXEMAN { SWORDSMAN } else if k == SLINGER { ARCHER } else { k }
+}
+
+/// Which stockpile a gather target feeds.
+pub fn yields(k: u32) -> u32 {
+    if k == TREE { R_WOOD } else if k == GOLD { R_GOLD } else { R_FOOD }
+}
+
+/// Whether a finished building takes deliveries of this resource.
+pub fn accepts(k: u32, res: u32) -> bool {
+    k == TOWN || (k == MILL && res == R_FOOD) || (k == LUMBER && res == R_WOOD) || (k == MINING && res == R_GOLD)
+}
+
+/// Archer reach. The British longbow tradition is worth one extra tile.
+pub fn reach_of(kind: u32, owner: u32) -> f32 {
+    let r = stats(kind).range
+    if kind == ARCHER && owner == BRITISH { r + 1.0 } else { r }
+}
+
+/// Damage of one blow. Bows barely scratch buildings; blades cut archers down up close.
+/// The French crossbow hits a point harder than the longbow, which reaches further.
+pub fn damage(att: u32, def: u32, owner: u32) -> i32 {
+    let a = stats(att)
+    let d = stats(def)
+    let hit = a.atk
+    if a.range > 0.0 {
+        if is_building(def) { return 1 }
+        if att == ARCHER && owner == FRENCH { hit += 1 }
+        hit -= d.pierce
+    } else {
+        hit -= d.melee
+        if is_blade(att) && is_building(def) { hit += 5 }
+        if is_blade(att) && is_bow(def) { hit += 3 }
+    }
+    if hit < 1 { 1 } else { hit }
+}
+
+@derive(Copy)
+pub struct Ent {
+    pub kind: u32 = 0
+    pub owner: u32 = 2
+    pub alive: bool = false
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub px: f32 = 0.0
+    pub py: f32 = 0.0
+    pub tx: i32 = 0
+    pub ty: i32 = 0
+    pub size: i32 = 0
+    pub hp: i32 = 1
+    pub maxhp: i32 = 1
+    pub st: u32 = 0
+    pub tgt: u64 = 0
+    pub gx: f32 = 0.0
+    pub gy: f32 = 0.0
+    /// Attack-move: resume towards (ax, ay) when nothing is left to fight.
+    pub amove: bool = false
+    pub ax: f32 = 0.0
+    pub ay: f32 = 0.0
+    pub carry: i32 = 0
+    pub ckind: u32 = 0
+    /// The resource a villager goes back to, and where it stood.
+    pub work: u64 = 0
+    pub wx: f32 = 0.0
+    pub wy: f32 = 0.0
+    pub cd: i32 = 0
+    pub timer: i32 = 0
+    pub dx: f32 = 0.7
+    pub dy: f32 = 0.7
+    pub moving: bool = false
+    pub stuck: i32 = 0
+    pub fails: i32 = 0
+    pub prog: i32 = 0
+    pub built: bool = true
+    pub amount: i32 = 0
+    pub rx: f32 = 0.0
+    pub ry: f32 = 0.0
+    pub rtgt: u64 = 0
+    pub rally: bool = false
+    pub seen: bool = false
+}
+
+@derive(Copy)
+pub struct Shot {
+    pub sx: f32
+    pub sy: f32
+    pub tx: f32
+    pub ty: f32
+    pub tgt: u64
+    pub src: u64
+    pub dmg: i32
+    pub t: i32 = 0
+    pub dur: i32
+}
+
+@derive(Copy)
+pub struct Player {
+    pub food: i32 = 200
+    pub wood: i32 = 475
+    pub gold: i32 = 100
+    pub feudal: bool = false
+    pub pop: i32 = 0
+    pub cap: i32 = 0
+    /// Has ever finished a Town Centre: from then on, losing every building loses the match.
+    pub settled: bool = false
+    pub kills: i32 = 0
+    pub lost: i32 = 0
+    pub razed: i32 = 0
+    pub trained: i32 = 0
+    pub gathered: i32 = 0
+    pub alarm_tick: i32 = -9999
+    pub alarm_x: f32 = 0.0
+    pub alarm_y: f32 = 0.0
+}
+
+@derive(Copy)
+pub struct Ai {
+    pub on: bool = false
+    pub wave: i32 = 6
+    pub next_wave: i32 = 5600
+    pub hx: f32 = 0.0
+    pub hy: f32 = 0.0
+}

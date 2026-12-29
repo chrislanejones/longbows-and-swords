@@ -1,0 +1,334 @@
+/// The wasm surface. The page holds an opaque handle, sends commands and copies out flat integer tables.
+namespace realm
+
+pub const ENT_STRIDE: u64 = 20
+
+@export("game_new")
+pub fn game_new(seed: u32, autoplay: u32) -> u64 {
+    std.hot.box_new<Game>(Game.new(seed, autoplay != 0))
+}
+
+@export("game_free")
+pub fn game_free(h: u64) -> u32 {
+    if std.hot.try_box_drop<Game>(h) { 1 } else { 0 }
+}
+
+@export("game_step")
+pub fn game_step(h: u64, n: u32) -> i32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return -1 }
+    for _i in 0..n { g.step() }
+    let t = g.tick
+    std.hot.box_put<Game>(h, move g)
+    t
+}
+
+/// Resources, population, age and result for the HUD, plus the end-of-game tallies.
+@export("game_info")
+pub fn game_info(h: u64, mut out: [i32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    let p = g.players[0]
+    let f = g.players[1]
+    let idle: i32 = 0
+    let army: i32 = 0
+    let foes: i32 = 0
+    let ageing: i32 = 0
+    let mill: i32 = 0
+    let town: i32 = 0
+    for id in g.live {
+        let e = g.ents[id]
+        if !e.alive { continue }
+        if e.owner == FRENCH && is_building(e.kind) && e.kind != FARM { foes += 1 }
+        if e.owner != BRITISH { continue }
+        if e.kind == VILLAGER && e.st == IDLE { idle += 1 }
+        if is_army(e.kind) { army += 1 }
+        if e.kind == MILL && e.built { mill = 1 }
+        if e.kind == TOWN { town = 1 }
+        if g.queues[id].contains(AGE_UP) { ageing = 1 }
+    }
+    let row: [i32; 25] = [
+        g.tick, p.food, p.wood, p.gold, p.pop, p.cap, if p.feudal { 1 } else { 0 }, g.over,
+        idle, g.res_ver, if f.feudal { 1 } else { 0 }, p.kills, p.lost, foes, army, ageing,
+        p.razed, p.trained, p.gathered, f.razed, f.trained, f.gathered, mill, f.pop, town,
+    ]
+    for i in 0..25u64 { out[i] = row[i] }
+    std.hot.box_put<Game>(h, move g)
+    25
+}
+
+fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
+    let e = g.ents[id]
+    let q = g.queues[id].len()
+    let need: i32 = if !e.built { stats(e.kind).time } else if q > 0 { stats(g.queues[id][0]).time } else { 1 }
+    let row: [i32; 20] = [
+        id.to_i32(), e.kind.to_i32(), e.owner.to_i32(), (e.x * 256.0).to_i32(), (e.y * 256.0).to_i32(),
+        e.hp, e.maxhp, e.st.to_i32(), (e.dx * 100.0).to_i32(), (e.dy * 100.0).to_i32(),
+        e.carry, e.ckind.to_i32(), if e.size > 0 && (q > 0 || !e.built) { e.prog * 1000 / need } else { 0 },
+        if e.built { 1 } else { 0 }, e.amount, e.size, q.to_i32(),
+        if e.moving { 1 } else { 0 }, e.cd, if e.rally { 1 } else { 0 },
+    ]
+    for i in 0..ENT_STRIDE { out[at0 + i] = row[i] }
+}
+
+/// Every unit and building the player may see: own ones, enemies in view, scouted buildings, and deer.
+@export("game_ents")
+pub fn game_ents(h: u64, mut out: [i32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    let n: u64 = 0
+    for id in g.live {
+        let e = g.ents[id]
+        if !e.alive || (n + 1) * ENT_STRIDE > out.len() { continue }
+        if e.owner == FRENCH && !(g.sees(id) || (e.size > 0 && e.seen)) { continue }
+        write_ent(g, id, mut out, n * ENT_STRIDE)
+        n += 1
+    }
+    for id in g.res {
+        let e = g.ents[id]
+        if e.kind != DEER || !e.alive || !g.sees(id) || (n + 1) * ENT_STRIDE > out.len() { continue }
+        write_ent(g, id, mut out, n * ENT_STRIDE)
+        n += 1
+    }
+    std.hot.box_put<Game>(h, move g)
+    n.to_u32()
+}
+
+@export("game_ent")
+pub fn game_ent(h: u64, id: u32, mut out: [i32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    let i = id.to_u64()
+    let ok = g.alive(i)
+    if ok { write_ent(g, i, mut out, 0) }
+    std.hot.box_put<Game>(h, move g)
+    if ok { 1 } else { 0 }
+}
+
+/// Living trees, gold and berries as (id, kind, x, y).
+@export("game_resources")
+pub fn game_resources(h: u64, mut out: [i32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    let n: u64 = 0
+    for id in g.res {
+        let e = g.ents[id]
+        if !e.alive || e.kind == DEER || n * 4 + 4 > out.len() { continue }
+        out[n * 4] = id.to_i32()
+        out[n * 4 + 1] = e.kind.to_i32()
+        out[n * 4 + 2] = e.tx
+        out[n * 4 + 3] = e.ty
+        n += 1
+    }
+    std.hot.box_put<Game>(h, move g)
+    n.to_u32()
+}
+
+/// Arrows in flight as (sx, sy, tx, ty) * 256, age and duration in ticks.
+@export("game_shots")
+pub fn game_shots(h: u64, mut out: [i32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    let n: u64 = 0
+    for s in g.shots {
+        if n * 6 + 6 > out.len() { break }
+        out[n * 6] = (s.sx * 256.0).to_i32()
+        out[n * 6 + 1] = (s.sy * 256.0).to_i32()
+        out[n * 6 + 2] = (s.tx * 256.0).to_i32()
+        out[n * 6 + 3] = (s.ty * 256.0).to_i32()
+        out[n * 6 + 4] = s.t
+        out[n * 6 + 5] = s.dur
+        n += 1
+    }
+    std.hot.box_put<Game>(h, move g)
+    n.to_u32()
+}
+
+/// Drain the cue list: (type, detail, x*16, y*16) each.
+@export("game_events")
+pub fn game_events(h: u64, mut out: [i32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    let n = std.num.min(g.events.len(), out.len())
+    for i in 0..n { out[i] = g.events[i] }
+    g.events.clear()
+    std.hot.box_put<Game>(h, move g)
+    (n / 4).to_u32()
+}
+
+@export("game_map")
+pub fn game_map(h: u64, which: u32, mut out: [u8]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    let n = std.num.min(g.fog.len(), out.len())
+    for i in 0..n { out[i] = if which == 0 { g.terrain[i] } else { g.fog[i] } }
+    std.hot.box_put<Game>(h, move g)
+    n.to_u32()
+}
+
+@export("game_queue")
+pub fn game_queue(h: u64, id: u32, mut out: [i32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    let n: u64 = 0
+    if g.alive(id.to_u64()) {
+        for k in g.queues[id.to_u64()] {
+            if n < out.len() {
+                out[n] = k.to_i32()
+                n += 1
+            }
+        }
+    }
+    std.hot.box_put<Game>(h, move g)
+    n.to_u32()
+}
+
+@export("game_can_place")
+pub fn game_can_place(h: u64, kind: u32, tx: i32, ty: i32) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    let ok = g.can_place(kind, tx, ty, BRITISH)
+    std.hot.box_put<Game>(h, move g)
+    if ok { 1 } else { 0 }
+}
+
+/// Rules lookup, so the page never repeats a number: cost, time and combat values.
+@export("game_stats")
+pub fn game_stats(kind: u32, owner: u32, mut out: [i32]) -> u32 {
+    let s = stats(kind)
+    let row: [i32; 11] = [
+        s.hp, s.atk, s.melee, s.pierce, (reach_of(kind, owner) * 10.0).to_i32(), (s.speed * 100.0).to_i32(),
+        s.food, s.wood, s.gold, s.time, s.size,
+    ]
+    for i in 0..11u64 { out[i] = row[i] }
+    11
+}
+
+/// Orders for the player's units. Positions are tiles * 256.
+/// 1 smart (c = target id), 2 attack-move, 3 stop, 4 build (a = kind, tile b,c),
+/// 5 train (a = kind), 6 cancel queue slot a, 7 rally (c = target id), 8 delete.
+@export("game_command")
+pub fn game_command(h: u64, op: u32, a: i32, b: i32, c: i32, ids: [u32]) -> i32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return -1 }
+    let code = g.command(op, a, b, c, ids)
+    std.hot.box_put<Game>(h, move g)
+    code
+}
+
+pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) -> i32 {
+    if g.over != 0 { return 5 }
+    let mine: Vec<u64> = []
+    for raw in ids {
+        let id = raw.to_u64()
+        if g.alive(id) && g.ents[id].owner == BRITISH { mine.push(id) }
+    }
+    if mine.len() == 0 { return 5 }
+    if op == 4 {
+        let kind = a.to_u32()
+        if !is_building(kind) { return 5 }
+        if kind == TOWN && g.has_town() { return 9 }
+        if kind == FARM && g.count_built(MILL) == 0 { return 8 }
+        let s = g.short_of(BRITISH, kind)
+        if s != 0 { return s }
+        if !g.can_place(kind, b, c, BRITISH) { return 5 }
+        let site = g.found(kind, BRITISH, b, c)
+        for id in mine {
+            if g.ents[id].kind == VILLAGER { g.order_build(id, site) }
+        }
+        return 0
+    }
+    if op == 5 {
+        // Share the work: the shortest queue among the selected buildings takes it.
+        let best: u64 = 0
+        let code: i32 = 5
+        for id in mine {
+            if is_building(g.ents[id].kind) && (best == 0 || g.queues[id].len() < g.queues[best].len()) { best = id }
+        }
+        if best != 0 { code = g.enqueue(best, a.to_u32()) }
+        return code
+    }
+    if op == 6 {
+        if a >= 0 { g.dequeue(mine[0], a.to_u64()) }
+        return 0
+    }
+    if op == 8 {
+        for id in mine {
+            g.players[0].lost += if is_unit(g.ents[id].kind) { 1 } else { 0 }
+            g.kill(id)
+        }
+        return 0
+    }
+    let limit = N.to_f32() - 0.1
+    let x = clampf(a.to_f32() / 256.0, 0.1, limit)
+    let y = clampf(b.to_f32() / 256.0, 0.1, limit)
+    let t: u64 = if c > 0 && g.alive(c.to_u64()) { c.to_u64() } else { 0 }
+    let side: i32 = 1
+    while side * side < mine.len().to_i32() { side += 1 }
+    let k: i32 = 0
+    for id in mine {
+        let e = g.ents[id]
+        if is_building(e.kind) {
+            if op == 7 || op == 1 {
+                g.ents[id].rally = t != id
+                g.ents[id].rx = x
+                g.ents[id].ry = y
+                g.ents[id].rtgt = t
+            }
+            continue
+        }
+        if op == 3 {
+            g.order_stop(id)
+            continue
+        }
+        let ox = ((k % side).to_f32() - (side - 1).to_f32() * 0.5) * 0.75
+        let oy = ((k / side).to_f32() - (side - 1).to_f32() * 0.5) * 0.75
+        k += 1
+        let px = clampf(x + ox, 0.1, limit)
+        let py = clampf(y + oy, 0.1, limit)
+        if op == 2 {
+            g.order_attack_move(id, px, py)
+            continue
+        }
+        if t != 0 && op == 1 {
+            let o = g.ents[t]
+            if o.owner == FRENCH {
+                g.order_attack(id, t)
+                continue
+            }
+            if e.kind == VILLAGER {
+                if is_resource(o.kind) {
+                    g.order_gather(id, t)
+                    continue
+                }
+                if is_building(o.kind) && (!o.built || o.hp < o.maxhp) {
+                    g.order_build(id, t)
+                    continue
+                }
+                if o.kind == FARM {
+                    g.order_gather(id, t)
+                    continue
+                }
+                if e.carry > 0 && accepts(o.kind, e.ckind) {
+                    g.reset_for_delivery(id, t)
+                    continue
+                }
+            }
+        }
+        g.order_move(id, px, py)
+    }
+    0
+}
+
+fn Game.reset_for_delivery(mut g: Game, id: u64, t: u64) {
+    let work = g.ents[id].work
+    g.order_stop(id)
+    g.ents[id].work = work
+    g.ents[id].st = RETURN
+    g.ents[id].tgt = t
+    g.go_near(id, t)
+}
+
+fn Game.has_town(g: Game) -> bool {
+    for id in g.live {
+        if g.ents[id].owner == BRITISH && g.ents[id].alive && g.ents[id].kind == TOWN { return true }
+    }
+    false
+}
+
+fn Game.count_built(g: Game, kind: u32) -> i32 {
+    let n: i32 = 0
+    for id in g.live {
+        if g.ents[id].owner == BRITISH && g.ents[id].alive && g.ents[id].built && g.ents[id].kind == kind { n += 1 }
+    }
+    n
+}

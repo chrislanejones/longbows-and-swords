@@ -1,0 +1,1025 @@
+/// The 20 Hz step: movement, gathering, building, fighting, training.
+namespace realm
+
+/// Queue a sound or visual cue for the page: (type, detail, x*16, y*16). Unseen events are dropped.
+pub fn Game.emit(mut g: Game, ev: i32, a: i32, x: f32, y: f32) {
+    if g.events.len() > 1600 { return }
+    let tx = tile(x)
+    let ty = tile(y)
+    if !inside(tx, ty) { return }
+    let always = ev == EV_ALARM || ev == EV_AGE || ev == EV_FARM_GONE
+    if !always && g.fog[at(tx, ty)] != 2 { return }
+    g.events.push(ev)
+    g.events.push(a)
+    g.events.push((x * 16.0).to_i32())
+    g.events.push((y * 16.0).to_i32())
+}
+
+pub fn Game.alive(g: Game, id: u64) -> bool { id != 0 && id < g.ents.len() && g.ents[id].alive }
+
+pub fn Game.stock(g: Game, owner: u32, res: u32) -> i32 {
+    let p = g.players[owner]
+    if res == R_FOOD { p.food } else if res == R_WOOD { p.wood } else { p.gold }
+}
+
+pub fn Game.add_stock(mut g: Game, owner: u32, res: u32, n: i32) {
+    if res == R_FOOD { g.players[owner].food += n }
+    if res == R_WOOD { g.players[owner].wood += n }
+    if res == R_GOLD { g.players[owner].gold += n }
+}
+
+/// 0 when affordable, otherwise 1 food, 2 wood, 3 gold: the first thing missing.
+pub fn Game.short_of(g: Game, owner: u32, kind: u32) -> i32 {
+    let s = stats(kind)
+    let p = g.players[owner]
+    if p.food < s.food { 1 } else if p.wood < s.wood { 2 } else if p.gold < s.gold { 3 } else { 0 }
+}
+
+/// sign -1 pays the cost of `kind`, +1 refunds it.
+pub fn Game.pay(mut g: Game, owner: u32, kind: u32, sign: i32) {
+    let s = stats(kind)
+    g.players[owner].food += s.food * sign
+    g.players[owner].wood += s.wood * sign
+    g.players[owner].gold += s.gold * sign
+}
+
+// ---- movement ------------------------------------------------------------------------------
+
+pub fn Game.go_to(mut g: Game, id: u64, x: f32, y: f32) {
+    let e = g.ents[id]
+    let fx = tile(x)
+    let fy = tile(y)
+    g.ents[id].gx = x
+    g.ents[id].gy = y
+    let p = g.find_path(tile(e.x), tile(e.y), fx, fy, fx, fy)
+    g.paths[id] = move p
+    g.trim_path(id)
+}
+
+/// Walk to the tiles that touch an entity (or to where a unit stands).
+pub fn Game.go_near(mut g: Game, id: u64, t: u64) {
+    let e = g.ents[id]
+    let o = g.ents[t]
+    g.ents[id].gx = o.x
+    g.ents[id].gy = o.y
+    let grow: i32 = if o.size == 0 { 0 } else { 1 }
+    let x0 = if o.size == 0 { tile(o.x) } else { o.tx }
+    let y0 = if o.size == 0 { tile(o.y) } else { o.ty }
+    let w = if o.size == 0 { 0 } else { o.size - 1 }
+    let p = g.find_path(tile(e.x), tile(e.y), x0 - grow, y0 - grow, x0 + w + grow, y0 + w + grow)
+    g.paths[id] = move p
+    g.trim_path(id)
+}
+
+/// String-pull: skip waypoints the unit can already walk straight past.
+fn Game.trim_path(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    let hops: i32 = 0
+    while g.paths[id].len() >= 2 && hops < 12 {
+        let n = g.paths[id][g.paths[id].len() - 2].to_i32()
+        if !g.clear_line(e.x, e.y, (n % N).to_f32() + 0.5, (n / N).to_f32() + 0.5) { break }
+        let keep = g.paths[id].len() - 1
+        g.paths[id].truncate(keep)
+        hops += 1
+    }
+}
+
+/// Advance one tick along the path. Returns true once there is nothing left to walk.
+fn Game.walk(mut g: Game, id: u64) -> bool {
+    let e = g.ents[id]
+    let n = g.paths[id].len()
+    if n == 0 { return true }
+    let w = g.paths[id][n - 1].to_i32()
+    let wx = (w % N).to_f32() + 0.5
+    let wy = (w / N).to_f32() + 0.5
+    // The last leg goes to the exact spot asked for, when it lies on the final tile.
+    if n == 1 && tile(e.gx) == w % N && tile(e.gy) == w / N {
+        wx = e.gx
+        wy = e.gy
+    }
+    // A building went up across the route.
+    if !g.free(w % N, w / N) && g.free(tile(e.x), tile(e.y)) {
+        g.paths[id].clear()
+        g.ents[id].fails += 1
+        return true
+    }
+    let step = stats(e.kind).speed / TPS.to_f32()
+    let d = dist(e.x, e.y, wx, wy)
+    g.ents[id].moving = true
+    if d > 0.001 {
+        g.ents[id].dx = (wx - e.x) / d
+        g.ents[id].dy = (wy - e.y) / d
+    }
+    if d <= step {
+        g.ents[id].x = wx
+        g.ents[id].y = wy
+        g.paths[id].truncate(n - 1)
+        g.trim_path(id)
+        return n == 1
+    }
+    g.ents[id].x = e.x + (wx - e.x) / d * step
+    g.ents[id].y = e.y + (wy - e.y) / d * step
+    // Jostled off the line by a crowd: count it, and give up politely when close.
+    if dist(e.x, e.y, e.px, e.py) < step * 0.35 { g.ents[id].stuck += 1 } else { g.ents[id].stuck = 0 }
+    if g.ents[id].stuck > 14 {
+        g.ents[id].stuck = 0
+        if dist(e.x, e.y, e.gx, e.gy) < 1.8 {
+            g.paths[id].clear()
+            return true
+        }
+        let gx = e.gx
+        let gy = e.gy
+        g.go_to(id, gx, gy)
+    }
+    false
+}
+
+/// Units push each other apart; people at work hold their ground.
+fn Game.separate(mut g: Game) {
+    let n = g.live.len()
+    let i: u64 = 0
+    while i < n {
+        let a = g.live[i]
+        i += 1
+        let ea = g.ents[a]
+        if !ea.alive || ea.size != 0 { continue }
+        let j = i
+        while j < n {
+            let b = g.live[j]
+            j += 1
+            let eb = g.ents[b]
+            if eb.size != 0 || !eb.alive { continue }
+            let dx = eb.x - ea.x
+            let dy = eb.y - ea.y
+            if dx > 0.5 || dx < -0.5 || dy > 0.5 || dy < -0.5 { continue }
+            let d = (dx * dx + dy * dy).sqrt()
+            if d >= 0.5 { continue }
+            if (ea.kind == VILLAGER && ea.st >= GATHER) || (eb.kind == VILLAGER && eb.st >= GATHER) { continue }
+            let ux: f32 = 1.0
+            let uy: f32 = 0.0
+            if d > 0.01 {
+                ux = dx / d
+                uy = dy / d
+            } else if (a + b) % 2 == 0 {
+                ux = 0.0
+                uy = 1.0
+            }
+            let push = (0.5 - d) * 0.22
+            g.nudge(a, -ux * push, -uy * push)
+            g.nudge(b, ux * push, uy * push)
+        }
+    }
+}
+
+fn Game.nudge(mut g: Game, id: u64, dx: f32, dy: f32) {
+    let e = g.ents[id]
+    if g.free(tile(e.x + dx), tile(e.y + dy)) {
+        g.ents[id].x = e.x + dx
+        g.ents[id].y = e.y + dy
+    }
+}
+
+// ---- orders --------------------------------------------------------------------------------
+
+fn Game.reset_order(mut g: Game, id: u64, st: u32) {
+    // A villager leaving its farm frees it for someone else.
+    let w = g.ents[id].work
+    if g.alive(w) && g.ents[w].kind == FARM && g.ents[w].tgt == id { g.ents[w].tgt = 0 }
+    g.ents[id].st = st
+    g.ents[id].tgt = 0
+    g.ents[id].amove = false
+    g.ents[id].stuck = 0
+    g.ents[id].fails = 0
+    g.ents[id].timer = 0
+    g.paths[id].clear()
+}
+
+pub fn Game.order_stop(mut g: Game, id: u64) { g.reset_order(id, IDLE) }
+
+pub fn Game.order_move(mut g: Game, id: u64, x: f32, y: f32) {
+    g.reset_order(id, MOVE)
+    let (fx, fy) = g.nearest_free(tile(x), tile(y))
+    let same = fx == tile(x) && fy == tile(y)
+    g.go_to(id, if same { x } else { fx.to_f32() + 0.5 }, if same { y } else { fy.to_f32() + 0.5 })
+}
+
+pub fn Game.order_attack_move(mut g: Game, id: u64, x: f32, y: f32) {
+    g.order_move(id, x, y)
+    g.ents[id].amove = true
+    g.ents[id].ax = g.ents[id].gx
+    g.ents[id].ay = g.ents[id].gy
+}
+
+pub fn Game.order_attack(mut g: Game, id: u64, t: u64) {
+    g.reset_order(id, ATTACK)
+    g.ents[id].tgt = t
+}
+
+pub fn Game.order_build(mut g: Game, id: u64, t: u64) {
+    g.reset_order(id, BUILD)
+    g.ents[id].tgt = t
+    g.go_near(id, t)
+}
+
+pub fn Game.order_gather(mut g: Game, id: u64, t: u64) {
+    if g.ents[t].kind == FARM {
+        let f = g.ents[t].tgt
+        if f != 0 && f != id && g.alive(f) && g.ents[f].work == t {
+            // Taken. Look for another empty plot close by.
+            let e = g.ents[t]
+            let owner = g.ents[id].owner
+            let other = g.find_farm(owner, e.x, e.y, 12.0)
+            if other == 0 {
+                let ex = e.x
+                let ey = e.y + 2.0
+                g.order_move(id, ex, ey)
+                return
+            }
+            g.order_gather(id, other)
+            return
+        }
+    }
+    g.reset_order(id, GATHER)
+    let r = yields(g.ents[t].kind)
+    if g.ents[id].ckind != r {
+        g.ents[id].ckind = r
+        g.ents[id].carry = 0
+    }
+    g.ents[id].tgt = t
+    g.ents[id].work = t
+    g.ents[id].wx = g.ents[t].x
+    g.ents[id].wy = g.ents[t].y
+    if g.ents[t].kind == FARM { g.ents[t].tgt = id }
+    if g.ents[id].carry >= 10 {
+        g.send_home(id)
+        return
+    }
+    g.walk_to_work(id)
+}
+
+fn Game.walk_to_work(mut g: Game, id: u64) {
+    let t = g.ents[id].tgt
+    if g.ents[t].kind == FARM {
+        let x = g.ents[t].tx.to_f32() + 0.5 + g.rand(20).to_f32() * 0.1
+        let y = g.ents[t].ty.to_f32() + 0.5 + g.rand(20).to_f32() * 0.1
+        g.go_to(id, x, y)
+    } else {
+        g.go_near(id, t)
+    }
+}
+
+pub fn Game.send_home(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    let best: u64 = 0
+    let bd: f32 = 9999.0
+    let k: u64 = 0
+    while k < g.live.len() {
+        let b = g.live[k]
+        k += 1
+        let o = g.ents[b]
+        if o.owner != e.owner || !o.alive || !o.built || !accepts(o.kind, e.ckind) { continue }
+        let d = g.gap(e.x, e.y, b)
+        if d < bd {
+            bd = d
+            best = b
+        }
+    }
+    g.ents[id].st = RETURN
+    g.ents[id].tgt = best
+    g.ents[id].timer = 0
+    if best == 0 { g.ents[id].st = IDLE } else { g.go_near(id, best) }
+}
+
+/// Nearest reachable resource of one kind, avoiding crowds. `r` limits the search.
+pub fn Game.find_resource(g: Game, kind: u32, x: f32, y: f32, r: f32, owner: u32) -> u64 {
+    let best: u64 = 0
+    let bd = r
+    let k: u64 = 0
+    while k < g.res.len() {
+        let id = g.res[k]
+        k += 1
+        let e = g.ents[id]
+        if e.kind != kind || !e.alive { continue }
+        let d = dist(x, y, e.x, e.y)
+        if d >= bd { continue }
+        // Only trees at the edge of a wood can be reached.
+        if !(g.free(e.tx + 1, e.ty) || g.free(e.tx - 1, e.ty) || g.free(e.tx, e.ty + 1) || g.free(e.tx, e.ty - 1)) { continue }
+        let crowd: f32 = 0.0
+        for w in g.live {
+            let v = g.ents[w]
+            if v.kind == VILLAGER && v.owner == owner && v.work == id && v.st >= GATHER && v.st <= RETURN { crowd += 1.2 }
+        }
+        if d + crowd < bd {
+            bd = d + crowd
+            best = id
+        }
+    }
+    best
+}
+
+pub fn Game.find_farm(g: Game, owner: u32, x: f32, y: f32, r: f32) -> u64 {
+    let best: u64 = 0
+    let bd = r
+    for id in g.live {
+        let e = g.ents[id]
+        if e.kind != FARM || e.owner != owner || !e.alive || !e.built { continue }
+        if e.tgt != 0 && g.alive(e.tgt) && g.ents[e.tgt].work == id { continue }
+        let d = dist(x, y, e.x, e.y)
+        if d < bd {
+            bd = d
+            best = id
+        }
+    }
+    best
+}
+
+/// Pick up the same trade nearby when a tree falls or a mine runs dry.
+fn Game.next_work(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    let found: u64 = 0
+    if e.ckind == R_WOOD { found = g.find_resource(TREE, e.wx, e.wy, 11.0, e.owner) }
+    if e.ckind == R_GOLD { found = g.find_resource(GOLD, e.wx, e.wy, 9.0, e.owner) }
+    if e.ckind == R_FOOD {
+        found = g.find_resource(BERRIES, e.wx, e.wy, 8.0, e.owner)
+        if found == 0 { found = g.find_resource(DEER, e.wx, e.wy, 12.0, e.owner) }
+        if found == 0 { found = g.find_farm(e.owner, e.wx, e.wy, 12.0) }
+    }
+    if found != 0 {
+        g.order_gather(id, found)
+    } else if e.carry > 0 {
+        g.ents[id].work = 0
+        g.send_home(id)
+    } else {
+        g.ents[id].work = 0
+        g.reset_order(id, IDLE)
+    }
+}
+
+/// Lay a foundation, paying for it. Units standing on the site step off it.
+pub fn Game.found(mut g: Game, kind: u32, owner: u32, tx: i32, ty: i32) -> u64 {
+    g.pay(owner, kind, -1)
+    let id = g.place(kind, owner, tx, ty)
+    g.ents[id].built = false
+    g.ents[id].hp = 1
+    if kind != FARM {
+        let n = g.live.len()
+        for k in 0..n {
+            let u = g.live[k]
+            let e = g.ents[u]
+            if e.alive && e.size == 0 && e.st == IDLE && !g.free(tile(e.x), tile(e.y)) {
+                g.order_move(u, e.x, e.y)
+            }
+        }
+    }
+    id
+}
+
+// ---- combat --------------------------------------------------------------------------------
+
+/// Nearest enemy in sight. Fighters come first, then villagers, then buildings.
+pub fn Game.acquire(g: Game, id: u64, r: f32) -> u64 {
+    let e = g.ents[id]
+    let best: u64 = 0
+    let bd: f32 = 9999.0
+    for t in g.live {
+        let o = g.ents[t]
+        if o.owner == e.owner || !o.alive { continue }
+        let d = g.gap(e.x, e.y, t)
+        if d > r { continue }
+        let score = d
+        if o.kind == VILLAGER { score += 3.0 }
+        if is_building(o.kind) { score += 20.0 }
+        if o.kind == FARM { score += 20.0 }
+        if score < bd {
+            bd = score
+            best = t
+        }
+    }
+    best
+}
+
+pub fn Game.kill(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    if !e.alive { return }
+    g.ents[id].alive = false
+    g.ents[id].hp = 0
+    g.paths[id].clear()
+    if e.size > 0 { g.stamp_tiles(id, 0) }
+    if is_resource(e.kind) {
+        g.res_ver += 1
+        if e.kind == TREE { g.emit(EV_FELL, id.to_i32(), e.x, e.y) }
+        return
+    }
+    // Queued units die with the building, but the player gets the money back.
+    let q = g.queues[id].clone()
+    for k in q { g.pay(e.owner, k, 1) }
+    g.queues[id].clear()
+    g.emit(EV_DEATH, (e.kind * 4 + e.owner).to_i32(), e.x, e.y)
+}
+
+fn Game.hurt(mut g: Game, id: u64, dmg: i32, src: u64) {
+    if !g.alive(id) { return }
+    if g.ents[id].kind == DEER {
+        g.hit_deer(id, dmg, src)
+        return
+    }
+    let so = g.ents[src].owner
+    g.ents[id].hp -= dmg
+    let e = g.ents[id]
+    let p = g.players[e.owner]
+    if g.tick - p.alarm_tick > 160 || dist(p.alarm_x, p.alarm_y, e.x, e.y) > 14.0 {
+        if g.tick - p.alarm_tick > 160 { g.emit(EV_ALARM, e.owner.to_i32(), e.x, e.y) }
+        g.players[e.owner].alarm_tick = g.tick
+        g.players[e.owner].alarm_x = e.x
+        g.players[e.owner].alarm_y = e.y
+    }
+    if e.hp <= 0 {
+        g.kill(id)
+        if is_unit(e.kind) {
+            g.players[so].kills += 1
+            g.players[e.owner].lost += 1
+        } else if e.kind != FARM {
+            g.players[so].razed += 1
+        }
+        return
+    }
+    // Soldiers with nothing better to do hit back.
+    if is_army(e.kind) && e.st == IDLE && g.alive(src) && is_unit(g.ents[src].kind) { g.order_attack(id, src) }
+}
+
+/// A wounded deer bolts away from the hunter. It never fights back.
+fn Game.hit_deer(mut g: Game, id: u64, dmg: i32, src: u64) {
+    let e = g.ents[id]
+    if e.hp <= 0 { return }
+    g.ents[id].hp -= dmg
+    if e.hp <= dmg {
+        g.ents[id].hp = 0
+        g.paths[id].clear()
+        g.ents[id].st = IDLE
+        g.ents[id].moving = false
+        return
+    }
+    let s = g.ents[src]
+    let d = std.f32.max(dist(e.x, e.y, s.x, s.y), 0.1)
+    g.roam(id, e.x + (e.x - s.x) / d * 3.0, e.y + (e.y - s.y) / d * 3.0)
+}
+
+fn Game.roam(mut g: Game, id: u64, x: f32, y: f32) {
+    let (fx, fy) = g.nearest_free(tile(x), tile(y))
+    g.ents[id].st = MOVE
+    g.go_to(id, fx.to_f32() + 0.5, fy.to_f32() + 0.5)
+    // Never a long trek: a deer hemmed in by trees stays put.
+    if g.paths[id].len() > 7 { g.paths[id].clear() }
+}
+
+fn Game.run_deer(mut g: Game) {
+    for id in g.res.clone() {
+        let e = g.ents[id]
+        if e.kind != DEER || !e.alive || e.hp <= 0 { continue }
+        g.ents[id].moving = false
+        if e.st == MOVE {
+            if g.walk(id) { g.ents[id].st = IDLE }
+            g.ents[id].px = e.x
+            g.ents[id].py = e.y
+            g.ents[id].tx = tile(g.ents[id].x)
+            g.ents[id].ty = tile(g.ents[id].y)
+        } else if (g.tick + id.to_i32() * 37) % 160 == 0 && g.rand(3) == 0 {
+            // Graze within a few tiles of home.
+            if e.ax == 0.0 {
+                g.ents[id].ax = e.x
+                g.ents[id].ay = e.y
+            }
+            let hx = g.ents[id].ax + g.rand(5).to_f32() - 2.0
+            let hy = g.ents[id].ay + g.rand(5).to_f32() - 2.0
+            g.roam(id, hx, hy)
+        }
+    }
+}
+
+fn Game.strike(mut g: Game, id: u64, t: u64) {
+    let e = g.ents[id]
+    let o = g.ents[t]
+    let dmg = damage(e.kind, o.kind, e.owner)
+    if stats(e.kind).range > 0.0 {
+        let d = dist(e.x, e.y, o.x, o.y)
+        let dur = std.num.max((d * 1.7).to_i32(), 3)
+        g.shots.push(Shot { sx: e.x, sy: e.y, tx: o.x, ty: o.y, tgt: t, src: id, dmg, dur })
+        g.emit(EV_ARROW, dur, e.x, e.y)
+    } else {
+        g.emit(EV_HIT, e.kind.to_i32(), e.x, e.y)
+        g.hurt(t, dmg, id)
+    }
+}
+
+fn Game.fight(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    let army = is_army(e.kind)
+    if !g.alive(e.tgt) {
+        let next: u64 = 0
+        if army { next = g.acquire(id, stats(e.kind).los) }
+        if next != 0 {
+            g.ents[id].tgt = next
+            g.ents[id].fails = 0
+            g.paths[id].clear()
+        } else if e.amove {
+            g.order_attack_move(id, e.ax, e.ay)
+        } else {
+            g.reset_order(id, IDLE)
+        }
+        return
+    }
+    let o = g.ents[e.tgt]
+    let r = reach_of(e.kind, e.owner)
+    let need: f32 = if r > 0.0 { r } else if o.size > 0 { 0.85 } else { 0.8 }
+    let d = g.gap(e.x, e.y, e.tgt)
+    if d <= need {
+        g.paths[id].clear()
+        g.ents[id].fails = 0
+        let l = dist(e.x, e.y, o.x, o.y)
+        if l > 0.01 {
+            g.ents[id].dx = (o.x - e.x) / l
+            g.ents[id].dy = (o.y - e.y) / l
+        }
+        if e.cd <= 0 {
+            // Winding a crossbow takes a little longer than drawing a longbow.
+            g.ents[id].cd = stats(e.kind).cd + (if e.kind == ARCHER && e.owner == FRENCH { 7 } else { 0 })
+            g.strike(id, e.tgt)
+        }
+        return
+    }
+    // Marching past something closer? Soldiers on attack-move switch to it.
+    let beat = (g.tick + (id % 16).to_i32()) % 16 == 0
+    if army && beat && (e.amove || is_building(o.kind)) && e.fails > 0 {
+        let near = g.acquire(id, stats(e.kind).los)
+        if near != 0 && near != e.tgt {
+            g.ents[id].tgt = near
+            g.paths[id].clear()
+        }
+    }
+    if g.paths[id].len() == 0 || (o.size == 0 && beat) {
+        let t = g.ents[id].tgt
+        if g.paths[id].len() == 0 { g.ents[id].fails += 1 }
+        g.go_near(id, t)
+    }
+    if g.ents[id].fails > 24 {
+        g.ents[id].tgt = 0
+        g.ents[id].fails = 0
+        if !e.amove { g.reset_order(id, IDLE) }
+        return
+    }
+    let _ = g.walk(id)
+}
+
+fn Game.fly_shots(mut g: Game) {
+    let keep: Vec<Shot> = []
+    let n = g.shots.len()
+    for k in 0..n {
+        let s = g.shots[k]
+        s.t += 1
+        if g.alive(s.tgt) && g.ents[s.tgt].size == 0 {
+            s.tx = g.ents[s.tgt].x
+            s.ty = g.ents[s.tgt].y
+        }
+        if s.t >= s.dur { g.hurt(s.tgt, s.dmg, s.src) } else { keep.push(s) }
+    }
+    g.shots = move keep
+}
+
+// ---- work ----------------------------------------------------------------------------------
+
+fn Game.gather(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    if !g.alive(e.tgt) || g.ents[e.tgt].amount <= 0 {
+        g.next_work(id)
+        return
+    }
+    let o = g.ents[e.tgt]
+    // Hunting comes first: shoot the deer, then walk up to it.
+    if o.kind == DEER && o.hp > 0 {
+        let d = g.gap(e.x, e.y, e.tgt)
+        if d > 3.4 {
+            if g.paths[id].len() == 0 || g.tick % 10 == 0 { g.go_near(id, e.tgt) }
+            let _ = g.walk(id)
+            return
+        }
+        g.paths[id].clear()
+        if d > 0.01 {
+            g.ents[id].dx = (o.x - e.x) / d
+            g.ents[id].dy = (o.y - e.y) / d
+        }
+        if e.cd <= 0 {
+            g.ents[id].cd = 36
+            let dur = std.num.max((d * 1.7).to_i32(), 3)
+            g.shots.push(Shot { sx: e.x, sy: e.y, tx: o.x, ty: o.y, tgt: e.tgt, src: id, dmg: 3, dur })
+            g.emit(EV_ARROW, dur, e.x, e.y)
+        }
+        return
+    }
+    let near = if o.kind == FARM { g.gap(e.x, e.y, e.tgt) < 0.05 && g.paths[id].len() == 0 } else { g.gap(e.x, e.y, e.tgt) <= 0.8 }
+    if !near {
+        if g.paths[id].len() == 0 {
+            g.ents[id].fails += 1
+            if g.ents[id].fails > 3 {
+                // Walled off: forget this one.
+                g.ents[id].fails = 0
+                g.reset_order(id, IDLE)
+                return
+            }
+            g.walk_to_work(id)
+        }
+        let _ = g.walk(id)
+        return
+    }
+    g.paths[id].clear()
+    g.ents[id].fails = 0
+    if o.kind != FARM {
+        let l = std.f32.max(dist(e.x, e.y, o.x, o.y), 0.05)
+        g.ents[id].dx = (o.x - e.x) / l
+        g.ents[id].dy = (o.y - e.y) / l
+    }
+    g.ents[id].timer += 1
+    if g.ents[id].timer % 24 == 12 {
+        if o.kind == TREE { g.emit(EV_CHOP, 0, e.x, e.y) }
+        if o.kind == GOLD { g.emit(EV_MINE, 0, e.x, e.y) }
+    }
+    let pace: i32 = if o.kind == FARM { 32 } else if o.kind == BERRIES || o.kind == DEER { 25 } else { 28 }
+    if g.ents[id].timer % pace != 0 { return }
+    g.ents[id].carry += 1
+    g.ents[e.tgt].amount -= 1
+    if o.amount <= 1 {
+        if o.kind == FARM {
+            // Farms reseed themselves as long as there is wood.
+            if g.players[e.owner].wood >= 60 {
+                g.players[e.owner].wood -= 60
+                g.ents[e.tgt].amount = 250
+            } else {
+                g.emit(EV_FARM_GONE, e.owner.to_i32(), o.x, o.y)
+                g.kill(e.tgt)
+            }
+        } else {
+            g.kill(e.tgt)
+        }
+    }
+    if g.ents[id].carry >= 10 {
+        g.send_home(id)
+    } else if o.kind == FARM && g.ents[id].timer % 96 == 0 && g.alive(e.tgt) {
+        g.walk_to_work(id)
+    }
+}
+
+fn Game.deliver(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    if !g.alive(e.tgt) {
+        g.send_home(id)
+        return
+    }
+    if g.gap(e.x, e.y, e.tgt) > 0.85 {
+        if g.paths[id].len() == 0 {
+            g.ents[id].fails += 1
+            if g.ents[id].fails > 6 {
+                g.reset_order(id, IDLE)
+                return
+            }
+            g.go_near(id, e.tgt)
+        }
+        let _ = g.walk(id)
+        return
+    }
+    g.add_stock(e.owner, e.ckind, e.carry)
+    g.players[e.owner].gathered += e.carry
+    g.ents[id].carry = 0
+    if g.alive(e.work) && g.ents[e.work].amount > 0 { g.order_gather(id, e.work) } else { g.next_work(id) }
+}
+
+fn Game.construct(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    if !g.alive(e.tgt) {
+        g.reset_order(id, IDLE)
+        return
+    }
+    let o = g.ents[e.tgt]
+    if o.built && o.hp >= o.maxhp {
+        g.after_build(id, e.tgt)
+        return
+    }
+    if o.kind != FARM && !g.free(tile(e.x), tile(e.y)) {
+        // Standing on the site: step off it first.
+        if g.paths[id].len() == 0 {
+            let (fx, fy) = g.nearest_free(tile(e.x), tile(e.y))
+            g.go_to(id, fx.to_f32() + 0.5, fy.to_f32() + 0.5)
+        }
+        let _ = g.walk(id)
+        return
+    }
+    if g.gap(e.x, e.y, e.tgt) > 0.85 {
+        if g.paths[id].len() == 0 {
+            g.ents[id].fails += 1
+            if g.ents[id].fails > 4 {
+                g.reset_order(id, IDLE)
+                return
+            }
+            g.go_near(id, e.tgt)
+        }
+        let _ = g.walk(id)
+        return
+    }
+    g.paths[id].clear()
+    let l = dist(e.x, e.y, o.x, o.y)
+    if l > 0.01 {
+        g.ents[id].dx = (o.x - e.x) / l
+        g.ents[id].dy = (o.y - e.y) / l
+    }
+    g.ents[id].timer += 1
+    if g.ents[id].timer % 22 == 10 { g.emit(EV_HAMMER, 0, e.x, e.y) }
+    if o.built {
+        // Repairs: one wood buys ten hit points.
+        if g.ents[id].timer % 2 == 0 {
+            if g.ents[id].timer % 20 == 0 {
+                if g.players[e.owner].wood < 1 {
+                    g.reset_order(id, IDLE)
+                    return
+                }
+                g.players[e.owner].wood -= 1
+            }
+            g.ents[e.tgt].hp += 1
+        }
+        return
+    }
+    let need = stats(o.kind).time
+    g.ents[e.tgt].prog += 1
+    let was = o.maxhp * o.prog / need
+    let now = o.maxhp * (o.prog + 1) / need
+    g.ents[e.tgt].hp = std.num.min(o.hp + now - was, o.maxhp)
+    if o.prog + 1 >= need {
+        g.ents[e.tgt].built = true
+        if o.kind == TOWN { g.players[e.owner].settled = true }
+        g.emit(EV_BUILT, (o.kind * 4 + o.owner).to_i32(), o.x, o.y)
+        g.after_build(id, e.tgt)
+    }
+}
+
+/// A finished builder looks for more to build, then starts the trade the building is for.
+fn Game.after_build(mut g: Game, id: u64, b: u64) {
+    let e = g.ents[id]
+    let o = g.ents[b]
+    let next: u64 = 0
+    let bd: f32 = 9.0
+    for t in g.live {
+        let c = g.ents[t]
+        if c.owner != e.owner || !c.alive || c.built { continue }
+        let d = dist(e.x, e.y, c.x, c.y)
+        if d < bd {
+            bd = d
+            next = t
+        }
+    }
+    if o.kind == FARM && (o.tgt == 0 || !g.alive(o.tgt)) {
+        g.order_gather(id, b)
+        return
+    }
+    if next != 0 {
+        g.order_build(id, next)
+        return
+    }
+    let w: u64 = 0
+    if o.kind == LUMBER { w = g.find_resource(TREE, o.x, o.y, 10.0, e.owner) }
+    if o.kind == MINING { w = g.find_resource(GOLD, o.x, o.y, 9.0, e.owner) }
+    if o.kind == MILL { w = g.find_resource(BERRIES, o.x, o.y, 9.0, e.owner) }
+    if w != 0 { g.order_gather(id, w) } else { g.reset_order(id, IDLE) }
+}
+
+// ---- buildings -----------------------------------------------------------------------------
+
+/// 0 ok, 1-3 short of food/wood/gold, 6 needs the Feudal Age, 7 queue full, 9 already done.
+pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
+    let e = g.ents[b]
+    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP)) || (e.kind == BARRACKS && is_blade(kind)) || (e.kind == RANGE && is_bow(kind))
+    if !e.alive || !e.built || !fits { return 5 }
+    // Each age trains its own soldiers.
+    if kind == SWORDSMAN || kind == ARCHER {
+        if !g.players[e.owner].feudal { return 6 }
+    }
+    if (kind == AXEMAN || kind == SLINGER) && g.players[e.owner].feudal { return 9 }
+    if kind == AGE_UP {
+        if g.players[e.owner].feudal { return 9 }
+        for t in g.live {
+            if g.ents[t].owner == e.owner && g.ents[t].alive && g.queues[t].contains(AGE_UP) { return 9 }
+        }
+    }
+    let s = g.short_of(e.owner, kind)
+    if s != 0 { return s }
+    if g.queues[b].len() >= 10 { return 7 }
+    g.pay(e.owner, kind, -1)
+    g.queues[b].push(kind)
+    0
+}
+
+fn Game.run_building(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    if !e.built { return }
+    if e.kind == TOWN {
+        if e.cd > 0 {
+            g.ents[id].cd -= 1
+        } else if (g.tick + id.to_i32()) % 5 == 0 {
+            let best: u64 = 0
+            let bd = stats(TOWN).range + 2.0
+            for t in g.live {
+                let o = g.ents[t]
+                if o.owner == e.owner || !o.alive || o.size > 0 { continue }
+                let d = dist(e.x, e.y, o.x, o.y)
+                if d < bd {
+                    bd = d
+                    best = t
+                }
+            }
+            if best != 0 {
+                g.ents[id].cd = stats(TOWN).cd
+                g.strike(id, best)
+            }
+        }
+    }
+    if g.queues[id].len() == 0 { return }
+    let kind = g.queues[id][0]
+    let need = stats(kind).time
+    if e.prog < need && e.prog > 0 {
+        g.ents[id].prog += 1
+        return
+    }
+    if e.prog == 0 {
+        // Starting a unit needs a roof for it.
+        if kind != AGE_UP {
+            let p = g.players[e.owner]
+            if p.pop >= p.cap { return }
+            g.players[e.owner].pop += 1
+        }
+        g.ents[id].prog = 1
+        return
+    }
+    g.ents[id].prog = 0
+    let _ = g.queues[id].remove(0) ?? 0
+    if kind == AGE_UP {
+        g.reach_second_age(e.owner)
+        g.emit(EV_AGE, e.owner.to_i32(), e.x, e.y)
+        return
+    }
+    let half = e.size.to_f32() * 0.5
+    let ox: f32 = e.x
+    let oy: f32 = e.y + half + 0.5
+    if e.rally {
+        let l = dist(e.x, e.y, e.rx, e.ry)
+        if l > 0.5 {
+            ox = e.x + clampf((e.rx - e.x) / l * half * 1.6, -half - 0.5, half + 0.5)
+            oy = e.y + clampf((e.ry - e.y) / l * half * 1.6, -half - 0.5, half + 0.5)
+        }
+    }
+    let (fx, fy) = g.nearest_free(tile(ox), tile(oy))
+    let u = g.spawn(kind, e.owner, fx.to_f32() + 0.5, fy.to_f32() + 0.5)
+    g.players[e.owner].trained += 1
+    g.emit(EV_TRAINED, (kind * 4 + e.owner).to_i32(), e.x, e.y)
+    if !e.rally { return }
+    if kind == VILLAGER && g.alive(e.rtgt) {
+        let tk = g.ents[e.rtgt].kind
+        if is_resource(tk) || (tk == FARM && g.ents[e.rtgt].built) {
+            g.order_gather(u, e.rtgt)
+            return
+        }
+        if is_building(tk) && !g.ents[e.rtgt].built {
+            g.order_build(u, e.rtgt)
+            return
+        }
+    }
+    g.order_move(u, e.rx, e.ry)
+}
+
+/// The only upgrade: every soldier, trained or still in the queue, takes up the better weapon.
+pub fn Game.reach_second_age(mut g: Game, o: u32) {
+    g.players[o].feudal = true
+    for id in g.live.clone() {
+        let e = g.ents[id]
+        if e.owner != o || !e.alive { continue }
+        let k = upgraded(e.kind)
+        if k != e.kind {
+            let hp = stats(k).hp
+            g.ents[id].kind = k
+            g.ents[id].hp = e.hp + hp - e.maxhp
+            g.ents[id].maxhp = hp
+        }
+        for i in 0..g.queues[id].len() { g.queues[id][i] = upgraded(g.queues[id][i]) }
+    }
+}
+
+pub fn Game.dequeue(mut g: Game, b: u64, slot: u64) {
+    if slot >= g.queues[b].len() { return }
+    let k = g.queues[b][slot]
+    let owner = g.ents[b].owner
+    g.pay(owner, k, 1)
+    let _ = g.queues[b].remove(slot) ?? 0
+    if slot == 0 { g.ents[b].prog = 0 }
+}
+
+// ---- the tick ------------------------------------------------------------------------------
+
+fn Game.census(mut g: Game) {
+    let standing: [i32; 2] = [0, 0]
+    let hands: [i32; 2] = [0, 0]
+    for o in 0..2u32 {
+        let pop: i32 = 0
+        let cap: i32 = 0
+        for id in g.live {
+            let e = g.ents[id]
+            if e.owner != o || !e.alive { continue }
+            if is_unit(e.kind) { pop += 1 }
+            if e.kind == VILLAGER { hands[o] += 1 }
+            if e.built && (e.kind == HOUSE || e.kind == TOWN) { cap += if e.kind == TOWN { 10 } else { 5 } }
+            if is_building(e.kind) && e.kind != FARM { standing[o] += 1 }
+            if g.queues[id].len() > 0 && e.prog > 0 && e.built && g.queues[id][0] != AGE_UP { pop += 1 }
+        }
+        g.players[o].pop = pop
+        g.players[o].cap = std.num.min(cap, POP_MAX)
+    }
+    if g.over == 0 {
+        if standing[1] == 0 && (g.players[1].settled || hands[1] == 0) {
+            g.over = 1
+        } else if standing[0] == 0 && (g.players[0].settled || hands[0] == 0) {
+            g.over = 2
+        }
+        if g.over != 0 { g.update_fog() }
+    }
+}
+
+pub fn Game.step(mut g: Game) {
+    g.tick += 1
+    if g.over != 0 { return }
+    g.census()
+    // Index loop on purpose: units trained this tick join the list as we go.
+    let k: u64 = 0
+    while k < g.live.len() {
+        let id = g.live[k]
+        k += 1
+        let e = g.ents[id]
+        if !e.alive { continue }
+        if e.size > 0 {
+            g.run_building(id)
+            continue
+        }
+        g.ents[id].moving = false
+        if e.cd > 0 { g.ents[id].cd -= 1 }
+        if e.st == IDLE {
+            if is_army(e.kind) && (g.tick + (id % 8).to_i32()) % 8 == 0 {
+                let t = g.acquire(id, stats(e.kind).los)
+                if t != 0 && !(is_building(g.ents[t].kind) && e.owner == BRITISH) { g.order_attack(id, t) }
+            }
+        } else if e.st == MOVE {
+            if e.amove && (g.tick + (id % 8).to_i32()) % 8 == 0 {
+                let t = g.acquire(id, stats(e.kind).los)
+                if t != 0 {
+                    g.ents[id].st = ATTACK
+                    g.ents[id].tgt = t
+                    g.ents[id].fails = 0
+                    g.paths[id].clear()
+                    continue
+                }
+            }
+            if g.walk(id) {
+                // Rerouted by a new building: try again a few times before settling.
+                if g.ents[id].fails > 0 && g.ents[id].fails < 5 && dist(e.x, e.y, e.gx, e.gy) > 1.0 {
+                    let f = g.ents[id].fails
+                    g.go_to(id, e.gx, e.gy)
+                    g.ents[id].fails = f + 1
+                } else {
+                    g.reset_order(id, IDLE)
+                }
+            }
+        } else if e.st == ATTACK {
+            g.fight(id)
+        } else if e.st == GATHER {
+            g.gather(id)
+        } else if e.st == RETURN {
+            g.deliver(id)
+        } else if e.st == BUILD {
+            g.construct(id)
+        }
+        g.ents[id].px = e.x
+        g.ents[id].py = e.y
+    }
+    g.run_deer()
+    g.separate()
+    g.fly_shots()
+    if g.tick % 5 == 0 { g.update_fog() }
+    for o in 0..2u32 {
+        if g.ais[o].on && g.tick % 20 == o.to_i32() * 7 { g.think(o) }
+    }
+    // Bury the dead.
+    let live: Vec<u64> = []
+    for id in g.live {
+        if g.ents[id].alive { live.push(id) }
+    }
+    g.live = move live
+    if g.tick % 40 == 0 {
+        let res: Vec<u64> = []
+        for id in g.res {
+            if g.ents[id].alive { res.push(id) }
+        }
+        g.res = move res
+    }
+}
