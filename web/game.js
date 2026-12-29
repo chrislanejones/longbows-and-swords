@@ -715,4 +715,6 @@ Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { Art.rest();
   console.error(err);
   $('go').textContent = 'Could not load the game. Check the web folder and reload.';
 });
+// Read-only view for scoreboard.js.
+window.scoreState = () => ({ info, playing });
 }
