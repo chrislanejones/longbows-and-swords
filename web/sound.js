@@ -59,6 +59,9 @@ const Snd = (() => {
     hammer: [.22, 5, .45, d => { hiss(d, 0, .03, 2300, 1000, 1.4, 1); ring(d, 0, between(480, 640), [[1, 1, 1], [2.7, .4, .5]], .09, .35); thump(d, 0, .07, 280, 130, .5); }],
     fell: [1.3, 3, .8, d => { for (let i = 0; i < 7; i++) hiss(d, i * i * .009, .03, between(700, 1600), 500, 2, .7); hiss(d, .25, .8, 1500, 500, .8, .5, .3, 1.2); hiss(d, .7, .4, 320, 110, .8, 1.1); thump(d, .7, .35, 100, 38, 1); }],
     cluck: [.6, 5, .16, d => { let t = 0; for (let i = 0; i < 3 && t < .45; i++) { const f = between(560, 760); voice(d, t, .07, [[0, f], [.4, f * 1.5], [1, f * .8]], 'a', 'e', .6, .3, .1); t += between(.1, .17); } }],
+    quack: [.5, 3, .16, d => { for (let i = 0; i < 3; i++) voice(d, i * .15, .11, [[0, 330], [.3, 390], [1, 270]], 'a', 'e', .6 - i * .13, .7, .2); }],
+    grunt: [.45, 3, .24, d => { for (let i = 0; i < 2; i++) voice(d, i * .2, .15, [[0, 95], [.4, 130], [1, 75]], 'o', 'u', .8, 1.1, .4); }],
+    splash: [.7, 3, .2, d => { hiss(d, 0, .5, 1900, 500, .8, .8, .02, 1.6); thump(d, 0, .16, 190, 70, .5); for (let i = 0; i < 6; i++) hiss(d, .12 + i * .06, .05, between(1500, 3000), 900, 3, .35); }],
     bark: [.55, 4, .26, d => { for (let i = 0; i < 2; i++) { const f = between(270, 330); voice(d, i * .24, .14, [[0, f], [.3, f * 1.9], [1, f * .7]], 'a', 'o', .8, .8, .35); hiss(d, i * .24, .08, 1200, 700, 1, .4); } }],
     cheer: [3.2, 1, .5, d => { for (let i = 0; i < 26; i++) shout(d, between(0, 1.4), between(.08, .2), between(.85, 1.5)); for (let i = 0; i < 26; i++) voice(d, between(.9, 1.6), between(.9, 1.4), [[0, between(170, 300)], [.3, between(260, 380)], [1, between(150, 240)]], 'e', 'a', between(.05, .13), .4, .3); }],
     // Six seconds of a crowd in a fight, to go round and round: far voices, feet, and iron.
@@ -67,7 +70,7 @@ const Snd = (() => {
 
   // ---- the desk: dry sound and echo, music on its own, and a limiter at the end so that a big battle does not crackle ----
   let ac = null, out, dry, wet, music, bed, on = true, live = 0, stereo = true; const level = { all: 1, battle: 1, work: 1, calls: 1 }, banks = {}, last = {}; // calls: horns, bells and small signals
-  const WORK = new Set(['chop', 'pick', 'hammer', 'fell', 'cluck', 'bark']);
+  const WORK = new Set(['quack', 'grunt', 'splash', 'chop', 'pick', 'hammer', 'fell', 'cluck', 'bark']);
   function bank(n) {
     if (banks[n]) return banks[n]; const [len, many, , paint] = CUES[n], full = rate; if (len > 3) rate /= 2; // crowds are long, far off and dull: half the work will do
     banks[n] = Array.from({ length: many }, () => { const d = blank(len); paint(d); let top = .001; for (const x of d) top = Math.max(top, Math.abs(x)); const b = ac.createBuffer(1, d.length, rate), c = b.getChannelData(0); for (let i = 0; i < d.length; i++) c[i] = d[i] / top * .9; return b; });

@@ -8,7 +8,7 @@ People, animals, buildings, trees and the land itself are 3D models, defined in 
 
 | Path | What |
 |---|---|
-| `tools/figures/render.cpp` | People, deer, dog, hens, and the goat with its mill: posed bodies, clothes, tools and weapons |
+| `tools/figures/render.cpp` | People, deer, dog, hens, wild animals, and the goat with its mill: posed bodies, clothes, tools and weapons |
 | `tools/figures/build.sh` | Renders them all, about 15 minutes on 4 cores, into `web/art/people/`, `web/art/nature/` and `web/people.js` |
 | `tools/figures/buildings.cpp` | Buildings, with real walls, frames, rafters and tiles inside |
 | `tools/figures/build-buildings.sh` | Renders them all, about 3 minutes, into `web/art/buildings/` and `web/buildings.js` |
@@ -39,6 +39,8 @@ The patches are kept in `web/soil.js` because the page reads their pixels, which
 The simulation makes the hills (`raise_hills` in `sim/world.blood`), so that they are the same for both sides. People walk over them at the usual pace. Buildings need nearly level ground, and nothing crosses a cliff. Fords are tile 7: water shallow enough to show the river bed, joined to the main road by a worn trail.
 
 Birds are for looks only (`web/birds.js`): rooks, doves and geese cross the map, a buzzard circles a hill, and some fly up when a tree falls.
+
+Wild animals are for looks only too (`web/wild.js`). Each has three sheets in one: standing (12 frames), walking (8) and running (8), in 8 facings. An alligator's third set is swimming, sunk so far into the ground that only its back and eyes show. To add one, write its function in `render.cpp`, name it in `wild`, call it from `animal`, add the name to `build.sh`, `pack.py`, `turntable.py`, `rest` in `web/art.js` and the list in `web/turn.js`, and say where it lives in `web/wild.js`.
 
 ### Turntable
 

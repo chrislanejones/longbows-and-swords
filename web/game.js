@@ -150,7 +150,7 @@ const toScreen = (x, y) => [(sx(x, y) - cam.x) * cam.z + W / 2, (sy(x, y) - cam.
 const toWorld = (px, py) => ground.under((px - W / 2) / cam.z + cam.x, (py - viewMid()) / cam.z + cam.y);
 let topH = 46, barH = 176; const viewMid = () => playing ? topH + (Hh - topH - barH) / 2 : Hh / 2;
 const onScreen = (x, y) => { const p = toScreen(x, y); return p[0] > -60 && p[0] < W + 60 && p[1] > -40 && p[1] < Hh + 60; };
-const lookAt = (x, y) => { cam.x = sx(x, y); cam.y = sy(x, y); clampCam(); };
+const lookAt = (x, y) => { slide = null; cam.x = sx(x, y); cam.y = sy(x, y); clampCam(); };
 function clampCam() { let a = cam.x / 32, b = cam.y / 16, x = Math.min(N, Math.max(0, (a + b) / 2)), y = Math.min(N, Math.max(0, (b - a) / 2)); cam.x = sx(x, y); cam.y = flat(x, y); }
 function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; Hh = innerHeight; cv.width = W * dpr; cv.height = Hh * dpr; topH = $('top').offsetHeight; barH = $('bar').offsetHeight; document.documentElement.style.setProperty('--toph', topH + 8 + 'px'); document.documentElement.style.setProperty('--barh', barH + 6 + 'px'); const m = $('mini'); m.width = m.clientWidth * dpr; m.height = m.clientHeight * dpr; Hud.frame($('frame'), m.clientWidth, m.clientHeight); }
 addEventListener('resize', resize); new ResizeObserver(resize).observe($('bar'));
@@ -212,42 +212,71 @@ function drawUnit(e, x, y) {
   if (e.flip) { g.save(); g.translate(x, y); g.scale(-1, 1); Art.put(g, s, 0, 0); g.restore(); } else Art.put(g, s, x, y);
   if (ford(e.x, e.y)) wade(e, x, y);
 }
-// The outlines of friendly units hidden by a roof or canopy. All are made on one picture before anything is drawn, each in
-// a slot of its own: going to and fro between two pictures, once per tree, makes the graphics card wait every time.
-// Compositing works on file:// too, where reading back atlas pixels is blocked.
-const SW = 120, SH = 144, ACROSS = 14, SLOTS = 98, mask = document.createElement('canvas'); mask.width = SW * ACROSS; mask.height = SH * SLOTS / ACROSS;
-const maskG = mask.getContext('2d');
+// Whoever stands behind a roof or a canopy shows through it: a bright line round them in their side's colour, dark at its
+// outer edge so that it reads on leaves and tiles alike, and a faint picture of them inside. All are made on spare pictures
+// before anything is drawn, each in a slot of its own, and finished all at once: going to and fro between pictures, once per
+// tree, makes the graphics card wait every time. Compositing works on file:// too, where reading back atlas pixels is blocked.
+const SW = 124, SH = 108, ACROSS = 12, SLOTS = 96, FINE = 2, sheet = () => { const c = document.createElement('canvas'); c.width = SW * ACROSS; c.height = SH * SLOTS / ACROSS; return c.getContext('2d'); };
+const maskG = sheet(), bodyG = sheet(), inkG = sheet(), veilG = sheet(), mask = maskG.canvas;
+const AROUND = [[1, 0], [.7, .7], [0, 1], [-.7, .7], [-1, 0], [-.7, -.7], [0, -1], [.7, -.7]];
+const LINE = [['#ff8f7c', '#ffe3d6'], ['#8fbcff', '#e2edff'], ['#ffe9a8', '#fff6d8']]; // British, French, wild: plain, and when selected
 const bob = e => LIFT + Math.sin(clock / 900 + e.id) * 4;
 function drawBalloon(e, x, y) {
   g.save(); g.translate(x, y - bob(e)); g.rotate(Math.sin(clock / 1300 + e.id * 2) * .05); Art.put(g, Art.balloon(Math.min(1, e.owner)), 0, 0); g.restore();
 }
 const covers = (t, e) => t === 1 ? e.built && look(e) : t === 5 ? e.s : t === 2 && e.kind === K.TREE && Art.tree(e.v);
 // Gives, for the last thing in front of each hidden unit, the slots to draw once that thing is there.
+let traced = { at: 0, key: '' }; // the outlines are drawn afresh some twenty times a second, as often as anyone moves
 function outlines(items) {
   const units = [], hidden = new Map(), after = new Map(); let used = 0;
   items.forEach(([, t, e, x, y], n) => {
-    if (t === 0) { if (e.owner === me && e.kind !== K.FLY) units.push([e, x, y]); return; }
+    if (t === 0 || t === 4) { if (e.kind !== K.FLY) units.push([e, x, y]); return; }
     const o = units.length && covers(t, e); if (!o) return; const ox = t === 2 ? x + leanOf(e.v) : x;
     for (let i = units.length - 1; i >= 0; i--) { const u = units[i]; if (y - u[2] > o.oy) break; if (Math.abs(ox - u[1]) > o.w / 2 + 8) continue; let h = hidden.get(u); if (!h) { if (hidden.size === SLOTS) continue; hidden.set(u, h = { by: [], n }); } h.by.push([o, ox - u[1], y - u[2]]); h.n = n; }
   });
   if (!hidden.size) return after;
-  maskG.setTransform(1, 0, 0, 1, 0, 0); maskG.clearRect(0, 0, mask.width, Math.ceil(hidden.size / ACROSS) * SH);
-  for (const [[unit, ux, uy], h] of hidden) {
-    const a = used % ACROSS * SW, b = (used / ACROSS | 0) * SH; used++;
-    maskG.save(); maskG.setTransform(3, 0, 0, 3, a + SW / 2, b + 135); maskG.beginPath(); maskG.rect(-20, -45, 40, 48); maskG.clip();
-    for (const [o, dx, dy] of h.by) Art.put(maskG, o, dx, dy);
-    maskG.globalCompositeOperation = 'source-in'; if (unit.flip) maskG.scale(-1, 1); Art.put(maskG, unitSprite(unit), 0, 0, true);
-    maskG.fillStyle = sel.has(unit.id) ? '#ffedbbb8' : '#f895644f'; maskG.fillRect(-20, -45, 40, 48); maskG.restore();
-    if (!after.has(h.n)) after.set(h.n, []); after.get(h.n).push([a, b, ux, uy]);
+  const place = () => { let i = 0; for (const [[, ux, uy], h] of hidden) { if (!after.has(h.n)) after.set(h.n, []); after.get(h.n).push([i % ACROSS * SW, (i / ACROSS | 0) * SH, ux, uy]); i++; } return after; };
+  let key = ''; for (const [[u]] of hidden) key += u.id + (sel.has(u.id) ? '*' : ' '); const now = performance.now(); if (key === traced.key && now - traced.at < 45) return place(); traced = { at: now, key };
+  const w = Math.min(ACROSS, hidden.size) * SW, high = Math.ceil(hidden.size / ACROSS) * SH, over = (q, from, x = 0, y = 0) => q.drawImage(from.canvas, 0, 0, w, high, x, y, w, high), how = (q, m) => q.globalCompositeOperation = m;
+  for (const q of [maskG, bodyG, inkG, veilG]) { q.setTransform(1, 0, 0, 1, 0, 0); q.globalAlpha = 1; how(q, 'source-over'); q.clearRect(0, 0, w, high); q.save(); q.beginPath(); q.rect(0, 0, w, high); q.clip(); }
+  const slot = (q, i, f) => { q.save(); q.setTransform(FINE, 0, 0, FINE, i % ACROSS * SW + SW / 2, (i / ACROSS | 0) * SH + 93); q.beginPath(); q.rect(-SW / FINE / 2, -46, SW / FINE, 53); q.clip(); f(q); q.restore(); };
+  for (const [[unit], h] of hidden) { slot(veilG, used, q => { for (const [o, dx, dy] of h.by) Art.put(q, o, dx, dy, true); }); slot(bodyG, used++, q => { const d = unit.kind === K.DEER, s = d ? deerSprite(unit) : unitSprite(unit); if (!d && unit.flip) q.scale(-1, 1); if (Art.here(s)) Art.put(q, s, 0, 0, true); }); }
+  if ([...hidden.keys()].some(u => u[0].kind === K.DEER)) { how(bodyG, 'destination-in'); for (let i = 0; i < 3; i++) over(bodyG, bodyG); } // a deer's shadow is part of its picture, and is thinned away
+  for (const [x, y] of [[5, 0], [-5, 0], [0, 5], [0, -5]]) over(veilG, veilG, x, y); // leaves let light through; the outline should not break up there
+  over(inkG, bodyG); how(inkG, 'source-in'); inkG.fillStyle = '#1b0f08'; inkG.fillRect(0, 0, w, high);
+  for (const [x, y] of AROUND) over(maskG, bodyG, x * 2.9, y * 2.9);
+  how(maskG, 'source-atop'); used = 0; for (const [[unit]] of hidden) { maskG.fillStyle = LINE[Math.min(2, unit.owner)][+sel.has(unit.id)]; maskG.fillRect(used % ACROSS * SW, (used / ACROSS | 0) * SH, SW, SH); used++; }
+  how(maskG, 'destination-over'); maskG.globalAlpha = .8; for (const [x, y] of AROUND) over(maskG, inkG, x * 5, y * 5);
+  how(maskG, 'destination-out'); maskG.globalAlpha = 1; over(maskG, bodyG); how(maskG, 'source-over'); maskG.globalAlpha = .5; over(maskG, bodyG); maskG.globalAlpha = 1;
+  how(maskG, 'destination-in'); over(maskG, veilG);
+  for (const q of [maskG, bodyG, inkG, veilG]) q.restore();
+  return place();
+}
+// The same bright line round one thing alone: whatever the pointer is on, or an order has just gone to.
+const glowA = document.createElement('canvas'), glowB = document.createElement('canvas'); let glowKey = [];
+function glow(t, colour, strong) {
+  const d = drawn.find(d => d[2] === t || (d[2].id === t.id && t.id && d[1] < 5 && d[1] !== 3)); if (!d) return; const [, type, e, x0, y0] = d; let s, x = x0, y = y0, flip = false;
+  if (type === 0) { if (e.kind === K.FLY) { s = Art.balloon(Math.min(1, e.owner)); y -= bob(e); } else { s = unitSprite(e); flip = e.flip; } }
+  else if (type === 4) s = deerSprite(e); else if (type === 6) s = e; else if (type === 1) { if (!e.built) return plot(e.x, e.y, e.size, colour); s = look(e); }
+  else if (e.kind === K.TREE) { s = Art.tree(e.v); x += leanOf(e.v); } else s = e.kind === K.GOLD ? Art.gold(e.v) : Art.bush(e.v);
+  if (!Art.here(s)) return; const k = Math.min(2.5, 700 / Math.max(s.w, s.h)), w = Math.ceil((s.w + 10) * k), h = Math.ceil((s.h + 10) * k);
+  if (glowKey[0] !== s || glowKey[1] !== colour) {
+    glowKey = [s, colour]; for (const c of [glowA, glowB]) { c.width = w; c.height = h; } const a = glowA.getContext('2d'), b = glowB.getContext('2d'); a.setTransform(k, 0, 0, k, (s.ox + 5) * k, (s.oy + 5) * k); Art.put(a, s, 0, 0, true); a.setTransform(1, 0, 0, 1, 0, 0);
+    if (s.bare) { a.globalCompositeOperation = 'destination-in'; for (let i = 0; i < 3; i++) a.drawImage(glowA, 0, 0); }
+    for (const [i, j] of AROUND) b.drawImage(glowA, i * 1.9 * k, j * 1.9 * k); b.globalCompositeOperation = 'source-in'; b.fillStyle = colour; b.fillRect(0, 0, w, h); b.globalCompositeOperation = 'destination-out'; b.drawImage(glowA, 0, 0);
+    b.globalCompositeOperation = 'destination-over'; b.globalAlpha = .16; b.drawImage(glowA, 0, 0);
   }
-  return after;
+  g.save(); g.translate(x, y); if (flip) g.scale(-1, 1); g.globalAlpha = strong ? 1 : .8 + .2 * Math.sin(performance.now() / 170); g.drawImage(glowB, -s.ox - 5, -s.oy - 5, w / k, h / k); g.restore();
+}
+function deerSprite(e) {
+  const dir = Math.round(e.face / (Math.PI / 4)) & 7, stag = e.id % 5 < 2; let f = 0; if (e.hp > 0 && !e.moving) { let t = (clock + e.id * 1370) % 8800; while (t >= GRAZE[f]) t -= GRAZE[f++]; }
+  return e.hp <= 0 ? Art.deer(stag, 3, 0, dir) : e.moving ? Art.deer(stag, e.bounds ? 2 : 1, clock / (e.bounds ? 70 : 105) | 0, dir) : Art.deer(stag, 0, f, dir);
 }
 function drawDeer(e, x, y) {
   if (sel.has(e.id)) ring(x, y, 13, teamRing(2));
-  const step = Math.hypot(e.x - e.px, e.y - e.py), dir = Math.round(e.face / (Math.PI / 4)) & 7, stag = e.id % 5 < 2; if (step) e.bounds = step > .06;
-  let f = 0; if (e.hp > 0 && !e.moving) { let t = (clock + e.id * 1370) % 8800; while (t >= GRAZE[f]) t -= GRAZE[f++]; }
+  const step = Math.hypot(e.x - e.px, e.y - e.py); if (step) e.bounds = step > .06;
   if (e.hp <= 0 && !ford(e.x, e.y)) pool(x + 3, y - 1, clock - e.dead, 1, 11, e.id);
-  Art.put(g, e.hp <= 0 ? Art.deer(stag, 3, 0, dir) : e.moving ? Art.deer(stag, e.bounds ? 2 : 1, clock / (e.bounds ? 70 : 105) | 0, dir) : Art.deer(stag, 0, f, dir), x, y);
+  Art.put(g, deerSprite(e), x, y);
 }
 const GRAZE = [1500, 1000, 1100, 90, 90, 900, 800, 900, 800, 1420, 100, 100]; // how long a deer keeps each pose, 8.8 seconds in all
 function drawBuilding(e, x, y) {
@@ -352,6 +381,10 @@ function draw(dt) {
     items.push([wx + wy, e.kind === K.DEER ? 4 : e.size ? 1 : 0, e, x, y]);
   }
   if (Pets.count) Pets.each(clock, (p, kind, pace, f, dir) => { if (fog[(p.y | 0) * N + (p.x | 0)] !== 2 && playing) return; const x = sx(p.x, p.y), y = sy(p.x, p.y); if (vis(x, y)) items.push([p.x + p.y, 6, Art.pet(kind, pace, f, dir), x, y]); });
+  beasts = []; if (Wild.count) Wild.each(clock, (p, kind, pace, f, dir) => {
+    const i = (p.y | 0) * N + (p.x | 0); if (fog[i] !== 2 && playing) return; const x = sx(p.x, p.y), y = sy(p.x, p.y); if (!vis(x, y)) return; const s = Art.pet(kind, pace, f, dir); beasts.push([p, s, x, y]); items.push([p.x + p.y, 6, s, x, y]);
+    if (terrain[i] === 4) { const w = kind === 'gator' ? 21 : 7; for (let k = 0; k < 2; k++) { const u = (clock / (p.to ? 1100 : 2600) + k * .5 + p.i * .37) % 1; g.strokeStyle = `rgba(226,240,236,${.34 * (1 - u)})`; g.lineWidth = .8; g.beginPath(); g.ellipse(x, y, w * (.7 + u * .7), w * (.34 + u * .4), 0, 0, 7); g.stroke(); } } // rings on the water
+  });
   g.globalAlpha = .38;
   for (const o of ground.crags) if (vis(o.X, o.Y) && fogA[(o.y | 0) * N + (o.x | 0)] < .98) { if (!o.cliff || o.s.h < 24) Art.put(g, o.s.shadow, o.X, o.Y); items.push([o.x + o.y, 5, o, o.X, o.Y]); }
   for (const o of res) { const x = sx(o.x, o.y), y = sy(o.x, o.y); if (!vis(x, y) || fogA[(o.y | 0) * N + (o.x | 0)] >= .98) continue; Art.put(g, (o.kind === K.TREE ? Art.tree(o.v) : o.kind === K.GOLD ? Art.gold(o.v) : Art.bush(o.v)).shadow, x + (o.kind === K.TREE ? leanOf(o.v) : 0), y); items.push([o.x + o.y, 2, o, x, y]); }
@@ -386,7 +419,7 @@ function draw(dt) {
     else if (e.t === 'beat') { g.globalAlpha = (1 - u) * .5; ring(x, y, 12 + u * 120, '#ffe07a'); g.globalAlpha = 1; }
     else if (e.t === 'note') { g.globalAlpha = Math.min(1, (1 - u) * 2); g.font = '700 15px serif'; g.textAlign = 'center'; g.fillStyle = '#2f1c0b'; const X = x + Math.sin(e.s + u * 5) * 9, Y = y - 44 - u * 26; g.fillText(e.v, X + 1, Y + 1); g.fillStyle = '#ffe9a0'; g.fillText(e.v, X, Y); g.globalAlpha = 1; }
     else if (e.t === 'body') drawBody(e, x, y);
-    const seen = behind.get(nth++); if (seen) for (const [a, b, ux, uy] of seen) g.drawImage(mask, a, b, SW, SH, ux - 20, uy - 45, 40, 48);
+    const seen = behind.get(nth++); if (seen) for (const [a, b, ux, uy] of seen) g.drawImage(mask, a, b, SW, SH, ux - SW / FINE / 2, uy - 93 / FINE, SW / FINE, SH / FINE);
   }
   for (const [ax, ay, bx, by, age, dur, how] of shots) {
     const rock = how & 1, from = how & 2 ? LIFT : 0, to = how & 4 ? LIFT + 45 : 0;
@@ -413,11 +446,12 @@ function draw(dt) {
   for (const w of wings) Art.put(g, ...w);
   drawFog(dt);
   for (const m of marks) { const u = (clock - m.at) / 500; if (u < 1) { g.globalAlpha = 1 - u; ring(sx(m.x, m.y), sy(m.x, m.y), 18 * (1 - u) + 3, m.c); g.globalAlpha = 1; } } marks = marks.filter(m => clock - m.at < 500);
+  point(); showHover();
   if (placing) ghost();
-  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); label();
   if (drag && drag.box) { const { x0, y0, x, y } = drag; g.strokeStyle = '#fff6df'; g.lineWidth = 1.5; g.fillStyle = 'rgba(255,246,223,.12)'; g.fillRect(x0, y0, x - x0, y - y0); g.strokeRect(x0, y0, x - x0, y - y0); }
 }
-let drawn = [], marks = [], glints = [], drag = null, mouse = { x: 0, y: 0, in: false }; const rallies = new Map();
+let drawn = [], beasts = [], marks = [], glints = [], drag = null, mouse = { x: 0, y: 0, in: false }; const rallies = new Map();
 const corner = p => { const [x, y] = toWorld(mouse.x, mouse.y); return [Math.round(x - p.w / 2), Math.round(y - p.h / 2)]; };
 const spot = () => { const n = STATS[placing].size, [x, y] = toWorld(mouse.x, mouse.y); return [Math.round(x - n / 2), Math.round(y - n / 2), n]; };
 function ghost() {
@@ -451,36 +485,100 @@ mm.addEventListener('pointermove', e => { if (e.buttons & 1) lookAt(...miniAt(e)
 
 // ---- picking and orders ----
 const mine = () => [...sel].map(i => ents.get(i)).filter(e => e && e.owner === me);
-function pick(px, py, onlyBuildings) {
-  const wx = (px - W / 2) / cam.z + cam.x, wy = (py - viewMid()) / cam.z + cam.y, [tx, ty] = toWorld(px, py), pad = touchy ? 8 : 2;
-  if (!onlyBuildings) for (let i = drawn.length - 1; i >= 0; i--) { const [, t, e, x, y] = drawn[i]; if (e.kind === K.FLY) { if (Math.abs(wx - x) < 30 + pad && wy < y - LIFT + 8 + pad && wy > y - LIFT - 118 - pad) return e; continue; } if ((t === 0 && Math.abs(wx - x) < 9 + pad && wy < y + 4 + pad && wy > y - 34 - pad) || (t === 4 && Math.abs(wx - x) < 14 + pad && wy < y + 5 && wy > y - 26)) return e; }
+const under = (px, py) => [(px - W / 2) / cam.z + cam.x, (py - viewMid()) / cam.z + cam.y];
+function onBuilding(e, dx, up, tx, ty) {
+  if (Math.abs(tx - e.x) < e.size / 2 && Math.abs(ty - e.y) < e.size / 2) return true;
+  const height = topOf(e); if (!e.built && up > (height + e.size * 16) * e.prog / 1000 - e.size * 16) return false;
+  if (e.kind === K.TOWN && up > 99) return up < height && Math.abs(dx - (e.owner ? 10 : 32)) < 23; // only the belfry reaches the upper third of the town centre
+  return up > 0 && up < height && Math.abs(dx) < e.size * (27 - 12 * (up / height) ** 3);
+}
+// What stands still under a spot. Gold and berries win over any tree, however wide its crown, and a building over the crown of a tree in front of it.
+function standing(px, py, onlyBuildings) {
+  const [wx, wy] = under(px, py), [tx, ty] = toWorld(px, py); let house = null, crown = null, small = null, near = 1;
   for (let i = drawn.length - 1; i >= 0; i--) {
-    const [, t, e, x, y] = drawn[i];
-    const dx = wx - x, up = y - wy;
-    if (t === 1) {
-      if (Math.abs(tx - e.x) < e.size / 2 && Math.abs(ty - e.y) < e.size / 2) return e;
-      const height = topOf(e);
-      if (!e.built && up > (height + e.size * 16) * e.prog / 1000 - e.size * 16) continue;
-      // Only the belfry reaches the upper third of the town centre.
-      if (e.kind === K.TOWN && up > 99) {
-        if (up < height && Math.abs(dx - (e.owner ? 10 : 32)) < 23) return e;
-      } else if (up > 0 && up < height && Math.abs(dx) < e.size * (27 - 12 * (up / height) ** 3)) return e;
-    }
-    if (t === 2 && up > -7 && !onlyBuildings) {
-      if (e.kind === K.TREE) {
-        const trunk = dx - leanOf(e.v), h = Art.treeHeight(e.v);
-        if (Math.abs(trunk) < 9 && up < h * .6 || (trunk / (Art.tree(e.v).w * .42)) ** 2 + ((up / h - .6) / .39) ** 2 < 1) return e;
-      } else if (Math.abs(dx) < 23 && up < 22) return e;
+    const [, t, e, x, y] = drawn[i], dx = wx - x, up = y - wy;
+    if (t === 1 && !house && onBuilding(e, dx, up, tx, ty)) { if (!small) house = e; }
+    if (t !== 2 || onlyBuildings) continue;
+    if (e.kind === K.TREE) { const trunk = dx - leanOf(e.v), h = Art.treeHeight(e.v); if (up <= -7) continue; if (Math.abs(trunk) < 7 && up < h * .5) { house ||= e; } else if (!crown && (Math.abs(trunk) < 9 && up < h * .6 || (trunk / (Art.tree(e.v).w * .42)) ** 2 + ((up / h - .6) / .39) ** 2 < 1)) crown = e; }
+    else if (!house || house.kind === K.TREE) { const d = Math.max(Math.abs(dx) / 30, Math.abs(up - 8) / 20); if (d < near) { near = d; small = e; } }
+  }
+  return small || house || crown || list.find(e => e.kind === K.FARM && Math.abs(tx - e.x) < 1.5 && Math.abs(ty - e.y) < 1.5) || null;
+}
+// The one of these that is nearest the pointer, and how far outside its picture the pointer is, in pixels of the map.
+function nearest(px, py, want) {
+  const [wx, wy] = under(px, py); let best = null, score = 1e9, out = 0;
+  for (const [, t, e, x, y] of drawn) {
+    if ((t !== 0 && t !== 2 && t !== 4) || !want(e, t)) continue; const fly = e.kind === K.FLY, [w, h, mid] = fly ? [30, 63, LIFT + 55] : t === 4 ? [17, 17, 13] : t === 2 ? [26, 14, 8] : [10, 20, 16], a = Math.abs(wx - x) / w, b = Math.abs(y - mid - wy) / h, o = Math.hypot(Math.max(0, a - 1) * w, Math.max(0, b - 1) * h), q = o * 3 + Math.hypot(a, b);
+    if (q < score) { score = q; best = e; out = o; }
+  }
+  return [best, out];
+}
+function pick(px, py, onlyBuildings) { // for selecting
+  if (!onlyBuildings) { const [e, out] = nearest(px, py, (e, t) => t !== 2); if (e && out <= (touchy ? 8 : 2) / Math.min(1, cam.z)) return e; }
+  return standing(px, py, onlyBuildings);
+}
+// What an order at this spot is meant for. Your own people never stand in the way, and a near miss of something the
+// selected people can fight or gather still counts.
+function aimed(px, py) {
+  const m = mine().filter(e => !e.size); if (!m.length) return pick(px, py);
+  const vil = m.some(e => e.kind === 1), near = (touchy ? 24 : 15) / Math.max(.6, cam.z), foe = e => e.owner === 1 - me && !info[29] && m.some(u => canHit(u.kind, e.kind));
+  const [a, out] = nearest(px, py, (e, t) => t === 4 || (t === 0 && e.owner !== me)); if (a && out <= 1) return a;
+  const s = standing(px, py); if (s && (s.kind !== K.TREE && s.kind !== K.FARM)) return s;
+  const [b, off] = nearest(px, py, (e, t) => t === 4 ? vil : t === 0 ? foe(e) : vil && e.kind !== K.TREE); return b && off <= near ? b : s;
+}
+const canHit = (k, at) => !isHelper(k) && k !== K.FLY && (at !== K.FLY || STATS[k].range > 0);
+// What the order button would do to this: a pointer, a few words, and a colour.
+const WORK = { [K.TREE]: ['chop', 'Chop this tree', 'chop wood', 'wood'], [K.GOLD]: ['mine', 'Mine this gold', 'mine gold', 'gold'], [K.BUSH]: ['pick', 'Pick these berries', 'pick berries', 'food'], [K.DEER]: ['hunt', 'Hunt this deer', 'hunt', 'food'] };
+const GATHER = '#ffe07a', HOSTILE = '#ff6b52', KIND = '#d8ff9a', PLAIN = '#fff6df';
+function intent(t) {
+  const m = mine(), units = m.filter(e => !e.size), vil = units.filter(e => e.kind === 1), name = nameOf(t.kind, t.owner), low = name.toLowerCase(), w = WORK[t.kind];
+  if (!m.length) return { say: t.owner === 1 - me ? `${NATION[t.owner]} ${low}` : name, sub: w ? `Select a villager to ${w[2]}` : t.owner === 1 - me ? info[29] ? 'At peace' : 'Select soldiers to attack' : '', c: t.owner === 1 - me ? HOSTILE : PLAIN, quiet: 1 };
+  if (!units.length) return { act: 'rally', say: w && m.some(e => e.kind === K.TOWN) ? `New villagers ${w[2]} here` : m.some(e => e.kind === K.TOWN) ? 'New people gather here' : 'New soldiers gather here', c: KIND };
+  if (w) { if (!vil.length) return { act: 'move', say: name, sub: `Only villagers can ${w[2]}`, c: PLAIN }; X.game_ent(H, t.id, small, STRIDE); const left = i32(small, STRIDE)[14], dead = t.kind === K.DEER && t.hp <= 0; return { act: dead ? 'pick' : w[0], say: dead ? 'Collect the venison' : w[1], sub: left > 0 ? `${left} ${w[3]} left` : '', c: GATHER }; }
+  if (t.owner !== me && info[29]) return { act: 'no', say: `The ${NATION[t.owner]} ${low}`, sub: `At peace with the ${NATION[t.owner]}: nobody attacks`, c: PLAIN };
+  if (t.owner !== me) return units.some(u => canHit(u.kind, t.kind)) ? { act: 'fight', say: `Attack the ${low}`, sub: NATION[t.owner], c: HOSTILE } : { act: 'move', say: name, sub: t.kind === K.FLY ? 'Only archers and slingers can hit a balloon' : units.every(u => u.kind === K.FLY) ? 'Fly over for a look' : 'These people never fight', c: PLAIN };
+  if (vil.length) {
+    if (!t.built) return { act: 'build', say: `Build the ${low}`, c: KIND }; if (t.hp < t.maxhp) return { act: 'build', say: `Repair the ${low}`, c: KIND }; if (t.kind === K.FARM) return { act: 'farm', say: 'Work this farm', c: GATHER };
+    const load = vil.find(u => u.carry && (t.kind === K.TOWN || t.kind === K.MILL + u.ck)); if (load) return { act: 'drop', say: `Drop off ${['food', 'wood', 'gold'][load.ck]}`, c: GATHER };
+    if (t.carry && t.carry >= STATS[t.kind].room) return { act: 'move', say: name, sub: `Full: ${t.carry} of ${STATS[t.kind].room} inside`, c: PLAIN };
+    if (STATS[t.kind].room) return { act: 'shelter', say: `Shelter in the ${low}`, sub: `${t.carry} of ${STATS[t.kind].room} inside`, c: KIND };
+  }
+  return { act: 'move', say: '', c: PLAIN };
+}
+// ---- the pointer ----
+let hover = null, hoverAt = 0, flash = null, slide = null;
+function point() { // which pointer to show, and what to light up
+  const busy = !playing || over || asking || paused || held || Turn.shown, m = mine(); let t = null, how = null, act = '';
+  if (!busy && drag && drag.pan && drag.moved) act = 'grab';
+  else if (!busy && !drag && mouse.on && !touchy) {
+    if (placing) act = 'build'; else if (aiming) { act = aiming === 'garrison' ? 'shelter' : 'fight'; if (aiming === 'garrison') t = pick(mouse.x, mouse.y, true); if (t) { const beds = t.owner === me && STATS[t.kind]?.room, room = beds && t.carry < beds; how = { say: beds && !room ? 'No room left inside' : room ? `Shelter in the ${nameOf(t.kind).toLowerCase()}` : 'No shelter here', c: room ? KIND : HOSTILE }; if (!room) act = 'no'; } }
+    else {
+      t = m.length ? aimed(mouse.x, mouse.y) : pick(mouse.x, mouse.y); if (t && m.length === 1 && t.id === m[0].id) t = null;
+      if (t) { how = intent(t); act = how.act || ''; } else {
+        const [wx, wy] = under(mouse.x, mouse.y), b = beasts.find(([p, , x, y]) => Math.abs(wx - x) < (p.kind === 'gator' ? 30 : 13) && wy < y + 9 && wy > y - 20); if (b) how = { say: Wild.KINDS[b[0].kind].name, sub: 'Wildlife, not for hunting', c: PLAIN, quiet: 1 };
+        act = m.some(e => !e.size) ? 'move' : m.length ? 'rally' : '';
+      }
     }
   }
-  return list.find(e => e.kind === K.FARM && Math.abs(tx - e.x) < 1.5 && Math.abs(ty - e.y) < 1.5) || null;
+  const key = t ? t.id : how ? how.say : 0; if (!hover || hover.key !== key) hoverAt = performance.now(); hover = { key, t, how }; Cursor.set(cv, act);
+}
+function showHover() {
+  if (flash && clock - flash.at < 640) { if ((clock - flash.at) / 128 & 1 ^ 1) glow(flash.t, flash.c, true); } else flash = null;
+  if (hover && hover.t && hover.how && !flash) glow(hover.t, hover.how.c);
+}
+function label() { // a few words beside the pointer
+  const h = hover && hover.how; if (!h || !h.say || performance.now() - hoverAt < (h.quiet ? 350 : 60)) return;
+  g.font = '800 16px Alegreya, Georgia, serif'; const a = g.measureText(h.say).width; g.font = '500 14px Alegreya, Georgia, serif'; const b = h.sub ? g.measureText(h.sub).width : 0, icon = h.act ? 19 : 0, w = Math.max(a + icon, b) + 20, tall = h.sub ? 44 : 27;
+  const x = mouse.x + 48 + w > W ? mouse.x - w - 12 : mouse.x + 48, y = Math.min(Hh - barH - tall - 8, mouse.y + 12); g.fillStyle = 'rgba(28,16,7,.9)'; g.strokeStyle = '#c4943a'; g.lineWidth = 1.2; g.beginPath(); g.roundRect(x, y, w, tall, 4); g.fill(); g.stroke();
+  g.textAlign = 'left'; g.fillStyle = h.c; g.font = '800 16px Alegreya, Georgia, serif'; g.fillText(h.say, x + 10 + icon, y + 18.5); if (h.sub) { g.fillStyle = '#e4d3ac'; g.font = '500 14px Alegreya, Georgia, serif'; g.fillText(h.sub, x + 10, y + 36); }
+  if (icon) { const X = x + 10, Y = y + 6; g.fillStyle = '#f8ecd0'; g.beginPath(); g.roundRect(X, Y, 12, 16, 6); g.fill(); g.fillStyle = '#d23a2a'; g.beginPath(); g.moveTo(X + 6, Y); g.arcTo(X + 12, Y, X + 12, Y + 7, 6); g.lineTo(X + 12, Y + 7); g.lineTo(X + 6, Y + 7); g.fill(); g.strokeStyle = '#3a2413'; g.lineWidth = 1; g.beginPath(); g.moveTo(X + 6, Y); g.lineTo(X + 6, Y + 7); g.moveTo(X, Y + 7); g.lineTo(X + 12, Y + 7); g.stroke(); } // a mouse, with the button to press
 }
 function order(x, y, t, attack) {
   const m = mine(); if (!m.length) return false;
   const units = m.filter(e => !e.size), ids = (units.length ? units : m).map(e => e.id);
   if (!units.length) { for (const e of m) rallies.set(e.id, t && t.id === e.id ? null : [x, y]); command(7, x * 256, y * 256, t ? t.id : 0, ids); }
-  else command(attack ? 2 : 1, x * 256, y * 256, t && !attack ? t.id : 0, ids);
-  marks.push({ x: t ? t.x : x, y: t ? t.y : y, at: clock, c: attack || (t && t.owner === 1 - me) ? '#ff6b52' : t ? '#ffe07a' : '#d8ff9a' }); Snd.play('ok'); return true;
+  else if (command(attack ? 2 : 1, x * 256, y * 256, t && !attack ? t.id : 0, ids) === 12) { result(12); return false; }
+  marks.push({ x: t ? t.x : x, y: t ? t.y : y, at: clock, c: attack || (t && t.owner === 1 - me) ? '#ff6b52' : t ? '#ffe07a' : '#d8ff9a' }); if (t) flash = { t, at: clock, c: attack || t.owner === 1 - me ? HOSTILE : t.res || t.kind === K.DEER ? GATHER : KIND }; Snd.play('ok'); return true;
 }
 function garrison(b) {
   const ids = mine().filter(e => e.kind === 1).map(e => e.id); if (!ids.length) return;
@@ -511,28 +609,30 @@ const inView = d => { const x = (d[3] - cam.x) * cam.z + W / 2, y = (d[4] - cam.
 const keys = {}; let touchy = false; const fingers = new Map(); let pinch = 0;
 cv.addEventListener('contextmenu', e => e.preventDefault()); mm.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('pointerdown', e => {
-  if (!playing) return; e.preventDefault(); cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId); touchy = e.pointerType === 'touch'; mouse = { x: e.clientX, y: e.clientY, in: true };
+  if (!playing) return; e.preventDefault(); cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId); touchy = e.pointerType === 'touch'; slide = null; mouse = { x: e.clientX, y: e.clientY, in: true, on: true };
   if (touchy) { fingers.set(e.pointerId, [e.clientX, e.clientY]); drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, pan: true, moved: fingers.size > 1 }; pinch = 0; return; }
   if (e.button === 1) { drag = { pan: true, moved: true, x: e.clientX, y: e.clientY }; return; }
-  if (e.button === 2) { if (placing || aiming) { placing = 0; aiming = false; refresh(); return; } if (e.altKey) return garrison(pick(e.clientX, e.clientY, true)); const [x, y] = toWorld(e.clientX, e.clientY); order(x, y, pick(e.clientX, e.clientY)); return; }
+  const second = e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac/.test(navigator.platform)); // Control-click is a Mac's other button
+  if (second) { if (placing || aiming) { placing = 0; aiming = false; refresh(); return; } if (e.altKey) return garrison(pick(e.clientX, e.clientY, true)); if (!mine().length) { drag = { pan: true, go: true, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; } const [x, y] = toWorld(e.clientX, e.clientY); order(x, y, aimed(e.clientX, e.clientY)); return; }
   if (placing) return build();
   if (aiming) return aimAt(e.clientX, e.clientY);
   drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
 });
 cv.addEventListener('pointermove', e => {
-  const dx = e.clientX - (drag ? drag.x : 0), dy = e.clientY - (drag ? drag.y : 0); mouse = { x: e.clientX, y: e.clientY, in: e.pointerType !== 'touch' };
+  const dx = e.clientX - (drag ? drag.x : 0), dy = e.clientY - (drag ? drag.y : 0); mouse = { x: e.clientX, y: e.clientY, in: e.pointerType !== 'touch', on: true };
   if (fingers.has(e.pointerId)) { fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; if (drag) drag.moved = true; return; } }
   if (!drag) return;
-  if (drag.pan) { if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 9) return; drag.moved = true; cam.x -= dx / cam.z; cam.y -= dy / cam.z; clampCam(); }
+  if (drag.pan) { if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < (drag.go ? 5 : 9)) return; drag.moved = true; cam.x -= dx / cam.z; cam.y -= dy / cam.z; clampCam(); }
   else if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 6) drag.box = true;
   drag.x = e.clientX; drag.y = e.clientY;
 });
 function lift(e) {
   fingers.delete(e.pointerId); const d = drag; if (fingers.size) return; drag = null; if (!d) return;
   if (d.pan) {
+    if (d.go && !d.moved) { const [x, y] = toWorld(e.clientX, e.clientY); slide = [x, y]; marks.push({ x, y, at: clock, c: PLAIN }); return; } // nobody to order about: go and look there
     if (d.moved || !touchy) return; const [x, y] = toWorld(e.clientX, e.clientY);
     if (placing) return build(); if (aiming) return aimAt(e.clientX, e.clientY);
-    const t = pick(e.clientX, e.clientY), m = mine(), vil = m.some(u => u.kind === 1);
+    const own = pick(e.clientX, e.clientY), t = own && own.owner === me && !own.size ? own : aimed(e.clientX, e.clientY), m = mine(), vil = m.some(u => u.kind === 1);
     if (m.some(u => !u.size) && (!t || t.owner !== me || (vil && t.size && (!t.built || t.hp < t.maxhp || t.kind === K.FARM || accepts(t.kind) && m.some(u => u.carry))))) { order(x, y, t); return; }
     return tap(e.clientX, e.clientY);
   }
@@ -542,7 +642,7 @@ function lift(e) {
   const army = inBox.filter(u => u.kind > 1 && u.kind !== K.FLY); choose((army.length ? army : inBox).map(u => u.id), e.shiftKey); // soldiers win over villagers, as ever
 }
 const accepts = k => k === K.TOWN || (k >= K.MILL && k <= K.MINE);
-cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', e => { fingers.delete(e.pointerId); drag = null; }); document.addEventListener('pointerleave', () => mouse.in = false);
+cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', e => { fingers.delete(e.pointerId); drag = null; }); document.addEventListener('pointerleave', () => mouse.in = false); cv.addEventListener('pointerleave', () => mouse.on = false);
 function zoom(f, x, y) { const [a, b] = toWorld(x, y), z = Math.max(.45, Math.min(2, cam.z * f)); cam.z = z; const p = toScreen(a, b); cam.x += (p[0] - x) / z; cam.y += (p[1] - y) / z; clampCam(); }
 cv.addEventListener('wheel', e => { e.preventDefault(); if (playing) zoom(Math.exp(-e.deltaY * .0013), e.clientX, e.clientY); }, { passive: false });
 function idleNext() { const v = list.filter(e => e.kind === 1 && e.owner === me && e.st === 0 && !e.moving); if (!v.length) return; const i = v.findIndex(e => sel.has(e.id)), e = v[(i + 1) % v.length]; choose([e.id]); lookAt(e.x, e.y); }
@@ -570,6 +670,9 @@ addEventListener('keyup', e => { keys[e.key] = false; }); addEventListener('blur
 function scroll(dt) {
   if (!playing || over || asking || held) return; let x = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
   if (edges && mouse.in && !drag) { if (mouse.x < 8) x--; if (mouse.x > W - 9) x++; if (mouse.y < 5) y--; if (mouse.y > Hh - 5) y++; }
+  if (slide) { // glide there, quickly at first
+    if (x || y || drag) slide = null; else { const X = sx(...slide), Y = sy(...slide), k = 1 - Math.exp(-dt / 95), a = cam.x, b = cam.y; cam.x += (X - a) * k; cam.y += (Y - b) * k; clampCam(); if (Math.hypot(cam.x - a, cam.y - b) < .15) slide = null; }
+  }
   if (x || y) { cam.x += x * dt * pace * .95 / cam.z; cam.y += y * dt * pace * .75 / cam.z; clampCam(); }
 }
 
@@ -717,7 +820,7 @@ function fresh(auto, again, old) {
   else { if (!again) seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me, land); } terms = old ? old.terms : 0; warned = false; STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 100]) STATS[k] = stat(k, me);
   X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); X.game_map(H, 2, mapBuf, (N + 1) * (N + 1)); const rise = new Uint8Array(X.memory.buffer, mapBuf, (N + 1) * (N + 1)).slice(), woods = old ? old.timber : new Uint8Array(N * N), hills = []; timber = woods;
   if (!old) { const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); for (let i = 0; i < m; i++) if (r[i * 4 + 1] === K.TREE) woods[r[i * 4 + 3] * N + r[i * 4 + 2]] = 1; }
-  if (ground && ground.drop) ground.drop(); ground = Ground.make(terrain, rise, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (rise[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills); Pets.clear(); Snd.calm();
+  if (ground && ground.drop) ground.drop(); ground = Ground.make(terrain, rise, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (rise[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills); Pets.clear(); Snd.calm(); wildAt = null;
   glints = []; for (let i = 0; i < N * N; i++) if (terrain[i] === 4 && i % 3 === 0 || terrain[i] === 7) glints.push([i % N + .5, (i / N | 0) + .5, i * 1.7]);
   ents = new Map(); resVer = -1; roadKey = ''; streets = { lanes: [], roads: [] }; sel.clear(); rallies.clear(); groups = {}; fx = []; alarmAt = null; placing = 0; aiming = false; over = asking = asked = false; $('yield').hidden = true; acc = 0; fogA.fill(1); shownKey = whoKey = goalText = '';
   for (const [id, k] of [['gotown', K.TOWN], ['idle', K.VIL], ['touch', K.SWORD]]) icon($(id).querySelector('canvas'), k, me, 34, 34);
@@ -738,24 +841,31 @@ function finish() {
   setTimeout(() => { $('end').hidden = false; $('again').focus(); }, 1600);
 }
 function arms(c, civ) { c.width = 144; c.height = 168; const q = c.getContext('2d', { willReadFrequently: true }); Art.shield(q, 72, 80, 5.6, civ); }
-// Where a hen may set foot: dry, level ground with nothing on it.
+// Where an animal may set foot: dry, level ground with nothing on it.
 function roam(x, y) {
   if (x < 1 || y < 1 || x > N - 1 || y > N - 1) return false; const t = terrain[(y | 0) * N + (x | 0)]; if (t === 4 || t === 6 || t === 7) return false;
   for (const e of list) if (e.size && e.kind !== K.FARM && Math.abs(e.x - x) < e.size / 2 + .15 && Math.abs(e.y - y) < e.size / 2 + .15) return false;
-  return !res.some(r => (r.x | 0) === (x | 0) && (r.y | 0) === (y | 0));
+  if (takenVer !== res) { takenVer = res; taken.fill(0); for (const r of res) taken[(r.y | 0) * N + (r.x | 0)] = 1; }
+  return !taken[(y | 0) * N + (x | 0)];
 }
+let takenVer = null, wildAt = null; const taken = new Uint8Array(N * N);
 let last = performance.now(), n = 0, broken = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(100, now - last); last = now; if (broken) return;
   try {
     if (!(paused || held || asking || Turn.shown) || !playing) { clock += dt * (playing ? speed : 1); acc += dt * (playing ? speed : 1); let k = 0; while (acc >= TICK && k < 6) { acc -= TICK; k++; X.game_step(H, 1); read(); events(); } if (k === 6) acc = 0; }
     if (!playing) { cam.x += dt * .006; if (info[7]) { demo(); } }
-    const still = playing && (paused || held || asking || Turn.shown); if (!still) Pets.step(dt * (playing ? speed : 1), list.filter(e => e.kind === K.TOWN && e.built), list.filter(e => e.kind < 10 && e.kind !== K.FLY), roam, (n, p) => { if (playing && fog[(p.y | 0) * N + (p.x | 0)] === 2 && onScreen(p.x, p.y)) Snd.play(n, hear(p.x, p.y)); });
+    const still = playing && (paused || held || asking || Turn.shown);
+    if (!still) {
+      const ms = dt * (playing ? speed : 1), people = list.filter(e => e.kind < 10 && e.kind !== K.FLY), cry = (n, p) => { if (n && playing && fog[(p.y | 0) * N + (p.x | 0)] === 2 && onScreen(p.x, p.y)) Snd.play(n, hear(p.x, p.y)); };
+      if (wildAt !== ground) { wildAt = ground; Wild.start(N, terrain, res.filter(r => r.kind === K.TREE).map(r => [r.x, r.y]), ground.high, [[HOME, N - HOME], [N - HOME, HOME]], roam); }
+      Pets.step(ms, list.filter(e => e.kind === K.TOWN && e.built), people, roam, cry); Wild.step(ms, people, cry);
+    }
     Snd.frame(dt, !playing || still || over); scroll(dt); draw(dt); if (playing) { if (n % 6 === 0) refresh(); if (n % 8 === 0) minimap(); if (info[7] && !over) finish(); else if (!info[27]) asked = false; else if (!asked && !over) ask(); } n++;
   } catch (err) { broken = true; console.error(err); $('endh').textContent = 'The game stopped'; $('endp').textContent = 'Something broke in the simulation. Start a new battle to carry on.'; $('tally').innerHTML = ''; $('end').hidden = false; }
 }
 function demo() { me = 0; fresh(true); X.game_step(H, 6200); read(); X.game_events(H, buf, 6400); fogA.fill(0); cam.z = innerWidth < 760 ? .8 : 1.3; lookAt(HOME, N - HOME); }
-$('keys').innerHTML = $('keys2').innerHTML = (matchMedia('(pointer:coarse)').matches ? [['Tap', 'select, then tap a target'], ['Double-tap', 'all of one kind'], ['Drag', 'move the view'], ['Pinch', 'zoom']] : [['Drag', 'select a group'], ['Right-click', 'move, gather, build, attack'], ['Arrow keys', 'move the view'], ['Wheel', 'zoom'], ['idle,army', 'idle villager, whole army'], ['Ctrl+1 to 9', 'make a group'], ['pause', 'pause'], ['Esc', 'menu']]).map(([a, b]) => `<li><b${/^(idle,army|pause)$/.test(a) ? ` data-keys="${a}"` : ''}>${a}</b> ${b}</li>`).join('');
+$('keys').innerHTML = $('keys2').innerHTML = (matchMedia('(pointer:coarse)').matches ? [['Tap', 'select, then tap a target'], ['Double-tap', 'all of one kind'], ['Drag', 'move the view'], ['Pinch', 'zoom']] : [['Drag', 'select a group'], ['Right-click', 'move, gather, build, attack'], ['Right-click, nobody selected', 'go to that spot; hold and drag to pull the map'], ['Arrow keys', 'move the view'], ['Wheel', 'zoom'], ['idle,army', 'idle villager, whole army'], ['Ctrl+1 to 9', 'make a group'], ['pause', 'pause'], ['Esc', 'menu']]).map(([a, b]) => `<li><b${/^(idle,army|pause)$/.test(a) ? ` data-keys="${a}"` : ''}>${a}</b> ${b}</li>`).join('');
 const sides = [$('go0'), $('go1')];
 sides.forEach((b, i) => { b.disabled = true; b.onclick = () => begin(i); });
 const lands = [...document.querySelectorAll('input[name=land]')];
@@ -772,7 +882,7 @@ function sketch(which) {
 function leave() { const was = me; broken = playing = false; pause(false); $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = 'hidden'; demo(); $('start').hidden = false; Menu.carry(); sides[was].focus(); }
 $('again').onclick = leave;
 document.querySelectorAll('.arm').forEach(c => arms(c, +c.dataset.c)); $('top').style.visibility = $('bar').style.visibility = 'hidden';
-Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { Art.rest(); mod = m; resize(); demo(); sketch(0); sketch(1); sides.forEach(b => b.disabled = false); requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get ground() { return ground; }, get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing }; }, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; }).catch(err => {
+Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { Art.rest(); mod = m; resize(); Cursor.dress(); demo(); sketch(0); sketch(1); sides.forEach(b => b.disabled = false); requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get ground() { return ground; }, get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing, hover, beasts, terrain }; }, aimed, pick, intent, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; }).catch(err => {
   console.error(err);
   $('ask').textContent = 'Could not load the game. Check the web folder and reload.';
 });

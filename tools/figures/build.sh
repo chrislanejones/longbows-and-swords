@@ -1,5 +1,5 @@
 #!/bin/sh
-# Render the villagers, soldiers, deer, goat, dog and hens, and pack them for the page. Takes about 15 minutes on 4 cores.
+# Render the villagers, soldiers, deer, dog, hens and wild animals, the goat with its mill, and pack them for the page. Takes about 15 minutes on 4 cores.
 # Needs g++, python3 and Pillow. pack.py leaves alone any sheet whose .raw files are missing, so one animation can be redone by itself.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd); web=$here/../../web; raw=${1:-$here/../../build/figures}; export SCALE=3.5
@@ -7,6 +7,6 @@ mkdir -p "$raw"; g++ -O3 -march=native -ffast-math -o "$raw/render" "$here/rende
 {
   for s in s2b s3b s4b s5b s7b s8b s9b s2f s3f s4f s5f s7f s8f s9f; do echo "$s p"; for a in 0 1 14 17; do echo "$s $a"; done; done
   for v in v0b v1b v2b v3b v4b v5b v4f v5f v6f v7f; do echo "$v p"; for a in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 15 16 17; do echo "$v $a"; done; done
-  for n in stag doe; do for a in 0 1 2 3; do echo "$n $a"; done; done; for n in dog hen; do for a in 0 1 2; do echo "$n $a"; done; done; echo "goatmill 0"
+  for n in stag doe; do for a in 0 1 2 3; do echo "$n $a"; done; done; for n in dog hen gator duck boar fox hare goat; do for a in 0 1 2; do echo "$n $a"; done; done; echo "goatmill 0"
 } | xargs -P "$(nproc)" -L 1 sh -c 'd=$0; if [ "$2" = p ]; then "$d/render" "$1" "$d/$1.p.raw" 10 0 0 1; else "$d/render" "$1" "$d/$1.$2.raw" "$SCALE" "$2"; fi' "$raw"
 python3 "$here/pack.py" "$raw" "$web"

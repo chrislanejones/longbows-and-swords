@@ -35,6 +35,11 @@ Open `web/index.html` in a browser. No server needed.
 - Drummers (barracks) and friars (Town Centre) march with the army but strike nobody. Soldiers near a drummer strike a quarter
   faster in battle. Friars heal whoever is hurt nearby. On attack-move both stop by the fight instead of walking through it.
 - Every Town Centre has a dog, which barks at strangers, and hens, which run from everyone. They are for looks only.
+- Each kind of country has its own wildlife: alligators on the river banks, ducks on the water, boar and foxes in the woods, hares
+  in the meadows, and goats on the high ground. They shy away from people, cannot be hunted, and are for looks only.
+- The pointer shows what the right button will do, and lights up and names what it will do it to. A near miss still counts.
+- With nobody selected, right-click to go to that spot, or hold the right button and drag to pull the map along.
+- Whoever stands behind a tree or a building shows through it, outlined in their side's colour.
 - Villagers can garrison the Town Centre (15), barracks and archery range (10 each). From inside they throw rocks,
   or shoot arrows in the Second Age. The computer does the same when raided.
 - Houses hold 5. Mark out a block from 3 × 3 up to 9 × 9 and villagers build it house by house, with cobbled alleys
@@ -66,6 +71,8 @@ Open `web/index.html` in a browser. No server needed.
 | `web/ground.js` | Ground, hills and streets |
 | `web/birds.js` | Birds |
 | `web/pets.js` | The town's dog and hens |
+| `web/wild.js` | Wild animals, and where each kind lives |
+| `web/cursor.js` | The pointers and their pictures |
 | `web/sound.js` | Battle sounds, voices and music, all computed in the browser |
 | `web/turn.js` | The turntable |
 | `web/art/` | People, buildings, land, trees and fire. See [artwork notes](docs/artwork.md) |
