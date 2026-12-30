@@ -4,7 +4,7 @@
 const Menu = (() => {
   const $ = id => document.getElementById(id), box = $('gamemenu'), all = (s, el = box) => [...el.querySelectorAll(s)], M = { shown: false };
   const KEYS = { pause: 'p', sound: 'm', scores: 'F4', town: 'h', bell: 'b', idle: '.', army: ',', alarm: ' ' };
-  const KEEP = 'longbows.settings', set = { volume: 100, battle: 100, work: 100, calls: 100, sound: true, stereo: true, hush: true, speed: 1, scroll: 1, edges: true, scores: false, keys: { ...KEYS } };
+  const KEEP = 'longbows.settings', set = { volume: 100, music: 70, battle: 100, work: 100, calls: 100, sound: true, tunes: true, stereo: true, hush: true, speed: 1, scroll: 1, edges: true, scores: false, keys: { ...KEYS } };
   try { const old = JSON.parse(localStorage.getItem(KEEP)) || {}; for (const k in set) if (k !== 'keys' && typeof old[k] === typeof set[k]) set[k] = old[k]; for (const k in KEYS) if (typeof old.keys?.[k] === 'string') set.keys[k] = old.keys[k]; } catch {}
   const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(set)); } catch {} };
   const RES = ['food', 'wood', 'gold'], pic = r => $(r).previousElementSibling.outerHTML, foe = () => match.foe;
@@ -14,6 +14,7 @@ const Menu = (() => {
     volume: { name: 'Volume', min: 0, max: 100, step: 5, say: percent, use: v => Snd.volume('all', v / 100), hear: 'ready' },
     speed: { name: 'Game speed', min: 1, max: 2, step: .5, say: times, use: v => match.speed(v) },
     scroll: { name: 'Scroll speed', min: .5, max: 2, step: .25, say: times, use: v => match.scroll(v) },
+    music: { name: 'Music', min: 0, max: 100, step: 5, say: percent, use: v => Snd.volume('music', v / 100), wake: 'tunes', then: () => Snd.tuneUp() },
     battle: { name: 'Battle', min: 0, max: 100, step: 5, say: percent, use: v => Snd.volume('battle', v / 100), hear: 'clash' },
     work: { name: 'Work and animals', min: 0, max: 100, step: 5, say: percent, use: v => Snd.volume('work', v / 100), hear: 'chop' },
     calls: { name: 'Horns and bells', min: 0, max: 100, step: 5, say: percent, use: v => Snd.volume('calls', v / 100), hear: 'ready' },
@@ -26,7 +27,7 @@ const Menu = (() => {
     const input = el.querySelector('input'), knob = el.querySelector('.knob'); host.append(el);
     // Out-of-range or off-step values from an old save are put right by the input itself.
     (d.faces ||= []).push(() => { input.value = set[key]; const v = set[key] = +input.value, u = (v - d.min) / (d.max - d.min); el.querySelector('.hand').style.transform = `rotate(${-SWEEP + u * SWEEP * 2}deg)`; el.querySelector('.arc').style.strokeDasharray = `${u * 100} 200`; el.querySelector('output').textContent = d.say(v); input.setAttribute('aria-valuetext', d.say(v)); });
-    const to = v => { const was = set[key]; input.value = v; set[key] = +input.value; if (was === set[key]) return; if (d.hear && !set.sound && set[key] > was) turn('sound', true); show(key); keep(); if (d.hear) Snd.play(d.hear); };
+    const to = v => { const was = set[key]; input.value = v; set[key] = +input.value; if (was === set[key]) return; if (d.hear && !set.sound && set[key] > was) turn('sound', true); if (d.wake && set[key] > was) { if (!set.sound) turn('sound', true); if (!set[d.wake]) turn(d.wake, true); } show(key); keep(); if (d.hear) Snd.play(d.hear); if (d.then) d.then(); };
     input.oninput = () => to(input.value);
     // Turning: the mark follows the pointer round, and stops at either end instead of jumping across the gap.
     let held = false; const aim = (e, first) => { const r = knob.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; if (Math.hypot(x, y) < r.width * .08) return; const a = Math.max(-SWEEP, Math.min(SWEEP, Math.atan2(x, -y) * 180 / Math.PI)), v = d.min + (a + SWEEP) / (SWEEP * 2) * (d.max - d.min); if (first || Math.abs(v - set[key]) < (d.max - d.min) * .6) to(v); };
@@ -37,7 +38,7 @@ const Menu = (() => {
 
   // ---- switches ----
   const SWITCHES = {
-    sound: ['Sound', v => Snd.sound(v)], edges: ['Scroll at the screen edge', v => match.edges(v)],
+    sound: ['Sound', v => Snd.sound(v)], tunes: ['Music', v => Snd.music(v)], edges: ['Scroll at the screen edge', v => match.edges(v)],
     stereo: ['Hear where it comes from, left or right', v => Snd.stereo(v)], hush: ['Go quiet when I leave this browser tab', () => hush()],
     scores: ['Show scores on the battlefield', v => { Scores.show(v); $('scores').setAttribute('aria-pressed', v); }],
   };
