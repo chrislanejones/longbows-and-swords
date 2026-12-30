@@ -70,7 +70,7 @@ const Snd = (() => {
 
   // ---- the desk: dry sound and echo, music on its own, and a limiter at the end so that a big battle does not crackle ----
   let ac = null, out, dry, wet, music, bed, on = true, live = 0, stereo = true; const level = { all: 1, battle: 1, work: 1, calls: 1 }, banks = {}, last = {}; // calls: horns, bells and small signals
-  const WORK = new Set(['chop', 'pick', 'hammer', 'fell', 'cluck', 'bark']);
+  const WORK = new Set(['quack', 'grunt', 'splash', 'chop', 'pick', 'hammer', 'fell', 'cluck', 'bark']);
   function bank(n) {
     if (banks[n]) return banks[n]; const [len, many, , paint] = CUES[n], full = rate; if (len > 3) rate /= 2; // crowds are long, far off and dull: half the work will do
     banks[n] = Array.from({ length: many }, () => { const d = blank(len); paint(d); let top = .001; for (const x of d) top = Math.max(top, Math.abs(x)); const b = ac.createBuffer(1, d.length, rate), c = b.getChannelData(0); for (let i = 0; i < d.length; i++) c[i] = d[i] / top * .9; return b; });

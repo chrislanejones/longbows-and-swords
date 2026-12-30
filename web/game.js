@@ -533,13 +533,14 @@ const GATHER = '#ffe07a', HOSTILE = '#ff6b52', KIND = '#d8ff9a', PLAIN = '#fff6d
 function intent(t) {
   const m = mine(), units = m.filter(e => !e.size), vil = units.filter(e => e.kind === 1), name = nameOf(t.kind, t.owner), low = name.toLowerCase(), w = WORK[t.kind];
   if (!m.length) return { say: t.owner === 1 - me ? `${NATION[t.owner]} ${low}` : name, sub: w ? `Select a villager to ${w[2]}` : t.owner === 1 - me ? info[29] ? 'At peace' : 'Select soldiers to attack' : '', c: t.owner === 1 - me ? HOSTILE : PLAIN, quiet: 1 };
-  if (!units.length) return { act: 'rally', say: w ? `New villagers ${w[2]} here` : 'New people gather here', c: KIND };
+  if (!units.length) return { act: 'rally', say: w && m.some(e => e.kind === K.TOWN) ? `New villagers ${w[2]} here` : m.some(e => e.kind === K.TOWN) ? 'New people gather here' : 'New soldiers gather here', c: KIND };
   if (w) { if (!vil.length) return { act: 'move', say: name, sub: `Only villagers can ${w[2]}`, c: PLAIN }; X.game_ent(H, t.id, small, STRIDE); const left = i32(small, STRIDE)[14], dead = t.kind === K.DEER && t.hp <= 0; return { act: dead ? 'pick' : w[0], say: dead ? 'Collect the venison' : w[1], sub: left > 0 ? `${left} ${w[3]} left` : '', c: GATHER }; }
   if (t.owner !== me && info[29]) return { act: 'no', say: `The ${NATION[t.owner]} ${low}`, sub: `At peace with the ${NATION[t.owner]}: nobody attacks`, c: PLAIN };
   if (t.owner !== me) return units.some(u => canHit(u.kind, t.kind)) ? { act: 'fight', say: `Attack the ${low}`, sub: NATION[t.owner], c: HOSTILE } : { act: 'move', say: name, sub: t.kind === K.FLY ? 'Only archers and slingers can hit a balloon' : units.every(u => u.kind === K.FLY) ? 'Fly over for a look' : 'These people never fight', c: PLAIN };
   if (vil.length) {
     if (!t.built) return { act: 'build', say: `Build the ${low}`, c: KIND }; if (t.hp < t.maxhp) return { act: 'build', say: `Repair the ${low}`, c: KIND }; if (t.kind === K.FARM) return { act: 'farm', say: 'Work this farm', c: GATHER };
     const load = vil.find(u => u.carry && (t.kind === K.TOWN || t.kind === K.MILL + u.ck)); if (load) return { act: 'drop', say: `Drop off ${['food', 'wood', 'gold'][load.ck]}`, c: GATHER };
+    if (t.carry && t.carry >= STATS[t.kind].room) return { act: 'move', say: name, sub: `Full: ${t.carry} of ${STATS[t.kind].room} inside`, c: PLAIN };
     if (STATS[t.kind].room) return { act: 'shelter', say: `Shelter in the ${low}`, sub: `${t.carry} of ${STATS[t.kind].room} inside`, c: KIND };
   }
   return { act: 'move', say: '', c: PLAIN };
@@ -550,7 +551,7 @@ function point() { // which pointer to show, and what to light up
   const busy = !playing || over || asking || paused || held || Turn.shown, m = mine(); let t = null, how = null, act = '';
   if (!busy && drag && drag.pan && drag.moved) act = 'grab';
   else if (!busy && !drag && mouse.on && !touchy) {
-    if (placing) act = 'build'; else if (aiming) { act = aiming === 'garrison' ? 'shelter' : 'fight'; if (aiming === 'garrison') t = pick(mouse.x, mouse.y, true); if (t) { const room = t.owner === me && STATS[t.kind]?.room; how = { say: room ? `Shelter in the ${nameOf(t.kind).toLowerCase()}` : 'No shelter here', c: room ? KIND : HOSTILE }; if (!room) act = 'no'; } }
+    if (placing) act = 'build'; else if (aiming) { act = aiming === 'garrison' ? 'shelter' : 'fight'; if (aiming === 'garrison') t = pick(mouse.x, mouse.y, true); if (t) { const beds = t.owner === me && STATS[t.kind]?.room, room = beds && t.carry < beds; how = { say: beds && !room ? 'No room left inside' : room ? `Shelter in the ${nameOf(t.kind).toLowerCase()}` : 'No shelter here', c: room ? KIND : HOSTILE }; if (!room) act = 'no'; } }
     else {
       t = m.length ? aimed(mouse.x, mouse.y) : pick(mouse.x, mouse.y); if (t && m.length === 1 && t.id === m[0].id) t = null;
       if (t) { how = intent(t); act = how.act || ''; } else {

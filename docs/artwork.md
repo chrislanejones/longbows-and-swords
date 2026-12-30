@@ -40,7 +40,7 @@ The simulation makes the hills (`raise_hills` in `sim/world.blood`), so that the
 
 Birds are for looks only (`web/birds.js`): rooks, doves and geese cross the map, a buzzard circles a hill, and some fly up when a tree falls.
 
-Wild animals are for looks only too (`web/wild.js`). Each has three sheets in one: standing (12 frames), walking (8) and running (8), in 8 facings. An alligator's third set is swimming, sunk so far into the ground that only its back and eyes show. To add one, write its function in `render.cpp`, name it in `wild`, add the name to `build.sh`, `pack.py`, `turntable.py`, `rest` in `web/art.js` and the list in `web/turn.js`, and say where it lives in `web/wild.js`.
+Wild animals are for looks only too (`web/wild.js`). Each has three sheets in one: standing (12 frames), walking (8) and running (8), in 8 facings. An alligator's third set is swimming, sunk so far into the ground that only its back and eyes show. To add one, write its function in `render.cpp`, name it in `wild`, call it from `animal`, add the name to `build.sh`, `pack.py`, `turntable.py`, `rest` in `web/art.js` and the list in `web/turn.js`, and say where it lives in `web/wild.js`.
 
 ### Turntable
 
