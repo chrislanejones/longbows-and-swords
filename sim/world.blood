@@ -151,6 +151,9 @@ fn Game.midstream(g: Game, sum: f32) -> f32 {
     ((s * (0.09 + hash2(4, 11, g.lay) * 0.04)).sin() * 2.8 + (s * 0.31).sin() * 0.9) * turn
 }
 
+/// How far out from the Great River's middle, in x - y, a trail turns to face its ford.
+const LANDING: f32 = 13.0
+
 /// On Two Rivers a trail leaves the road in the middle of the map, winds down to each ford and crosses it.
 /// On the Great River one runs from each town to each of the outer fords. No trees or mines grow on a trail.
 fn Game.on_trail(g: Game, x: i32, y: i32) -> bool {
@@ -162,12 +165,15 @@ fn Game.on_trail(g: Game, x: i32, y: i32) -> bool {
         let ax = HOME.to_f32()
         let ay = (N - 1 - HOME).to_f32()
         for k in 0..2u64 {
+            // The last stretch goes straight down the bank into the ford, so that the trail never meets deep water.
             let mid = g.midstream(g.fords[k])
-            let dx = (g.fords[k] + mid) * 0.5 - ax
-            let dy = (g.fords[k] - mid) * 0.5 - ay
+            let run = px - py
+            if std.f32.abs(px + py - g.fords[k]) < 2.5 && run > mid - LANDING - 1.0 { return true }
+            let dx = (g.fords[k] + mid - LANDING) * 0.5 - ax
+            let dy = (g.fords[k] - mid + LANDING) * 0.5 - ay
             let long = (dx * dx + dy * dy).sqrt()
             let along = ((px - ax) * dx + (py - ay) * dy) / long
-            if along < 0.0 || along > long + 3.0 { continue }
+            if along < 0.0 || along > long + 1.0 { continue }
             let sway = ease(along / 10.0) * ease((long - along) / 10.0) * 7.0
             let bend = (noise(along * 0.11, 3.0 + k.to_f32() * 9.0, g.lay) - 0.5) * sway
             let off = ((px - ax) * dy - (py - ay) * dx) / long

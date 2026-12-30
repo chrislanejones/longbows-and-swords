@@ -728,8 +728,15 @@ test "a block of houses is built and paid for by whichever side the player leads
     assert g.players[0].wood == before
 }
 
-test "the Great River parts the towns, and can be crossed only at its three fords" (seed: u64) {
-    let g = Game.new_on(seed.to_u32() + 1, false, BRITISH, GREAT_RIVER)
+test "the Great River parts the towns, and can be crossed only at its three fords" (seed: u64) { three_fords(seed.to_u32() + 1) }
+
+test "trees never seal the outer fords off from the towns" {
+    // Woods once closed the bank on these.
+    for seed in [38u32, 355, 396, 414] { three_fords(seed) }
+}
+
+fn three_fords(seed: u32) {
+    let g = Game.new_on(seed, false, BRITISH, GREAT_RIVER)
     let c = N - 1
     let banks: [i32; 3] = [0, 0, 0]
     for y in 0..N {
@@ -744,7 +751,7 @@ test "the Great River parts the towns, and can be crossed only at its three ford
     for n in banks { assert n > 15 }
     // Any one ford is enough to get across. With all three dammed, there is no way.
     for keep in 0..4i32 {
-        let h = Game.new_on(seed.to_u32() + 1, false, BRITISH, GREAT_RIVER)
+        let h = Game.new_on(seed, false, BRITISH, GREAT_RIVER)
         for y in 0..N {
             for x in 0..N {
                 if h.terrain[at(x, y)] != T_FORD { continue }
