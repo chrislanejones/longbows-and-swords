@@ -1,11 +1,11 @@
-// Headless matches: AI plays both sides. Usage: node tools/simulate.mjs realm.wasm [seeds] [minutes]
+// Headless matches: AI plays both sides. Usage: node tools/simulate.mjs realm.wasm [seeds] [minutes] [verbose] [first seed] [map: 0 Two Rivers, 1 the Great River]
 import fs from 'node:fs';
-const [,, file, seeds = 8, mins = 40, verbose, from = 1] = process.argv;
+const [,, file, seeds = 8, mins = 40, verbose, from = 1, map = 0] = process.argv;
 const mod = new WebAssembly.Module(fs.readFileSync(file));
 for (let s = +from; s < +from + +seeds; s++) {
   const e = new WebAssembly.Instance(mod, {}).exports;
   e.__wasm_call_ctors?.();
-  const h = e.game_new(s * 7919, 1), p = e.blood_alloc(400000, 16) >>> 0;
+  const h = e.game_new(s * 7919, 1, 0, +map), p = e.blood_alloc(400000, 16) >>> 0;
   const t0 = performance.now(); let worst = 0, feud = [0, 0], first = 0, r;
   try {
     for (let t = 0; t < mins * 1200; t += 20) {

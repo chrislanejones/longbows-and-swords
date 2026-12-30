@@ -76,6 +76,9 @@ button:focus-visible{outline:3px solid #fff3c9;outline-offset:2px}
 .card{padding:22px 30px 28px;text-align:center}
 .card h1{font:600 clamp(42px,9vw,70px)/1 "Grenze Gotisch",serif;margin:8px 0 4px;color:#5d1210}.card p{margin:6px auto;max-width:46ch;font-size:19px}
 #sides{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 30px;margin:8px 0 14px}#sides>div{width:210px}#sides canvas{display:block;width:60px;height:70px;margin:0 auto 6px}#sides .go{width:100%;padding:0 10px}#sides p{margin:6px 0 0}#go1{background:linear-gradient(#3d63bd,#1b2f6d);text-shadow:0 1px 2px #0a1433;box-shadow:inset 0 0 0 2px #e9c266,inset 0 0 0 3px #101d49,0 3px 6px rgba(60,30,6,.6)}
+#lands{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;margin:10px 0 14px;padding:0;border:0}#lands legend{width:100%;padding:0;margin-bottom:8px;font-size:1.5em;font-weight:700}#ask{margin:0 0 8px;font-size:1.5em}
+#lands label{position:relative;flex:0 1 250px;padding:10px 10px 8px;cursor:pointer;border-radius:3px;box-shadow:inset 0 0 0 1px #a98448}#lands label:hover{background:rgba(255,243,212,.35)}#lands label:has(:checked){background:rgba(255,243,212,.55);box-shadow:inset 0 0 0 3px #7f121c}#lands label:has(:focus-visible){outline:3px solid #7f121c;outline-offset:2px}
+#lands input{position:absolute;opacity:0;pointer-events:none}#lands canvas{display:block;width:150px;max-width:100%;margin:0 auto 6px}#lands b{display:block;font:600 24px/1.1 "Grenze Gotisch",serif;color:#5d1210}#lands span{font-size:17px;line-height:1.2}
 .arms{display:flex;justify-content:center;gap:26px;margin-top:4px}.arms canvas{width:72px;height:84px}
 .keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 22px;text-align:left;margin:14px 0 20px;padding:0;list-style:none;color:var(--fade)}.keys b{color:var(--ink)}
 .go{min-height:54px;padding:0 38px;font:600 27px/1 "Grenze Gotisch",serif;color:#fdf0cf;background:linear-gradient(#c42a37,#7f121c);border:1px solid #2a1804;border-radius:3px;box-shadow:inset 0 0 0 2px #e9c266,inset 0 0 0 3px #4a0a10,0 3px 6px rgba(60,30,6,.6);text-shadow:0 1px 2px #3a0508}.go:hover{filter:brightness(1.15)}
@@ -88,6 +91,7 @@ table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:19px}th{c
  #bar{grid-template-columns:minmax(0,1fr);height:auto;padding:36px 8px 8px;gap:8px}#well{order:2}#well::after,#map::before,#frame{display:none}#cmds{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:62px}.slot{display:none}.cmd canvas{left:50%;margin-left:-28px;width:56px;height:43px}
  :root{--mw:168px;--mh:84px}#map{position:fixed;right:6px;bottom:var(--barh,170px);width:168px;height:134px}#mini{left:0;top:50px}#info{height:auto;min-height:84px;padding:8px 10px}#facebox,#face{width:50px}#face{height:50px}#who h2{font-size:22px}#who p{font-size:14px;line-height:1.2}
  #say{bottom:calc(var(--barh,170px) + 140px);font-size:15px}#goal{top:var(--toph,60px);font-size:15px}.keys{grid-template-columns:1fr}.card{padding:16px}.rim{padding:10px}#tip{display:none}}
+@media(max-width:560px){#lands{gap:8px 10px;flex-wrap:wrap}#lands label{flex:1 1 120px;max-width:calc(50% - 5px);padding:8px 6px}#lands b{font-size:20px}#lands span{display:block;font-size:15px}}
 @media (prefers-reduced-motion:reduce){#say div{animation:none}}
 </style>
 </head>
@@ -115,6 +119,10 @@ table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:19px}th{c
 <div id="start" class="veil"><div class="rim"><div class="card scroll">
   <h1>Longbows &amp; Swords</h1>
   <p>Five villagers, a slinger to scout, a forest, and a rival across the map. Build a Town Centre, grow a town, then break them before they break you. A side that has lost nearly everything surrenders.</p>
+  <fieldset id="lands"><legend>Which map?</legend>
+    <label><input type="radio" name="land" value="0" checked aria-describedby="lay0"><canvas id="land0" width="300" height="150"></canvas><b>Two Rivers</b><span id="lay0">Open country between the towns</span></label>
+    <label><input type="radio" name="land" value="1" aria-describedby="lay1"><canvas id="land1" width="300" height="150"></canvas><b>The Great River</b><span id="lay1">Only three fords across</span></label>
+  </fieldset>
   <h2 id="ask">Which side will you lead?</h2>
   <div id="sides">
     <div><canvas class="arm" data-c="0"></canvas><button class="go" id="go0" aria-describedby="why0">The British</button><p id="why0">Longbows shoot further</p></div>

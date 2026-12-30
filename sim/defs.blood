@@ -1,7 +1,13 @@
 /// Rules data: every unit, building and resource in the game, plus the plain structs the sim runs on.
 namespace realm
 
-pub const N: i32 = 72
+/// Tiles along each side of the map. The page draws the ground in chunks, so keep it a multiple of 8.
+pub const N: i32 = 88
+/// How far each town lies from its two nearest edges: the British at (HOME, N - HOME), the French across from them.
+pub const HOME: i32 = 16
+/// The maps to choose from.
+pub const TWO_RIVERS: u32 = 0
+pub const GREAT_RIVER: u32 = 1
 pub const TPS: i32 = 20
 pub const POP_MAX: i32 = 100
 /// The player can go far past the usual limit by laying out blocks of houses.
