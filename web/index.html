@@ -75,10 +75,17 @@ button:focus-visible{outline:3px solid #fff3c9;outline-offset:2px}
 .rim{width:min(680px,100%);padding:20px;background:linear-gradient(rgba(255,240,205,.08),rgba(20,12,4,.35)),var(--stone);box-shadow:0 0 0 2px #2a1804,0 0 0 5px #c4943a,0 0 0 7px #2a1804,0 14px 40px rgba(0,0,0,.7)}
 .card{padding:22px 30px 28px;text-align:center}
 .card h1{font:600 clamp(42px,9vw,70px)/1 "Grenze Gotisch",serif;margin:8px 0 4px;color:#5d1210}.card p{margin:6px auto;max-width:46ch;font-size:19px}
-#sides{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 30px;margin:8px 0 14px}#sides>div{width:210px}#sides canvas{display:block;width:60px;height:70px;margin:0 auto 6px}#sides .go{width:100%;padding:0 10px}#sides p{margin:6px 0 0}#go1{background:linear-gradient(#3d63bd,#1b2f6d);text-shadow:0 1px 2px #0a1433;box-shadow:inset 0 0 0 2px #e9c266,inset 0 0 0 3px #101d49,0 3px 6px rgba(60,30,6,.6)}
-#lands{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 16px;margin:10px 0 14px;padding:0;border:0}#lands legend{width:100%;padding:0;margin-bottom:8px;font-size:1.5em;font-weight:700}#ask{margin:0 0 8px;font-size:1.5em}
-#lands label{position:relative;flex:0 1 250px;padding:10px 10px 8px;cursor:var(--hand,pointer);border-radius:3px;box-shadow:inset 0 0 0 1px #a98448}#lands label:hover{background:rgba(255,243,212,.35)}#lands label:has(:checked){background:rgba(255,243,212,.55);box-shadow:inset 0 0 0 3px #7f121c}#lands label:has(:focus-visible){outline:3px solid #7f121c;outline-offset:2px}
-#lands input{position:absolute;opacity:0;pointer-events:none}#lands canvas{display:block;width:150px;max-width:100%;margin:0 auto 6px}#lands b{display:block;font:600 24px/1.1 "Grenze Gotisch",serif;color:#5d1210}#lands span{font-size:17px;line-height:1.2}
+#deal{width:min(1100px,100%);text-align:center;color:var(--cream);text-shadow:0 2px 4px #000}#deal h1{font:600 clamp(38px,6vw,72px)/1 "Grenze Gotisch",serif;margin:0;color:#f6dc97;text-shadow:0 2px 0 #4a2608,0 4px 14px #000}#deal h2{font:600 clamp(23px,2.6vw,32px)/1.1 "Grenze Gotisch",serif;margin:8px 0 0;outline:0}#start{background:radial-gradient(rgba(18,12,6,.55),rgba(10,6,2,.86))}#start [hidden]{display:none}
+#steps{display:flex;justify-content:center;gap:8px;margin:8px 0 0;padding:0;list-style:none;counter-reset:s;font-weight:700;font-size:16px}#steps li{display:flex;align-items:center;gap:8px;opacity:.6;counter-increment:s}#steps li::before{content:counter(s);display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#2c1c0c;box-shadow:0 0 0 2px #b98a2c;font-variant-numeric:lining-nums}#steps li+li{margin-left:4px}#steps li+li::after{order:-1;content:"";width:38px;height:2px;margin-right:2px;background:#b98a2c}#steps [aria-current]{opacity:1}#steps [aria-current]::before{background:#a51c26}
+.hand{display:flex;justify-content:center;gap:clamp(10px,4vw,52px);margin:clamp(12px,2.4vh,26px) 0 clamp(10px,2vh,22px);perspective:1400px}
+.pcard{--rim:#6b5330,#2e2110;--w:clamp(158px,min(calc(50vw - 23px),calc((100dvh - 245px)*.68)),380px);container-type:inline-size;width:var(--w);flex:none;display:flex;flex-direction:column;padding:calc(var(--w)*.04);text-align:left;color:var(--ink);text-shadow:none;background:linear-gradient(150deg,var(--rim));border:0;border-radius:calc(var(--w)*.05);box-shadow:inset 0 0 0 2px #e0b552,inset 0 0 0 4px #1a0f05,0 0 0 calc(var(--w)*.022) #120c07,0 18px 34px rgba(0,0,0,.7);transition:transform .22s,box-shadow .22s,filter .22s;animation:deal .45s both cubic-bezier(.2,.8,.3,1)}.pcard+.pcard{animation-delay:.09s}@keyframes deal{from{opacity:0;transform:translateY(60px) rotate(-4deg)}}
+.pcard.british{--rim:#b5303a,#4d0d13}.pcard.french{--rim:#3f66bf,#13225a}.pcard.land{--rim:#6f8a45,#2a3818}
+.pcard:hover:enabled,.pcard:focus-visible{transform:translateY(-10px) rotateX(3deg);filter:brightness(1.07);box-shadow:inset 0 0 0 2px #ffe08a,inset 0 0 0 4px #1a0f05,0 0 0 calc(var(--w)*.022) #120c07,0 0 0 calc(var(--w)*.022 + 3px) #ffd76a,0 0 44px rgba(255,205,90,.55),0 28px 44px rgba(0,0,0,.7)}.pcard:focus-visible{outline:0}.pcard:active:enabled{transform:translateY(-3px)}.pcard:disabled{filter:saturate(.5) brightness(.7)}
+.pcard>span{display:block;box-shadow:0 0 0 1px #1a0f05,0 0 0 2px #cfa246}.pname,.ptype,.ptext{background:var(--parch)}.pname{display:flex!important;align-items:center;justify-content:space-between;min-height:12.5cqw;padding:0 4cqw;border-radius:2cqw;position:relative;z-index:1}.pname b{font:600 max(19px,8cqw)/1.1 "Grenze Gotisch",serif;color:#5d1210}.french .pname b{color:#1b2f6d}.pname .arm{width:8.6cqw;height:10cqw;flex:none}
+.part{position:relative;margin:5px 1.6cqw 0}.part img{display:block;width:100%;height:auto}.part .arm{position:absolute;width:9%;height:auto;top:37%;left:15%;filter:drop-shadow(0 2px 3px #000)}.part .arm+.arm{left:76%}
+.ptype{position:relative;z-index:1;margin-top:5px;padding:1cqw 4cqw;border-radius:1.6cqw;font-weight:800;font-size:max(13px,4.4cqw);line-height:1.35}.ptext{flex:1;margin:5px 1.6cqw 0;padding:3cqw 4cqw 4cqw;min-height:30cqw;font-size:clamp(14px,5cqw,18px);line-height:1.3;font-weight:500}.ptext i{display:block;font-style:normal;margin-top:1.4cqw}.ptext i:first-child{margin-top:0}.ptext i b{font-weight:800;color:#2f5d1c;font-variant-numeric:lining-nums}.ptext .less,.ptext .less b{color:#7b2a1c}
+#below{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}#below .quiet{margin:0}#help{max-width:660px;margin:16px auto 0;padding:14px 26px 18px;text-shadow:none}#help p{margin:4px 0 10px}#help .keys{margin:0;text-align:left}
+@media(max-height:560px){#deal h1{font-size:32px}#steps{display:none}}@media(prefers-reduced-motion:reduce){.pcard{animation:none;transition:none}}
 #menubtn{display:flex;gap:9px;align-items:center}#menubtn i,#menubtn i::before,#menubtn i::after{display:block;width:18px;height:2.5px;background:#f3d784;box-shadow:0 1px 1px #000}#menubtn i{position:relative}#menubtn i::before,#menubtn i::after{content:"";position:absolute;left:0}#menubtn i::before{top:-6px}#menubtn i::after{top:6px}
 #halt{position:fixed;left:50%;top:34%;transform:translateX(-50%);padding:10px 26px 12px;font:600 34px/1 "Grenze Gotisch",serif;color:#5d1210;z-index:2}#halt span{display:block;margin-top:5px;font:700 16px/1.2 "Alegreya",serif;color:var(--fade)}#halt[hidden]{display:none}
 #menu .orb{position:relative;width:42px;height:42px;min-width:0;flex:none}#menu .orb svg{left:7px;top:6px;width:28px;height:28px}#menu .orb[aria-pressed=true]{background:radial-gradient(circle at 40% 30%,#d8573f,#7a1a16)}
@@ -121,7 +128,6 @@ table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:19px}th{c
  #bar{grid-template-columns:minmax(0,1fr);height:auto;padding:36px 8px 8px;gap:8px}#well{order:2}#well::after,#map::before,#frame{display:none}#cmds{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:62px}.slot{display:none}.cmd canvas{left:50%;margin-left:-28px;width:56px;height:43px}
  :root{--mw:168px;--mh:84px}#map{position:fixed;right:6px;bottom:var(--barh,170px);width:168px;height:134px}#mini{left:0;top:50px}#info{height:auto;min-height:84px;padding:8px 10px}#facebox,#face{width:50px}#face{height:50px}#who h2{font-size:22px}#who p{font-size:14px;line-height:1.2}
  #say{bottom:calc(var(--barh,170px) + 140px);font-size:15px}#goal{top:var(--toph,60px);font-size:15px}.keys{grid-template-columns:1fr}.card{padding:16px}.rim{padding:10px}#tip{display:none}}
-@media(max-width:560px){#lands{gap:8px 10px;flex-wrap:wrap}#lands label{flex:1 1 120px;max-width:calc(50% - 5px);padding:8px 6px}#lands b{font-size:20px}#lands span{display:block;font-size:15px}}
 @media (prefers-reduced-motion:reduce){#say div{animation:none}}
 </style>
 </head>
@@ -146,22 +152,22 @@ table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:19px}th{c
     <button class="orb" id="touch" title="Select the whole army (,)" aria-label="Select the whole army"><canvas></canvas><em></em></button>
   </div>
 </section>
-<div id="start" class="veil"><div class="rim"><div class="card scroll">
+<div id="start" class="veil"><div id="deal">
   <h1>Longbows &amp; Swords</h1>
-  <p>Five villagers, a slinger to scout, a forest, and a rival across the map. Build a Town Centre, grow a town, then break them before they break you. A side that has lost nearly everything surrenders.</p>
-  <div id="carry" hidden><h2>Carry on a saved battle</h2><div id="carryrow"></div></div>
-  <fieldset id="lands"><legend>Which map?</legend>
-    <label><input type="radio" name="land" value="0" checked aria-describedby="lay0"><canvas id="land0" width="300" height="150"></canvas><b>Two Rivers</b><span id="lay0">Open country between the towns</span></label>
-    <label><input type="radio" name="land" value="1" aria-describedby="lay1"><canvas id="land1" width="300" height="150"></canvas><b>The Great River</b><span id="lay1">Only three fords across</span></label>
-  </fieldset>
-  <h2 id="ask">Which side will you lead?</h2>
-  <div id="sides">
-    <div><canvas class="arm" data-c="0"></canvas><button class="go" id="go0" aria-describedby="why0">The British</button><p id="why0">Longbows shoot further</p></div>
-    <div><canvas class="arm" data-c="1"></canvas><button class="go" id="go1" aria-describedby="why1">The French</button><p id="why1">Crossbows hit harder</p></div>
+  <ol id="steps"><li aria-current="step">Map</li><li>Nation</li></ol>
+  <h2 id="ask" tabindex="-1">Choose your map</h2>
+  <div class="hand" id="lands">
+      <button class="pcard land" id="land0"><span class="pname"><b>Two Rivers</b></span><span class="part"><img src="art/cards/map0.webp" width="900" height="660" alt=""><canvas class="arm" data-c="0"></canvas><canvas class="arm" data-c="1"></canvas></span><span class="ptype">Map · Open country</span><span class="ptext">Wide meadows lie between the towns. Raids can come from any side.</span></button>
+      <button class="pcard land" id="land1"><span class="pname"><b>The Great River</b></span><span class="part"><img src="art/cards/map1.webp" width="900" height="660" alt=""><canvas class="arm" data-c="0"></canvas><canvas class="arm" data-c="1"></canvas></span><span class="ptype">Map · River crossing</span><span class="ptext">Deep water splits the land. Only three fords lead across.</span></button>
   </div>
-  <ul class="keys" id="keys"></ul>
-  <button class="quiet bevel" id="models2">See every model turn</button>
-</div></div></div>
+  <div class="hand" id="sides" hidden>
+      <button class="pcard british" id="go0"><span class="pname"><b>The British</b><canvas class="arm" data-c="0"></canvas></span><span class="part"><img src="art/cards/side0.webp" width="900" height="660" alt=""></span><span class="ptype">Nation · Longbowmen</span><span class="ptext"><i><b>+1</b> range: longbows shoot further</i><i><b>+20%</b> faster shooting</i><i class="less"><b>−1</b> damage with each arrow</i></span></button>
+      <button class="pcard french" id="go1"><span class="pname"><b>The French</b><canvas class="arm" data-c="1"></canvas></span><span class="part"><img src="art/cards/side1.webp" width="900" height="660" alt=""></span><span class="ptype">Nation · Crossbowmen</span><span class="ptext"><i><b>+1</b> damage: crossbows hit harder</i><i><b>+33%</b> damage against knights</i><i class="less">Shorter reach, slower to load</i></span></button>
+  </div>
+  <div id="carry" hidden><h2>Carry on a saved battle</h2><div id="carryrow"></div></div>
+  <div id="below"><button class="quiet bevel" id="backmap" hidden>Back to the maps</button><button class="quiet bevel" id="howto" aria-expanded="false" aria-controls="keys">How to play</button><button class="quiet bevel" id="models2">See every model turn</button></div>
+  <div id="help" class="scroll" hidden><p>Build a Town Centre, grow a town, then break your rival before they break you. A side that has lost nearly everything surrenders.</p><ul class="keys" id="keys"></ul></div>
+</div></div>
 <div id="gamemenu" class="veil" role="dialog" aria-modal="true" aria-label="Menu" hidden><div class="rim">
   <div id="tabs" role="tablist" aria-label="Menu"><button role="tab" id="t-game" data-tab="game" aria-controls="tab-game">Game</button><button role="tab" id="t-sound" data-tab="sound" aria-controls="tab-sound">Sound</button><button role="tab" id="t-keys" data-tab="keys" aria-controls="tab-keys">Keyboard</button><i></i><button role="tab" id="t-talks" data-tab="talks" aria-controls="tab-talks">Diplomacy</button><button role="tab" id="t-trade" data-tab="trade" aria-controls="tab-trade">Trade</button><button role="tab" id="t-scores" data-tab="scores" aria-controls="tab-scores">Scores</button></div>
   <div class="card scroll"><div id="tabbody">

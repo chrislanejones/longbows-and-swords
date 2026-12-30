@@ -45,8 +45,8 @@ Open `web/index.html` in a browser. No server needed.
 - Houses hold 5. Mark out a block from 3 × 3 up to 9 × 9 and villagers build it house by house, with cobbled alleys
   between. Trees in the way are cleared first. Roads run from each block and building to the Town Centre.
   Blocks of 6 × 6 and up have apartments in the middle, which hold 10. The population limit is 600 (100 for the computer).
-- The Town Centre can launch a spy balloon (100 wood, 50 gold), some 800 years ahead of its time and held together by patches.
-  It circles the Town Centre first, while everyone below wonders what on earth it is, then flies over everything and scouts by itself. You can tell it where to go, but it steers badly, and the spy's stones
+- The Town Centre can launch a spy balloon (100 wood, 50 gold), some 800 years ahead of its time and held together by patches, with a villager and a hand gun aboard.
+  It circles the Town Centre first, while everyone below wonders what on earth it is, then flies over everything and scouts by itself. You can tell it where to go, but it steers badly, and the lookout's shots
   nearly always miss. Archers bring it down in two shots, slingers in three; blades cannot reach it. Each side gets two per match.
 - **B** rings the town bell: every villager runs to the nearest shelter. Ring again and they go back to their jobs.
 - You win when every enemy building is gone, or when the computer surrenders. They give up once about 80% of their town
