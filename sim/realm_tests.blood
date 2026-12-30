@@ -765,3 +765,67 @@ fn three_fords(seed: u32) {
         assert there == (keep < 3)
     }
 }
+
+test "a knight beats a swordsman, waits for the second age, and comes from the barracks" {
+    assert blows(KNIGHT, SWORDSMAN) < blows(SWORDSMAN, KNIGHT)
+    let (g, town) = workshop(5)
+    g.players[0].food = 1000
+    let b = g.place(BARRACKS, BRITISH, 22, 54)
+    assert g.enqueue(town, KNIGHT) == 5
+    assert g.enqueue(b, KNIGHT) == 6
+    g.reach_second_age(BRITISH)
+    assert g.enqueue(b, KNIGHT) == 0
+}
+
+test "a friar heals friends but never foes, and nobody past full health" {
+    let (g, _) = workshop(5)
+    let _ = g.spawn(FRIAR, BRITISH, 40.0, 40.0)
+    let a = g.spawn(VILLAGER, BRITISH, 41.0, 40.0)
+    let far = g.spawn(VILLAGER, BRITISH, 40.0, 50.0)
+    let near = g.spawn(VILLAGER, BRITISH, 40.0, 34.5)
+    let foe = g.spawn(VILLAGER, FRENCH, 40.0, 41.0)
+    g.ents[a].hp = 5
+    g.ents[far].hp = 5
+    g.ents[near].hp = 5
+    g.ents[foe].hp = 5
+    for _i in 0..400 { g.step() }
+    assert g.ents[a].hp == g.ents[a].maxhp
+    // Out of reach but in sight: he walks over.
+    for _i in 0..400 { g.step() }
+    assert g.ents[near].hp == g.ents[near].maxhp
+    assert g.ents[far].hp == 5 && g.ents[foe].hp == 5
+}
+
+/// Damage two swordsmen do to a barracks in half a minute, with or without a drummer beside them.
+fn battering(drum: bool) -> i32 {
+    let (g, _) = workshop(5)
+    let b = g.place(BARRACKS, FRENCH, 40, 40)
+    if drum { let _ = g.spawn(DRUMMER, BRITISH, 41.5, 45.0) }
+    for i in 0..2i32 { g.order_attack(g.spawn(SWORDSMAN, BRITISH, 41.0 + i.to_f32(), 43.6), b) }
+    for _i in 0..600 { g.step() }
+    g.ents[b].maxhp - g.ents[b].hp
+}
+
+test "soldiers strike faster to the beat of a drum" {
+    let plain = battering(false)
+    let drummed = battering(true)
+    assert plain > 0
+    assert drummed * 100 > plain * 115
+    assert drummed * 100 < plain * 145
+}
+
+test "drummers and friars strike nobody, and stop by a fight on the march" {
+    let (g, _) = workshop(5)
+    let d = g.spawn(DRUMMER, BRITISH, 40.0, 40.0)
+    let foe = g.spawn(VILLAGER, FRENCH, 40.0, 41.0)
+    assert g.acquire(d, 9.0) == 0
+    g.order_attack(d, foe)
+    assert g.ents[d].tgt == 0
+    let b = g.place(BARRACKS, FRENCH, 40, 44)
+    let s = g.spawn(SWORDSMAN, BRITISH, 39.5, 44.5)
+    g.order_attack(s, b)
+    g.order_attack_move(d, 40.0, 60.0)
+    for _i in 0..300 { g.step() }
+    assert g.ents[foe].hp == g.ents[foe].maxhp
+    assert dist(g.ents[d].x, g.ents[d].y, g.ents[s].x, g.ents[s].y) < 6.0
+}

@@ -41,7 +41,7 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         if e.owner == 1 - g.me && is_building(e.kind) && e.kind != FARM { foes += 1 }
         if e.owner != g.me { continue }
         if e.kind == VILLAGER && e.st == IDLE && !e.mason { idle += 1 }
-        if is_army(e.kind) { army += 1 }
+        if is_army(e.kind) || is_support(e.kind) { army += 1 }
         if e.kind == MILL && e.built { mill = 1 }
         if e.kind == TOWN { town = 1 }
         if g.queues[id].contains(AGE_UP) { ageing = 1 }

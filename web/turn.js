@@ -5,10 +5,11 @@ const Turn = (() => {
   for (const [c, who] of [['b', 'British'], ['f', 'French']]) {
     for (const [k, name] of [['town', 'Town Centre'], ['barr', 'Barracks'], ['range', 'Archery Range'], ['mill', 'Mill'], ['lumber', 'Lumber Yard'], ['mine', 'Mining Camp']]) add(k + c, name, who);
     for (let i = 0; i < 6; i++) add('h' + i + c, 'House', `${who}, ${i + 1} of 6`); add('h6' + c, 'Apartments', who);
-    for (const [k, name] of [[3, 'Axeman'], [4, 'Slinger'], [2, 'Swordsman'], [5, c === 'b' ? 'Longbowman' : 'Crossbowman']]) add('s' + k + c, name, who);
+    for (const [k, name] of [[3, 'Axeman'], [4, 'Slinger'], [2, 'Swordsman'], [5, c === 'b' ? 'Longbowman' : 'Crossbowman'], [7, 'Knight'], [8, 'Drummer'], [9, 'Friar']]) add('s' + k + c, name, who);
     const looks = c === 'b' ? [0, 1, 2, 3, 4, 5] : [4, 5, 6, 7]; looks.forEach((v, i) => add('v' + v + c, 'Villager', `${who}, ${i + 1} of ${looks.length}`));
   }
   add('farm', 'Farm', 'Ripe wheat'); add('goatmill', 'Goat mill', 'The goat walks, the stone rolls'); add('goat', 'Goat', 'Works at the mill'); add('stag', 'Stag', 'Food for hunters'); add('doe', 'Doe', 'Food for hunters');
+  add('dog', 'Town dog', 'Barks at strangers'); add('hen', 'Hen', 'Runs from everyone');
   ['Oak', 'Spruce', 'Beech', 'Silver birch', 'Elm', 'Scots pine', 'Weeping willow', 'Poplar', 'Copper beech', 'Apple in blossom', 'Dead oak', 'Rowan', 'Field maple', 'Hazel'].forEach((n, i) => add('tree' + i, n, 'Tree'));
   for (const [k, name, note] of [['bush', 'Berry bush', 'Food for gatherers'], ['gold', 'Gold', 'For the miners'], ['rock', 'Boulder', 'Found along cliffs and rivers'], ['crag', 'Cliff', 'Nobody can climb it'], ['fern', 'Fern', 'Grows under trees'], ['flower', 'Wild flowers', 'In the meadows'], ['reed', 'Bulrushes', 'On the river bank'], ['bird0', 'Rook', 'Flies up when a tree falls'], ['bird1', 'Dove', 'In small flocks'], ['bird2', 'Buzzard', 'Circles over the hills'], ['bird3', 'Goose', 'Flies in a wedge']]) add(k, name, note);
   let at = 0, back = null, held = null, want = -1; const still = matchMedia('(prefers-reduced-motion:reduce)'), video = $('film'), urls = new Map(), T = { shown: false };
