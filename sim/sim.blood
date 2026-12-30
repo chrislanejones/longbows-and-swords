@@ -360,7 +360,7 @@ fn Game.shelter(mut g: Game, id: u64) {
         let sy = e.y + (id % 3).to_f32() * 0.5 - 0.5
         let dur = std.num.max((dist(sx, sy, o.x, o.y) * 1.7).to_i32(), 3)
         g.shots.push(Shot { sx, sy, tx: o.x, ty: o.y, tgt: best, src: e.hold, dmg: hit, dur, rock: !feudal })
-        g.emit(EV_ARROW, dur, e.x, e.y)
+        g.emit(EV_ARROW, dur + (if feudal { 0 } else { STONE }), e.x, e.y)
         return
     }
     if !g.alive(e.tgt) || g.ents[e.tgt].held >= room_in(g.ents[e.tgt].kind) {
@@ -710,9 +710,9 @@ fn Game.strike(mut g: Game, id: u64, t: u64) {
         let dur = std.num.max((d * 1.7).to_i32(), 3)
         let rock = e.kind == SLINGER || (e.kind == TOWN && !g.players[e.owner].feudal)
         g.shots.push(Shot { sx: e.x, sy: e.y, tx: o.x, ty: o.y, tgt: t, src: id, dmg, dur, rock })
-        g.emit(EV_ARROW, dur, e.x, e.y)
+        g.emit(EV_ARROW, dur + (if rock { STONE } else { 0 }), e.x, e.y)
     } else {
-        g.emit(EV_HIT, e.kind.to_i32(), e.x, e.y)
+        g.emit(EV_HIT, e.kind.to_i32() + (if o.size > 0 { ON_WALL } else { 0 }), e.x, e.y)
         g.hurt(t, dmg, id)
     }
 }
@@ -780,6 +780,64 @@ fn Game.fight(mut g: Game, id: u64) {
     let _ = g.walk(id)
 }
 
+/// Whether a soldier of the same side is in a fight within reach.
+fn Game.fray(g: Game, id: u64, r: f32) -> bool {
+    let e = g.ents[id]
+    for t in g.live {
+        let o = g.ents[t]
+        if o.owner == e.owner && o.alive && is_army(o.kind) && o.st == ATTACK && dist(e.x, e.y, o.x, o.y) <= r { return true }
+    }
+    false
+}
+
+/// A drummer beats time for the soldiers around, but only once there is a fight. A friar tends whoever is worst hurt.
+fn Game.lend_aid(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    if e.kind == DRUMMER {
+        if !g.fray(id, DRUM_REACH) { return }
+        for t in g.live.clone() {
+            let o = g.ents[t]
+            // The beat outlasts the pause before the next one, so that it never drops out.
+            if o.owner == e.owner && o.alive && is_army(o.kind) && dist(e.x, e.y, o.x, o.y) <= DRUM_REACH { g.ents[t].drum = DRUM_BEAT + 8 }
+        }
+        g.ents[id].cd = DRUM_BEAT
+        g.emit(EV_DRUM, e.owner.to_i32(), e.x, e.y)
+        return
+    }
+    let best: u64 = 0
+    let worst: f32 = 1.0
+    let call: u64 = 0
+    let bd = stats(FRIAR).los
+    for t in g.live {
+        let o = g.ents[t]
+        if t == id || o.owner != e.owner || !o.alive || o.hold != 0 || !is_unit(o.kind) || o.kind == BALLOON { continue }
+        let left = o.hp.to_f32() / o.maxhp.to_f32()
+        let d = dist(e.x, e.y, o.x, o.y)
+        if left < worst && d <= HEAL_REACH {
+            worst = left
+            best = t
+        }
+        if left < 1.0 && d < bd {
+            bd = d
+            call = t
+        }
+    }
+    if best == 0 {
+        // Nobody within reach: with nothing else to do, go to the nearest who needs help.
+        if call != 0 && e.st == IDLE && g.paths[id].len() == 0 { g.order_move(id, g.ents[call].x, g.ents[call].y) }
+        return
+    }
+    let o = g.ents[best]
+    g.ents[best].hp = std.num.min(o.hp + HEAL, o.maxhp)
+    g.ents[id].cd = stats(FRIAR).cd
+    let d = dist(e.x, e.y, o.x, o.y)
+    if d > 0.01 && !e.moving {
+        g.ents[id].dx = (o.x - e.x) / d
+        g.ents[id].dy = (o.y - e.y) / d
+    }
+    g.emit(EV_HEAL, e.owner.to_i32(), o.x, o.y)
+}
+
 fn Game.fly_shots(mut g: Game) {
     let keep: Vec<Shot> = []
     let n = g.shots.len()
@@ -790,7 +848,12 @@ fn Game.fly_shots(mut g: Game) {
             s.tx = g.ents[s.tgt].x
             s.ty = g.ents[s.tgt].y
         }
-        if s.t >= s.dur { g.hurt(s.tgt, s.dmg, s.src) } else { keep.push(s) }
+        if s.t >= s.dur {
+            if g.alive(s.tgt) { g.emit(EV_LAND, (if s.rock { STONE } else { 0 }) + (if g.ents[s.tgt].size > 0 { ON_WALL } else { 0 }), s.tx, s.ty) }
+            g.hurt(s.tgt, s.dmg, s.src)
+        } else {
+            keep.push(s)
+        }
     }
     g.shots = move keep
 }
@@ -870,7 +933,7 @@ fn Game.fly(mut g: Game, id: u64) {
         shot.ty = o.y + g.rand(24).to_f32() * 0.1 - 1.15
     }
     g.shots.push(shot)
-    g.emit(EV_ARROW, shot.dur, e.x, e.y)
+    g.emit(EV_ARROW, shot.dur + STONE, e.x, e.y)
 }
 
 // ---- work ----------------------------------------------------------------------------------
@@ -1334,10 +1397,10 @@ pub fn Game.plan_at(g: Game, x: i32, y: i32) -> i32 {
 /// 0 ok, 1-3 short of food/wood/gold, 6 needs the Feudal Age, 7 queue full, 9 already done, 11 no balloons left.
 pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     let e = g.ents[b]
-    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || kind == BALLOON)) || (e.kind == BARRACKS && is_blade(kind)) || (e.kind == RANGE && is_bow(kind))
+    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || kind == BALLOON || kind == FRIAR)) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind))
     if !e.alive || !e.built || !fits { return 5 }
     // Each age trains its own soldiers.
-    if kind == SWORDSMAN || kind == ARCHER {
+    if kind == SWORDSMAN || kind == ARCHER || kind == KNIGHT {
         if !g.players[e.owner].feudal { return 6 }
     }
     if (kind == AXEMAN || kind == SLINGER) && g.players[e.owner].feudal { return 9 }
@@ -1527,6 +1590,11 @@ pub fn Game.step(mut g: Game) {
         }
         g.ents[id].moving = false
         if e.cd > 0 { g.ents[id].cd -= 1 }
+        if e.drum > 0 {
+            g.ents[id].drum -= 1
+            if e.cd > 1 && g.tick % 4 == 0 { g.ents[id].cd -= 1 }
+        }
+        if is_support(e.kind) && e.cd <= 0 && (g.tick + id.to_i32()) % 5 == 0 { g.lend_aid(id) }
         if e.kind == BALLOON {
             g.fly(id)
             continue
@@ -1561,6 +1629,12 @@ pub fn Game.step(mut g: Game) {
                     g.paths[id].clear()
                     continue
                 }
+                if is_support(e.kind) { g.ents[id].timer = if g.fray(id, if e.kind == FRIAR { 3.0 } else { 4.5 }) { 8 } else { 0 } }
+            }
+            // Drummers and friars stay by the fight instead of marching on through it.
+            if e.amove && is_support(e.kind) && g.ents[id].timer > 0 {
+                g.ents[id].timer -= 1
+                continue
             }
             if g.walk(id) {
                 // Rerouted by a new building: try again a few times before settling.

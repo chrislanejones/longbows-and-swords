@@ -18,6 +18,12 @@ pub const SLINGER: u32 = 4
 pub const ARCHER: u32 = 5
 /// A ragged hot air balloon with a spy in it, some 800 years early. Drifts over everything and scouts by itself.
 pub const BALLOON: u32 = 6
+/// Second Age only: slow, dear and hard to stop, with a sword for both hands.
+pub const KNIGHT: u32 = 7
+/// Strikes nobody. Soldiers who hear the drum strike faster.
+pub const DRUMMER: u32 = 8
+/// Strikes nobody. Heals whoever is hurt nearby.
+pub const FRIAR: u32 = 9
 pub const TOWN: u32 = 10
 pub const HOUSE: u32 = 11
 pub const MILL: u32 = 12
@@ -62,6 +68,13 @@ pub const EV_MINE: i32 = 9
 pub const EV_FARM_GONE: i32 = 10
 pub const EV_HAMMER: i32 = 11
 pub const EV_FELL: i32 = 12
+pub const EV_HEAL: i32 = 13
+pub const EV_DRUM: i32 = 14
+/// An arrow or stone lands.
+pub const EV_LAND: i32 = 15
+/// Added to the detail of a blow, shot or landing: the target is a building, or what flies is a stone.
+pub const ON_WALL: i32 = 64
+pub const STONE: i32 = 128
 
 /// Ground types past the walkable ones, and the grid mark that keeps feet and foundations off water.
 pub const T_ROAD: u8 = 3
@@ -102,6 +115,9 @@ pub fn stats(kind: u32) -> Stats {
         4 => Stats { hp: 28, atk: 4, range: 3.6, speed: 1.5, cd: 38, los: 7.0, food: 30, wood: 25, time: 260 },
         5 => Stats { hp: 36, atk: 6, range: 4.6, speed: 1.5, cd: 34, los: 8.0, wood: 30, gold: 40, time: 300 },
         6 => Stats { hp: 24, atk: 3, range: 4.0, speed: 1.1, cd: 50, los: 9.0, wood: 100, gold: 50, time: 400 },
+        7 => Stats { hp: 105, atk: 13, melee: 3, pierce: 3, speed: 1.2, cd: 40, los: 7.0, food: 80, gold: 60, time: 440 },
+        8 => Stats { hp: 40, speed: 1.45, los: 6.0, food: 50, gold: 30, time: 300 },
+        9 => Stats { hp: 34, pierce: 1, speed: 1.4, cd: 30, los: 7.0, food: 40, gold: 50, time: 340 },
         10 => Stats { hp: 1500, atk: 6, range: 7.0, cd: 26, los: 10.0, size: 4, wood: 275, time: 1800 },
         11 => Stats { hp: 380, los: 4.0, size: 2, wood: 30, time: 220 },
         12 => Stats { hp: 450, los: 5.0, size: 2, wood: 100, time: 320 },
@@ -120,11 +136,13 @@ pub fn stats(kind: u32) -> Stats {
     }
 }
 
-pub fn is_unit(k: u32) -> bool { k >= 1 && k <= 6 }
-pub fn is_army(k: u32) -> bool { k >= 2 && k <= 5 }
+pub fn is_unit(k: u32) -> bool { k >= 1 && k <= 9 }
+pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT }
+/// Marches with the army but never strikes a blow.
+pub fn is_support(k: u32) -> bool { k == DRUMMER || k == FRIAR }
 pub fn is_building(k: u32) -> bool { k >= 10 && k <= 18 }
 pub fn is_resource(k: u32) -> bool { k >= 20 && k <= 23 }
-pub fn is_blade(k: u32) -> bool { k == SWORDSMAN || k == AXEMAN }
+pub fn is_blade(k: u32) -> bool { k == SWORDSMAN || k == AXEMAN || k == KNIGHT }
 pub fn is_bow(k: u32) -> bool { k == SLINGER || k == ARCHER }
 
 /// Balloons a side may launch in one match. Losing one does not earn another.
@@ -137,8 +155,16 @@ pub const GUST: f32 = 0.028
 /// The computer sends its first balloon up after this tick, and its second well after that.
 pub const AI_LAUNCH: i32 = 7200
 
-/// Blades, daggers and pitchforks cannot touch a balloon.
-pub fn can_hit(att: u32, def: u32) -> bool { def != BALLOON || stats(att).range > 0.0 }
+/// How far a drum carries, and how long its beat stays in a soldier's ears. While it does, he recovers from
+/// each blow a quarter faster.
+pub const DRUM_REACH: f32 = 6.0
+pub const DRUM_BEAT: i32 = 20
+/// How near a friar has to be, and how much he heals at once.
+pub const HEAL_REACH: f32 = 3.5
+pub const HEAL: i32 = 4
+
+/// Blades, daggers and pitchforks cannot touch a balloon. Drummers and friars touch nobody.
+pub fn can_hit(att: u32, def: u32) -> bool { !is_support(att) && (def != BALLOON || stats(att).range > 0.0) }
 
 /// People a finished building gives room for.
 pub fn beds(k: u32) -> i32 {
@@ -298,6 +324,8 @@ pub struct Ent {
     /// What a sheltering villager was building, to pick up again afterwards.
     pub back: u64 = 0
     pub back_mason: bool = false
+    /// Ticks for which this soldier still hears a drum.
+    pub drum: i32 = 0
     /// Works the fields, so fights with a pitchfork instead of a dagger.
     pub fork: bool = false
     /// A villager hitting back: 1 was idle, 2 has work to return to.

@@ -9,8 +9,8 @@ os.makedirs(work, exist_ok=True); os.makedirs(out, exist_ok=True)
 
 # name: (program, what to draw, how many world pixels fit across, how many of them lie above the feet)
 FILMS = {f'v{i}{c}': ('render', f'v{i}{c}', 58, 47) for c, who in (('b', range(6)), ('f', range(4, 8))) for i in who}
-FILMS |= {f's{i}{c}': ('render', f's{i}{c}', 58, 47) for c in 'bf' for i in range(2, 6)}
-FILMS |= {'stag': ('render', 'stag', 88, 62), 'doe': ('render', 'doe', 76, 50), 'goat': ('render', 'goat', 60, 40), 'goatmill': ('render', 'goatmill', 88, 52)}
+FILMS |= {f's{i}{c}': ('render', f's{i}{c}', 58, 47) for c in 'bf' for i in (2, 3, 4, 5, 7, 8, 9)}
+FILMS |= {'stag': ('render', 'stag', 88, 62), 'doe': ('render', 'doe', 76, 50), 'goat': ('render', 'goat', 60, 40), 'dog': ('render', 'dog', 44, 28), 'hen': ('render', 'hen', 30, 19), 'goatmill': ('render', 'goatmill', 88, 52)}
 for k, (side, up) in {'town': (290, 190), 'barr': (230, 142), 'range': (220, 125), 'mill': (165, 112), 'lumber': (160, 95), 'mine': (160, 100), 'h6': (190, 142), **{f'h{i}': (152, 102) for i in range(6)}}.items():
     for c in 'bf': FILMS[k + c] = ('buildings', f'{k} {c} 2', side, up)
 FILMS['farm'] = ('buildings', 'farm b 4', 220, 118)
