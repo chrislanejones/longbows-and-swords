@@ -3,10 +3,10 @@ namespace realm
 
 pub const ENT_STRIDE: u64 = 21
 
-/// A new match. `side` is who the player leads: 0 the British, 1 the French.
+/// A new match. `side` is who the player leads: 0 the British, 1 the French. `map` is 0 for Two Rivers, 1 for the Great River.
 @export("game_new")
-pub fn game_new(seed: u32, autoplay: u32, side: u32) -> u64 {
-    std.hot.box_new<Game>(Game.new_as(seed, autoplay != 0, if side == FRENCH { FRENCH } else { BRITISH }))
+pub fn game_new(seed: u32, autoplay: u32, side: u32, map: u32) -> u64 {
+    std.hot.box_new<Game>(Game.new_on(seed, autoplay != 0, if side == FRENCH { FRENCH } else { BRITISH }, if map == GREAT_RIVER { GREAT_RIVER } else { TWO_RIVERS }))
 }
 
 @export("game_free")

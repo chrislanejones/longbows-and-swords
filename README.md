@@ -18,10 +18,12 @@ Open `web/index.html` in a browser. No server needed.
 
 ## Rules
 
-- Every battle opens by asking which side you want. The computer takes the other.
+- Every battle opens by asking which map and which side you want. The computer takes the other side.
+- **Two Rivers** has open country between the towns and a river across each far corner. **The Great River** runs between
+  the towns, and its three fords are the only way across. Each battle lays the land out afresh.
 - Start with five villagers, a slinger to scout with, and no buildings. Build the Town Centre first, then houses for population.
 - Food comes from berries, deer and farms; wood from trees; gold from mines.
-- The land has hills to cross, cliffs that block the way and two rivers. Each river has two fords, less than a foot deep.
+- The land has hills to cross, cliffs that block the way and rivers with fords less than a foot deep.
   Wading is slow. Buildings need nearly level ground.
 - Villagers struck at work fight back, then return to it: farmers with pitchforks, everyone else with a dagger.
 - **Models** shows every person, building, animal, tree and rock on a turntable. So does a click on a portrait.
@@ -65,5 +67,5 @@ Needs Blood 0.0.26, clang and `wasm-ld`.
 ```sh
 tools/build.sh                              # sim -> web/realm.js
 (cd sim && blood test)                      # rules tests
-node tools/simulate.mjs build/realm.wasm 8  # eight AI-against-AI matches
+node tools/simulate.mjs build/realm.wasm 8  # eight AI-against-AI matches on Two Rivers
 ```

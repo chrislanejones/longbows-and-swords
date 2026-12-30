@@ -212,7 +212,7 @@ pub fn Game.think(mut g: Game, o: u32) {
             }
         }
         if !done && vills >= 10 && g.count(o, BARRACKS, false) == 0 {
-            done = g.ai_build(o, BARRACKS, hx * 0.8 + 7.2, hy * 0.8 + 7.2, 1, 12, 1)
+            done = g.ai_build(o, BARRACKS, hx * 0.8 + N.to_f32() * 0.1, hy * 0.8 + N.to_f32() * 0.1, 1, 12, 1)
         }
         if !done && barracks > 0 && g.count(o, MINING, false) < 2 {
             let t = g.find_resource(GOLD, hx, hy, 34.0, o)
@@ -223,10 +223,10 @@ pub fn Game.think(mut g: Game, o: u32) {
             }
         }
         if !done && vills >= 15 && barracks > 0 && g.count(o, RANGE, false) < 1 + (vills / 28) {
-            done = g.ai_build(o, RANGE, hx * 0.8 + 7.2, hy * 0.8 + 7.2, 1, 14, 1)
+            done = g.ai_build(o, RANGE, hx * 0.8 + N.to_f32() * 0.1, hy * 0.8 + N.to_f32() * 0.1, 1, 14, 1)
         }
         if !done && feudal && vills >= 26 && p.wood > 300 && g.count(o, BARRACKS, false) < 2 {
-            done = g.ai_build(o, BARRACKS, hx * 0.8 + 7.2, hy * 0.8 + 7.2, 1, 14, 1)
+            done = g.ai_build(o, BARRACKS, hx * 0.8 + N.to_f32() * 0.1, hy * 0.8 + N.to_f32() * 0.1, 1, 14, 1)
         }
         // Farms once the berries thin out: as many as there should be farmers.
         let berries = g.find_resource(BERRIES, hx, hy, 14.0, o)
@@ -319,8 +319,9 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
         g.ais[o].wave = std.num.min(g.ais[o].wave + (if easy { 2 } else { 4 }), if easy { 18 } else { 26 })
         g.ais[o].next_wave = g.tick + (if easy { 3600 } else { 2400 })
     }
-    let mx = hx * 0.76 + 8.6
-    let my = hy * 0.76 + 8.6
+    let mid = N.to_f32() * 0.5
+    let mx = hx * 0.76 + mid * 0.24
+    let my = hy * 0.76 + mid * 0.24
     let k: i32 = 0
     for u in g.live.clone() {
         let e = g.ents[u]
@@ -331,7 +332,7 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
                 let leg = (g.tick / 260) % 4
                 let far: f32 = if leg == 1 || leg == 2 { 0.95 } else { 0.55 }
                 let side: f32 = if leg < 2 { 9.0 } else { -9.0 }
-                g.order_move(u, hx + (36.0 - hx) * far + side, hy + (36.0 - hy) * far + side)
+                g.order_move(u, hx + (mid - hx) * far + side, hy + (mid - hy) * far + side)
             }
             continue
         }

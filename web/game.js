@@ -2,7 +2,7 @@
 'use strict';
 {
 const $ = id => document.getElementById(id);
-const N = 72, STRIDE = 21, TICK = 50;
+const N = 88, HOME = 16, STRIDE = 21, TICK = 50;
 const K = { VIL: 1, SWORD: 2, AXE: 3, SLING: 4, ARCH: 5, FLY: 6, TOWN: 10, HOUSE: 11, MILL: 12, LUMBER: 13, MINE: 14, FARM: 15, BARR: 16, RANGE: 17, FLATS: 18, TREE: 20, GOLD: 21, BUSH: 22, DEER: 23, AGE: 100 };
 const NAME = { 1: 'Villager', 2: 'Swordsman', 3: 'Axeman', 4: 'Slinger', 5: 'Longbowman', 6: 'Spy Balloon', 10: 'Town Centre', 11: 'House', 12: 'Goat Mill', 13: 'Lumber Camp', 14: 'Mining Camp', 15: 'Farm', 16: 'Barracks', 17: 'Archery Range', 18: 'Apartments', 20: 'Tree', 21: 'Gold mine', 22: 'Berry bush', 23: 'Deer', 100: 'Second Age' };
 const BLURB = {
@@ -424,8 +424,9 @@ function ghost() {
 
 // ---- minimap ----
 const mm = $('mini'), mg = mm.getContext('2d'), mt = document.createElement('canvas'); mt.width = mt.height = N; const mtg = mt.getContext('2d');
+const SOIL = [[112, 139, 58], [147, 146, 72], [88, 126, 50], [190, 160, 108], [70, 130, 150], [190, 172, 118], [122, 114, 100], [142, 178, 172]];
 function minimap() {
-  const I = mtg.createImageData(N, N), d = I.data, C = [[112, 139, 58], [147, 146, 72], [88, 126, 50], [190, 160, 108], [70, 130, 150], [190, 172, 118], [122, 114, 100], [142, 178, 172]];
+  const I = mtg.createImageData(N, N), d = I.data, C = SOIL;
   for (let i = 0; i < N * N; i++) { const f = fog[i], c = C[terrain[i]], m = (f === 2 ? 1 : f ? .62 : 0) * (1 + ground.high(i % N + .5, (i / N | 0) + .5) / 110); for (let k = 0; k < 3; k++) d[i * 4 + k] = c[k] * m + 14 * (1 - m); d[i * 4 + 3] = 255; }
   for (const o of res) { const i = (o.y | 0) * N + (o.x | 0); if (!fog[i]) continue; const c = o.kind === K.TREE ? [44, 74, 32] : o.kind === K.GOLD ? [255, 214, 70] : [214, 70, 110], m = fog[i] === 2 ? 1 : .68; for (let k = 0; k < 3; k++) d[i * 4 + k] = c[k] * m; }
   mtg.putImageData(I, 0, 0);
@@ -692,16 +693,17 @@ function mute() { $('mute').textContent = Snd.toggle() ? 'Sound on' : 'Sound off
 $('speed').onclick = e => { speed = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1; e.target.textContent = speed + '×'; e.target.blur(); };
 
 // ---- match flow ----
+let land = 0; // the map picked on the start screen: 0 Two Rivers, 1 the Great River
 function fresh(auto) {
-  boot(); seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me); STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 14, 15, 16, 17, 18, 100]) STATS[k] = stat(k, me);
-  X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); X.game_map(H, 2, mapBuf, (N + 1) * (N + 1)); const land = new Uint8Array(X.memory.buffer, mapBuf, (N + 1) * (N + 1)).slice(), woods = new Uint8Array(N * N), hills = [];
+  boot(); seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me, land); STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 10, 11, 12, 13, 14, 15, 16, 17, 18, 100]) STATS[k] = stat(k, me);
+  X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); X.game_map(H, 2, mapBuf, (N + 1) * (N + 1)); const rise = new Uint8Array(X.memory.buffer, mapBuf, (N + 1) * (N + 1)).slice(), woods = new Uint8Array(N * N), hills = [];
   { const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); for (let i = 0; i < m; i++) if (r[i * 4 + 1] === K.TREE) woods[r[i * 4 + 3] * N + r[i * 4 + 2]] = 1; }
-  if (ground && ground.drop) ground.drop(); ground = Ground.make(terrain, land, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (land[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills);
+  if (ground && ground.drop) ground.drop(); ground = Ground.make(terrain, rise, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (rise[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills);
   glints = []; for (let i = 0; i < N * N; i++) if (terrain[i] === 4 && i % 3 === 0 || terrain[i] === 7) glints.push([i % N + .5, (i / N | 0) + .5, i * 1.7]);
   ents = new Map(); resVer = -1; roadKey = ''; streets = { lanes: [], roads: [] }; sel.clear(); rallies.clear(); groups = {}; fx = []; alarmAt = null; placing = 0; aiming = false; over = asking = asked = false; $('yield').hidden = true; acc = 0; fogA.fill(1); shownKey = whoKey = goalText = '';
   for (const [id, k] of [['gotown', K.TOWN], ['idle', K.VIL], ['touch', K.SWORD]]) icon($(id).querySelector('canvas'), k, me, 34, 34);
 }
-const home = () => me ? [56, 16.6] : [16, 56.6];
+const home = () => me ? [N - HOME, HOME + .6] : [HOME, N - HOME + .6];
 function begin(side) {
   me = side; Snd.start(); fresh(false); document.querySelectorAll('#age .arm').forEach(c => arms(c, me)); playing = true; paused = false; $('start').hidden = $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = ''; $('pause').textContent = 'Pause';
   read(); resize(); cam.z = W < 760 ? .95 : 1.25; lookAt(...home()); choose(list.filter(e => e.kind === 1 && e.owner === me).map(e => e.id)); cv.focus();
@@ -726,14 +728,24 @@ function frame(now) {
     scroll(dt); draw(dt); if (playing) { if (n % 6 === 0) refresh(); if (n % 8 === 0) minimap(); if (info[7] && !over) finish(); else if (!info[27]) asked = false; else if (!asked && !over) ask(); } n++;
   } catch (err) { broken = true; console.error(err); $('endh').textContent = 'The game stopped'; $('endp').textContent = 'Something broke in the simulation. Start a new battle to carry on.'; $('tally').innerHTML = ''; $('end').hidden = false; }
 }
-function demo() { me = 0; fresh(true); X.game_step(H, 6200); read(); X.game_events(H, buf, 6400); fogA.fill(0); cam.z = innerWidth < 760 ? .8 : 1.3; lookAt(16, 56); }
+function demo() { me = 0; fresh(true); X.game_step(H, 6200); read(); X.game_events(H, buf, 6400); fogA.fill(0); cam.z = innerWidth < 760 ? .8 : 1.3; lookAt(HOME, N - HOME); }
 $('keys').innerHTML = (matchMedia('(pointer:coarse)').matches ? [['Tap', 'select, then tap a target'], ['Double-tap', 'all of one kind'], ['Drag', 'move the view'], ['Pinch', 'zoom']] : [['Drag', 'select a group'], ['Right-click', 'move, gather, build, attack'], ['Arrow keys', 'move the view'], ['Wheel', 'zoom'], ['. and ,', 'idle villager, whole army'], ['Ctrl+1 to 9', 'make a group']]).map(([a, b]) => `<li><b>${a}</b> ${b}</li>`).join('');
 const sides = [$('go0'), $('go1')];
 sides.forEach((b, i) => { b.disabled = true; b.onclick = () => begin(i); });
-// Every battle starts with the same question: which side?
+const lands = [...document.querySelectorAll('input[name=land]')];
+lands.forEach((b, i) => { b.checked = i === land; b.onchange = () => { land = i; }; });
+// A small picture of each map, taken from a real one. The lie of the land differs a little every battle.
+function sketch(which) {
+  const h = X.game_new(5, 0, 0, which); X.game_map(h, 0, mapBuf, N * N); const t = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(), m = X.game_resources(h, buf, 100000), r = i32(buf, m * 4);
+  const px = [...t].map(v => SOIL[v]); for (let i = 0; i < m; i++) if (r[i * 4 + 1] === K.TREE) px[r[i * 4 + 3] * N + r[i * 4 + 2]] = [58, 92, 40]; X.game_free(h);
+  const flat = document.createElement('canvas'); flat.width = flat.height = N; const f = flat.getContext('2d'), I = f.createImageData(N, N); px.forEach((c, i) => I.data.set([...c, 255], i * 4)); f.putImageData(I, 0, 0);
+  const c = $('land' + which), q = c.getContext('2d'), s = c.width / (2 * N); q.setTransform(s, s / 2, -s, s / 2, c.width / 2, 0); q.drawImage(flat, 0, 0);
+  [[HOME, N - HOME, '#ff4a4a'], [N - HOME, HOME, '#5b8cff']].forEach(([x, y, col]) => { q.fillStyle = '#1c1007'; q.fillRect(x - 5, y - 5, 10, 10); q.fillStyle = col; q.fillRect(x - 4, y - 4, 8, 8); });
+}
+// Every battle starts with the same questions: which map, and which side?
 $('again').onclick = () => { const was = me; broken = playing = false; $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = 'hidden'; demo(); $('start').hidden = false; sides[was].focus(); };
 document.querySelectorAll('.arm').forEach(c => arms(c, +c.dataset.c)); $('top').style.visibility = $('bar').style.visibility = 'hidden';
-Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { Art.rest(); mod = m; resize(); demo(); sides.forEach(b => b.disabled = false); requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get ground() { return ground; }, get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing }; }, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; }).catch(err => {
+Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { Art.rest(); mod = m; resize(); demo(); sketch(0); sketch(1); sides.forEach(b => b.disabled = false); requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get ground() { return ground; }, get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing }; }, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; }).catch(err => {
   console.error(err);
   $('ask').textContent = 'Could not load the game. Check the web folder and reload.';
 });
