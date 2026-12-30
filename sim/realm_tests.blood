@@ -829,3 +829,84 @@ test "drummers and friars strike nobody, and stop by a fight on the march" {
     assert g.ents[foe].hp == g.ents[foe].maxhp
     assert dist(g.ents[d].x, g.ents[d].y, g.ents[s].x, g.ents[s].y) < 6.0
 }
+
+/// A French swordsman and a British one, face to face, with a computer that only answers letters.
+fn face_off() -> (Game, u64, u64) {
+    let g = Game.new(5, false)
+    let _ = settle(mut g)
+    g.ais[1].on = false
+    let a = g.spawn(SWORDSMAN, BRITISH, 16.0, N.to_f32() - 12.0)
+    let b = g.spawn(SWORDSMAN, FRENCH, 17.5, N.to_f32() - 12.0)
+    (g, a, b)
+}
+
+test "a truce stops the fighting, holds five minutes, and then it is war again" {
+    let (g, a, b) = face_off()
+    for _i in 0..60 { g.step() }
+    let hurt = g.ents[a].hp + g.ents[b].hp
+    assert hurt < g.ents[a].maxhp + g.ents[b].maxhp
+    assert g.command(15, TRUCE, 0, 0, []) == 0
+    for _i in 0..TRUCE_TIME - 10 { g.step() }
+    assert g.stance == TRUCE && g.ents[a].hp + g.ents[b].hp == hurt
+    // Nobody can be told to break it by accident.
+    assert g.command(1, 0, 0, b.to_i32(), [a.to_u32()]) == 12
+    for _i in 0..400 { g.step() }
+    assert g.stance == WAR && g.ents[a].hp + g.ents[b].hp < hurt
+}
+
+test "a stronger rival refuses until gifts win them over, and does not forget a broken word" {
+    let (g, a, _) = face_off()
+    g.kill(a)
+    assert g.command(15, TRUCE, 0, 0, []) == 13
+    g.players[0].gold = 1000
+    for _i in 0..2 { assert g.command(17, 2, 0, 0, []) == 0 }
+    assert g.players[0].gold == 800 && g.command(15, FRIENDS, 0, 0, []) == 13
+    assert g.command(15, TRUCE, 0, 0, []) == 0
+    for _i in 0..3 { assert g.command(17, 2, 0, 0, []) == 0 }
+    assert g.command(15, FRIENDS, 0, 0, []) == 0
+    assert g.command(15, WAR, 0, 0, []) == 0
+    for _i in 0..5 { assert g.command(17, 2, 0, 0, []) == 0 }
+    assert g.command(15, TRUCE, 0, 0, []) == 13
+}
+
+test "trade needs peace, moves goods both ways and pays friends better" {
+    let (g, _, _) = face_off()
+    g.players[0].wood = 500
+    g.players[0].gold = 0
+    g.players[1].wood = 0
+    g.players[1].gold = 200
+    assert g.command(16, 1, 2, 1, []) == 15
+    assert g.command(15, TRUCE, 0, 0, []) == 0
+    assert g.command(16, 1, 2, 2, []) == 0
+    assert g.players[0].wood == 300 && g.players[0].gold == 120 && g.players[1].wood == 200 && g.players[1].gold == 80
+    assert g.command(16, 1, 2, 1, []) == 14
+    assert g.command(16, 1, 2, 4, []) == 2
+    g.goodwill = 60
+    g.players[1].gold = 200
+    assert g.command(15, FRIENDS, 0, 0, []) == 0
+    assert g.command(16, 1, 2, 1, []) == 0
+    assert g.players[0].gold == 200
+}
+
+test "a new balloon circles its own Town Centre before it goes scouting" {
+    let (g, town) = workshop(5)
+    let b = g.spawn(BALLOON, BRITISH, 16.0, N.to_f32() - 12.0)
+    let c = g.ents[town]
+    let round: [bool; 4] = [false, false, false, false]
+    for i in 0..PARADE {
+        g.step()
+        let e = g.ents[b]
+        if i > 100 {
+            let d = dist(e.x, e.y, c.x, c.y)
+            assert d < 9.0
+            round[(if e.x > c.x { 1u64 } else { 0u64 }) + (if e.y > c.y { 2u64 } else { 0u64 })] = true
+        }
+    }
+    assert round[0] && round[1] && round[2] && round[3]
+    let far: f32 = 0.0
+    for _i in 0..900 {
+        g.step()
+        far = std.f32.max(far, dist(g.ents[b].x, g.ents[b].y, c.x, c.y))
+    }
+    assert far > 14.0
+}
