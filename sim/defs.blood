@@ -153,6 +153,9 @@ pub fn is_bow(k: u32) -> bool { k == SLINGER || k == ARCHER }
 
 /// Balloons a side may launch in one match. Losing one does not earn another.
 pub const BALLOONS: i32 = 2
+/// A new balloon first shows itself off round the Town Centre: for how many ticks, and how far out.
+pub const PARADE: i32 = 700
+pub const PARADE_RING: f32 = 4.5
 /// The spy hits what he aims at once in this many tries.
 pub const SPY_AIM: i32 = 5
 /// How sharply a balloon turns towards its goal each tick, and how hard the wind shoves it sideways.

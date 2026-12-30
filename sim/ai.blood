@@ -136,7 +136,7 @@ pub fn Game.think(mut g: Game, o: u32) {
         let raiders: i32 = 0
         for id in g.live {
             let e = g.ents[id]
-            if e.owner != o && e.alive && is_army(e.kind) && dist(e.x, e.y, hx, hy) < 11.0 { raiders += 1 }
+            if g.at_war() && e.owner != o && e.alive && is_army(e.kind) && dist(e.x, e.y, hx, hy) < 11.0 { raiders += 1 }
         }
         if raiders >= 3 {
             // Only some of them: with everyone indoors the town would starve.
@@ -307,13 +307,13 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
     let hx = g.ais[o].hx
     let hy = g.ais[o].hy
     let p = g.players[o]
-    let under_attack = g.tick - p.alarm_tick < 160 && dist(p.alarm_x, p.alarm_y, hx, hy) < 24.0
+    let under_attack = g.at_war() && g.tick - p.alarm_tick < 160 && dist(p.alarm_x, p.alarm_y, hx, hy) < 24.0
     // The nearest enemy building to home is the front line.
     let front: u64 = 0
     let bd: f32 = 9999.0
     for id in g.live {
         let e = g.ents[id]
-        if e.owner == o || !e.alive || !is_building(e.kind) || e.kind == FARM { continue }
+        if !g.at_war() || e.owner == o || !e.alive || !is_building(e.kind) || e.kind == FARM { continue }
         let d = dist(e.x, e.y, hx, hy)
         if d < bd {
             bd = d

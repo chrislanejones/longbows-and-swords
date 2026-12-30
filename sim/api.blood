@@ -24,6 +24,8 @@ pub fn game_step(h: u64, n: u32) -> i32 {
 }
 
 /// The player's resources, population and age, the result (1 the British won, 2 the French), and the rival's tallies, plus the end-of-game tallies.
+/// From 29: terms with the rival, ticks of peace left, goodwill, their food, wood and gold (-1 in war: nobody tells an enemy),
+/// the best terms they would agree to, and what they give for 100.
 @export("game_info")
 pub fn game_info(h: u64, mut out: [i32]) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
@@ -46,16 +48,20 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         if e.kind == TOWN { town = 1 }
         if g.queues[id].contains(AGE_UP) { ageing = 1 }
     }
-    let row: [i32; 29] = [
+    let calm = !g.at_war()
+    let row: [i32; 37] = [
         g.tick, p.food, p.wood, p.gold, p.pop, p.cap, if p.feudal { 1 } else { 0 }, g.over,
         idle, g.res_ver, if f.feudal { 1 } else { 0 }, p.kills, p.lost, foes, army, ageing,
         p.razed, p.trained, p.gathered, f.razed, f.trained, f.gathered, mill, f.pop, town, if g.rung { 1 } else { 0 },
         if g.yielded { 1 } else { 0 }, if p.ruin > HOLD_OUT / 2 { 1 } else { 0 },
         BALLOONS - p.balloons,
+        g.stance, if calm { g.peace_end - g.tick } else { 0 }, g.goodwill,
+        if calm { f.food } else { -1 }, if calm { f.wood } else { -1 }, if calm { f.gold } else { -1 },
+        g.terms(), g.price(),
     ]
-    for i in 0..std.num.min(29u64, out.len()) { out[i] = row[i] }
+    for i in 0..std.num.min(37u64, out.len()) { out[i] = row[i] }
     std.hot.box_put<Game>(h, move g)
-    29
+    37
 }
 
 fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
@@ -253,7 +259,9 @@ pub fn game_stats(kind: u32, owner: u32, mut out: [i32]) -> u32 {
 /// 5 train (a = kind), 6 cancel queue slot a, 7 rally (c = target id), 8 delete,
 /// 9 garrison (c = building id), 10 send a building's garrison back to work,
 /// 11 mark a block of houses (a = houses per side, tile b,c) and build it, 12 clear the block marked at tile b,c,
-/// 13 ring the town bell (everyone in, or back to work), 14 forfeit the match.
+/// 13 ring the town bell (everyone in, or back to work), 14 forfeit the match,
+/// 15 ask the rival for terms (a = 0 war, 1 truce, 2 friends), 16 trade (a = resource given, b = wanted, c = hundreds),
+/// 17 send 100 of resource a as a gift.
 @export("game_command")
 pub fn game_command(h: u64, op: u32, a: i32, b: i32, c: i32, ids: [u32]) -> i32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return -1 }
@@ -270,6 +278,9 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         g.update_fog()
         return 0
     }
+    if op == 15 { return g.ask_for(a) }
+    if op == 16 { return g.trade(a, b, c) }
+    if op == 17 { return g.gift(a) }
     let mine: Vec<u64> = []
     for raw in ids {
         let id = raw.to_u64()
@@ -352,6 +363,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
     let x = clampf(a.to_f32() / 256.0, 0.1, limit)
     let y = clampf(b.to_f32() / 256.0, 0.1, limit)
     let t: u64 = if c > 0 && g.alive(c.to_u64()) { c.to_u64() } else { 0 }
+    if op == 1 && t != 0 && g.ents[t].owner == 1 - g.me && !g.at_war() { return 12 }
     let side: i32 = 1
     while side * side < mine.len().to_i32() { side += 1 }
     let k: i32 = 0
@@ -382,7 +394,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         if t != 0 && op == 1 {
             let o = g.ents[t]
             // Those who cannot reach a balloon just walk to where it hangs.
-            if o.owner == 1 - g.me && can_hit(e.kind, o.kind) {
+            if o.owner == 1 - g.me && g.at_war() && can_hit(e.kind, o.kind) {
                 g.order_attack(id, t)
                 continue
             }
