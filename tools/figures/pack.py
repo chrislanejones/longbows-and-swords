@@ -35,15 +35,15 @@ def one(s):
         items = [((a, f, d), im) for a in anims for _, f, d, im in frames(f'{raw}/{s}.{a}.raw')]
         out[f'{s}-{group}'] = sheet(f'{s}-{group}', items, 2048 if s[0] == 'v' else 1536, SCALE)
     return out
-def beasts(s): # stag and doe in eight facings, with their own shadows; the goat's mill in 128 steps
-    if s == 'goatmill': return {s: sheet(s, [((f,), im) for _, f, _, im in frames(f'{raw}/{s}.0.raw')], 2048, SCALE, 'nature')}
+def beasts(s): # stag and doe in eight facings, with their own shadows; the goat's mill in 128 steps, the balloon in 64
+    if s in ('goatmill', 'balloonb', 'balloonf'): return {s: sheet(s, [((f,), im) for _, f, _, im in frames(f'{raw}/{s}.0.raw')], 2048, SCALE, 'nature')}
     return {s: sheet(s, [((a, f, d), im) for a in range(4) if os.path.exists(f'{raw}/{s}.{a}.raw') for _, f, d, im in frames(f'{raw}/{s}.{a}.raw')], 2048, SCALE, 'nature')}
 if __name__ == '__main__':
     os.makedirs(web + '/art/nature', exist_ok=True)
     from multiprocessing import Pool
     with Pool(4) as pool:
         for o in pool.map(one, sets): meta['sheets'].update(o)
-        for o in pool.map(beasts, [s for s in ('stag', 'doe', 'goatmill', 'dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat') if os.path.exists(f'{raw}/{s}.0.raw')]): meta['beasts'].update(o)
+        for o in pool.map(beasts, [s for s in ('stag', 'doe', 'goatmill', 'dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat', 'balloonb', 'balloonf') if os.path.exists(f'{raw}/{s}.0.raw')]): meta['beasts'].update(o)
     sets = sorted({k.split('-')[0] for k in meta['sheets'] if '-' in k})  # everyone, whether rendered this time or not
     if all(os.path.exists(f'{raw}/{s}.p.raw') for s in sets):
         meta['sets'] = sets; meta['sheets']['portraits'] = sheet('portraits', [((i,), next(frames(f'{raw}/{s}.p.raw'))[3]) for i, s in enumerate(sets)], 2048, 10)

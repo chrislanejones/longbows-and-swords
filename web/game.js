@@ -221,8 +221,9 @@ const maskG = sheet(), bodyG = sheet(), inkG = sheet(), veilG = sheet(), mask = 
 const AROUND = [[1, 0], [.7, .7], [0, 1], [-.7, .7], [-1, 0], [-.7, -.7], [0, -1], [.7, -.7]];
 const LINE = [['#ff8f7c', '#ffe3d6'], ['#8fbcff', '#e2edff'], ['#ffe9a8', '#fff6d8']]; // British, French, wild: plain, and when selected
 const bob = e => LIFT + Math.sin(clock / 900 + e.id) * 4;
+const spin = e => clock / 700 + e.id * 23; // it turns slowly on its ropes, once in three quarters of a minute
 function drawBalloon(e, x, y) {
-  g.save(); g.translate(x, y - bob(e)); g.rotate(Math.sin(clock / 1300 + e.id * 2) * .05); Art.put(g, Art.balloon(Math.min(1, e.owner)), 0, 0); g.restore();
+  g.save(); g.translate(x, y - bob(e)); g.rotate(Math.sin(clock / 1300 + e.id * 2) * .035); Art.flight(g, Math.min(1, e.owner), spin(e), clock + e.id * 330); g.restore();
 }
 const covers = (t, e) => t === 1 ? e.built && look(e) : t === 5 ? e.s : t === 2 && e.kind === K.TREE && Art.tree(e.v);
 // Gives, for the last thing in front of each hidden unit, the slots to draw once that thing is there.
@@ -256,7 +257,7 @@ function outlines(items) {
 const glowA = document.createElement('canvas'), glowB = document.createElement('canvas'); let glowKey = [];
 function glow(t, colour, strong) {
   const d = drawn.find(d => d[2] === t || (d[2].id === t.id && t.id && d[1] < 5 && d[1] !== 3)); if (!d) return; const [, type, e, x0, y0] = d; let s, x = x0, y = y0, flip = false;
-  if (type === 0) { if (e.kind === K.FLY) { s = Art.balloon(Math.min(1, e.owner)); y -= bob(e); } else { s = unitSprite(e); flip = e.flip; } }
+  if (type === 0) { if (e.kind === K.FLY) { s = Art.balloon(Math.min(1, e.owner), spin(e)); y -= bob(e); } else { s = unitSprite(e); flip = e.flip; } }
   else if (type === 4) s = deerSprite(e); else if (type === 6) s = e; else if (type === 1) { if (!e.built) return plot(e.x, e.y, e.size, colour); s = look(e); }
   else if (e.kind === K.TREE) { s = Art.tree(e.v); x += leanOf(e.v); } else s = e.kind === K.GOLD ? Art.gold(e.v) : Art.bush(e.v);
   if (!Art.here(s)) return; const k = Math.min(2.5, 700 / Math.max(s.w, s.h)), w = Math.ceil((s.w + 10) * k), h = Math.ceil((s.h + 10) * k);
@@ -377,7 +378,7 @@ function draw(dt) {
     const wx = e.px + (e.x - e.px) * al, wy = e.py + (e.y - e.py) * al, x = sx(wx, wy), y = sy(wx, wy); if (!vis(x, y)) continue;
     if (e.kind === K.FARM) { if (e.owner === 1) plot(e.x, e.y, 2.94, 'rgba(60,100,220,.7)'); if (sel.has(e.id)) plot(e.x, e.y, 3, teamRing(e.owner)); if (!e.built) { Art.put(g, Art.farm(0), x, y); if (e.prog) bar(x, y - 10, 40, e.prog / 1000, '#e6c65e'); } else Art.put(g, Art.farm(1 + Math.min(3, (250 - e.amount) / 45 | 0) || 1), x, y); continue; }
     if (e.size) { const s = look(e).shadow; g.globalAlpha = .5; Art.put(g, s, x, y); g.globalAlpha = 1; }
-    if (e.kind === K.FLY) { if (sel.has(e.id)) ring(x, y, 15, teamRing(e.owner)); Art.blob(g, x, y, 17, 8, 'rgba(16,12,8,.32)'); items.push([1e6 + wx + wy, 0, e, x, y]); continue; } // over everything else
+    if (e.kind === K.FLY) { if (sel.has(e.id)) ring(x, y, 18, teamRing(e.owner)); Art.blob(g, x, y, 25, 12, 'rgba(16,12,8,.32)'); items.push([1e6 + wx + wy, 0, e, x, y]); continue; } // over everything else
     items.push([wx + wy, e.kind === K.DEER ? 4 : e.size ? 1 : 0, e, x, y]);
   }
   if (Pets.count) Pets.each(clock, (p, kind, pace, f, dir) => { if (fog[(p.y | 0) * N + (p.x | 0)] !== 2 && playing) return; const x = sx(p.x, p.y), y = sy(p.x, p.y); if (vis(x, y)) items.push([p.x + p.y, 6, Art.pet(kind, pace, f, dir), x, y]); });
@@ -414,7 +415,7 @@ function draw(dt) {
     else if (e.t === 'bit') { // up, over, and still where it lands
       const s = (clock - e.at) / 1000, end = (e.up + Math.sqrt(e.up * e.up + 520 * e.from)) / 260, q = Math.min(s, end), h = Math.max(0, e.from + e.up * q - 130 * q * q); g.save(); g.globalAlpha = Math.min(1, (1 - u) * 3); g.translate(x + e.vx * q, y + e.vy * q - h); g.rotate(e.spin * q); g.fillStyle = e.c; g.fillRect(-e.w / 2, -1, e.w, 2); g.restore(); }
     else if (e.t === 'drop') { const s = u * e.life / 1000; g.globalAlpha = 1 - u * u; Art.blob(g, x + e.vx * s, y + e.vy * s - Math.max(0, 17 + e.up * s - 110 * s * s), e.r, e.r, '#8c1414'); g.globalAlpha = 1; }
-    else if (e.t === 'crash') { g.save(); g.translate(x, y - LIFT * (1 - u * u)); g.rotate(u * u * .7); g.scale(1 - u * .35, 1 - u * .3); g.globalAlpha = u > .85 ? (1 - u) / .15 : 1; Art.put(g, Art.balloon(e.o), 0, 0); g.restore(); }
+    else if (e.t === 'crash') { g.save(); g.translate(x, y - LIFT * (1 - u * u)); g.rotate(u * u * .7); g.scale(1 - u * .35, 1 - u * .3); g.globalAlpha = u > .85 ? (1 - u) / .15 : 1; Art.put(g, Art.balloon(e.o, u * 40), 0, 0); g.restore(); }
     else if (e.t === 'spark') { const X = x + e.dx + Math.sin(u * 6 + e.dx) * 2, Y = y - 8 - e.up - u * 20; g.globalAlpha = Math.sin(u * Math.PI); Art.seg(g, [X - 2.6, Y], [X + 2.6, Y], '#ffe9a0', 1.5); Art.seg(g, [X, Y - 3.4], [X, Y + 3.4], '#fffbe6', 1.5); g.globalAlpha = 1; }
     else if (e.t === 'beat') { g.globalAlpha = (1 - u) * .5; ring(x, y, 12 + u * 120, '#ffe07a'); g.globalAlpha = 1; }
     else if (e.t === 'note') { g.globalAlpha = Math.min(1, (1 - u) * 2); g.font = '700 15px serif'; g.textAlign = 'center'; g.fillStyle = '#2f1c0b'; const X = x + Math.sin(e.s + u * 5) * 9, Y = y - 44 - u * 26; g.fillText(e.v, X + 1, Y + 1); g.fillStyle = '#ffe9a0'; g.fillText(e.v, X, Y); g.globalAlpha = 1; }
@@ -429,7 +430,7 @@ function draw(dt) {
   }
   // bars, rally flags
   for (const [, t, e, x, y] of items) if (t < 2 || t === 4) {
-    const s = sel.has(e.id), tall = e.size ? topOf(e) + 12 : e.kind === K.FLY ? bob(e) + 124 : 40;
+    const s = sel.has(e.id), tall = e.size ? topOf(e) + 12 : e.kind === K.FLY ? bob(e) + 154 : 40;
     if (t !== 4 && (s || (e.built && e.hp < e.maxhp && (e.size || e.hp < e.maxhp * .99)))) bar(x, y - tall, e.size ? e.size * 18 : 20, e.hp / e.maxhp);
     if (!e.built) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#e6c65e'); else if (e.size && e.owner === me && e.q) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#8fc4e6');
     if (e.size && e.owner === me && e.built && e.carry) garrisonFlag(x - e.size * 20, y - tall * .5, e.carry);
@@ -508,7 +509,7 @@ function standing(px, py, onlyBuildings) {
 function nearest(px, py, want) {
   const [wx, wy] = under(px, py); let best = null, score = 1e9, out = 0;
   for (const [, t, e, x, y] of drawn) {
-    if ((t !== 0 && t !== 2 && t !== 4) || !want(e, t)) continue; const fly = e.kind === K.FLY, [w, h, mid] = fly ? [30, 63, LIFT + 55] : t === 4 ? [17, 17, 13] : t === 2 ? [26, 14, 8] : [10, 20, 16], a = Math.abs(wx - x) / w, b = Math.abs(y - mid - wy) / h, o = Math.hypot(Math.max(0, a - 1) * w, Math.max(0, b - 1) * h), q = o * 3 + Math.hypot(a, b);
+    if ((t !== 0 && t !== 2 && t !== 4) || !want(e, t)) continue; const fly = e.kind === K.FLY, [w, h, mid] = fly ? [38, 78, LIFT + 72] : t === 4 ? [17, 17, 13] : t === 2 ? [26, 14, 8] : [10, 20, 16], a = Math.abs(wx - x) / w, b = Math.abs(y - mid - wy) / h, o = Math.hypot(Math.max(0, a - 1) * w, Math.max(0, b - 1) * h), q = o * 3 + Math.hypot(a, b);
     if (q < score) { score = q; best = e; out = o; }
   }
   return [best, out];
@@ -638,7 +639,7 @@ function lift(e) {
   }
   if (!d.box) return tap(e.clientX, e.clientY, e.shiftKey);
   const [a, b] = [Math.min(d.x0, d.x), Math.max(d.x0, d.x)], [c, f] = [Math.min(d.y0, d.y), Math.max(d.y0, d.y)];
-  const inBox = drawn.filter(q => { if (q[1] > 0 || q[2].owner !== me) return false; const x = (q[3] - cam.x) * cam.z + W / 2, y = (q[4] - (q[2].kind === K.FLY ? LIFT + 60 : 14) - cam.y) * cam.z + viewMid(); return x > a && x < b && y > c && y < f; }).map(q => q[2]);
+  const inBox = drawn.filter(q => { if (q[1] > 0 || q[2].owner !== me) return false; const x = (q[3] - cam.x) * cam.z + W / 2, y = (q[4] - (q[2].kind === K.FLY ? LIFT + 72 : 14) - cam.y) * cam.z + viewMid(); return x > a && x < b && y > c && y < f; }).map(q => q[2]);
   const army = inBox.filter(u => u.kind > 1 && u.kind !== K.FLY); choose((army.length ? army : inBox).map(u => u.id), e.shiftKey); // soldiers win over villagers, as ever
 }
 const accepts = k => k === K.TOWN || (k >= K.MILL && k <= K.MINE);
@@ -695,7 +696,7 @@ function icon(c, k, o, w, h, look = 0) {
     q.save(); q.translate(k === 'garrison' ? 14 : 18, h * .95); q.scale(k === 'garrison' ? .8 : -.8, .8); Art.put(q, Art.portrait(1, o, 0), 0, 0); q.restore(); return;
   }
   if (k === 'stop') { q.fillStyle = '#c94a35'; q.beginPath(); for (let i = 0; i < 8; i++) q.lineTo(w / 2 + Math.cos((i + .5) * .7854) * h * .34, h / 2 + Math.sin((i + .5) * .7854) * h * .34); q.fill(); return; }
-  if (k === K.FLY) { const z = h / 128; q.translate(w / 2, h * .97); q.scale(z, z); Art.put(q, Art.balloon(o), 0, 0); return; }
+  if (k === K.FLY) { const z = h / 168; q.translate(w / 2, h * .93); q.scale(z, z); Art.flight(q, o, 3, 0); return; }
   const big = k >= 10, s = k === K.FARM ? Art.farm(4) : k === K.TREE ? Art.tree(look) : k === K.GOLD ? Art.gold(0) : k === K.BUSH ? Art.bush(0) : k === K.DEER ? Art.deer(look % 5 < 2, 0, 0, 1) : isHome(k) ? Art.house(k === K.FLATS ? 'tall' : 0, o) : big ? Art.building(k, o) : Art.portrait(k, o, look);
   const n = big && k < 20 ? STATS[k].size : 0;
   const top = k === K.FARM ? 61 : n ? Art.HEIGHT[k] : k === K.TREE ? Art.treeHeight(look) : k === K.DEER ? 44 : k >= 21 ? 26 : k >= 10 ? 35 : k === K.ARCH || k === K.FRIAR ? 42 : k === K.KNIGHT ? 44 : k === K.DRUM ? 47 : 39;
@@ -866,23 +867,22 @@ function frame(now) {
 }
 function demo() { me = 0; fresh(true); X.game_step(H, 6200); read(); X.game_events(H, buf, 6400); fogA.fill(0); cam.z = innerWidth < 760 ? .8 : 1.3; lookAt(HOME, N - HOME); }
 $('keys').innerHTML = $('keys2').innerHTML = (matchMedia('(pointer:coarse)').matches ? [['Tap', 'select, then tap a target'], ['Double-tap', 'all of one kind'], ['Drag', 'move the view'], ['Pinch', 'zoom']] : [['Drag', 'select a group'], ['Right-click', 'move, gather, build, attack'], ['Right-click, nobody selected', 'go to that spot; hold and drag to pull the map'], ['Arrow keys', 'move the view'], ['Wheel', 'zoom'], ['idle,army', 'idle villager, whole army'], ['Ctrl+1 to 9', 'make a group'], ['pause', 'pause'], ['Esc', 'menu']]).map(([a, b]) => `<li><b${/^(idle,army|pause)$/.test(a) ? ` data-keys="${a}"` : ''}>${a}</b> ${b}</li>`).join('');
-const sides = [$('go0'), $('go1')];
+// The start screen deals two pairs of cards: first the maps, then the nations. A nation's card begins the battle.
+const sides = [$('go0'), $('go1')], lands = [$('land0'), $('land1')];
 sides.forEach((b, i) => { b.disabled = true; b.onclick = () => begin(i); });
-const lands = [...document.querySelectorAll('input[name=land]')];
-lands.forEach((b, i) => { b.checked = i === land; b.onchange = () => { land = i; }; });
-// A small picture of each map, taken from a real one. The lie of the land differs a little every battle.
-function sketch(which) {
-  const h = X.game_new(5, 0, 0, which); X.game_map(h, 0, mapBuf, N * N); const t = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(), m = X.game_resources(h, buf, 100000), r = i32(buf, m * 4);
-  const px = [...t].map(v => SOIL[v]); for (let i = 0; i < m; i++) if (r[i * 4 + 1] === K.TREE) px[r[i * 4 + 3] * N + r[i * 4 + 2]] = [58, 92, 40]; X.game_free(h);
-  const flat = document.createElement('canvas'); flat.width = flat.height = N; const f = flat.getContext('2d'), I = f.createImageData(N, N); px.forEach((c, i) => I.data.set([...c, 255], i * 4)); f.putImageData(I, 0, 0);
-  const c = $('land' + which), q = c.getContext('2d'), s = c.width / (2 * N); q.setTransform(s, s / 2, -s, s / 2, c.width / 2, 0); q.drawImage(flat, 0, 0);
-  [[HOME, N - HOME, '#ff4a4a'], [N - HOME, HOME, '#5b8cff']].forEach(([x, y, col]) => { q.fillStyle = '#1c1007'; q.fillRect(x - 5, y - 5, 10, 10); q.fillStyle = col; q.fillRect(x - 4, y - 4, 8, 8); });
+lands.forEach((b, i) => { b.onclick = () => { land = i; deal(1); $('ask').focus(); }; });
+function deal(step) {
+  $('lands').hidden = step > 0; $('sides').hidden = $('backmap').hidden = !step; $('ask').textContent = step ? 'Choose your nation' : 'Choose your map'; if (step) $('carry').hidden = true; else Menu.carry();
+  document.querySelectorAll('#steps li').forEach((l, i) => i === step ? l.setAttribute('aria-current', 'step') : l.removeAttribute('aria-current')); $('start').scrollTop = 0;
 }
+$('backmap').onclick = () => { deal(0); lands[land].focus(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('start').hidden && !$('sides').hidden && !(window.Turn && Turn.shown)) { e.stopPropagation(); $('backmap').onclick(); } });
+$('howto').onclick = () => { const open = $('help').hidden; $('help').hidden = !open; $('howto').setAttribute('aria-expanded', open); if (open) $('help').scrollIntoView({ block: 'nearest' }); };
 // Every battle starts with the same questions: which map, and which side?
-function leave() { const was = me; broken = playing = false; pause(false); $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = 'hidden'; demo(); $('start').hidden = false; Menu.carry(); sides[was].focus(); }
+function leave() { broken = playing = false; pause(false); $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = 'hidden'; demo(); $('start').hidden = false; deal(0); lands[land].focus(); }
 $('again').onclick = leave;
 document.querySelectorAll('.arm').forEach(c => arms(c, +c.dataset.c)); $('top').style.visibility = $('bar').style.visibility = 'hidden';
-Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { Art.rest(); mod = m; resize(); Cursor.dress(); demo(); sketch(0); sketch(1); sides.forEach(b => b.disabled = false); requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get ground() { return ground; }, get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing, hover, beasts, terrain }; }, aimed, pick, intent, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; }).catch(err => {
+Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { Art.rest(); mod = m; resize(); Cursor.dress(); demo(); sides.forEach(b => b.disabled = false); requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get ground() { return ground; }, get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing, hover, beasts, terrain }; }, aimed, pick, intent, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; }).catch(err => {
   console.error(err);
   $('ask').textContent = 'Could not load the game. Check the web folder and reload.';
 });
@@ -894,7 +894,7 @@ window.match = {
   // Orders to the rival's court: 15 terms, 16 trade, 17 gifts. 0 when it is done.
   order(op, a, b = 0, c = 0) { const r = command(op, a, b, c, []); read(); refresh(); return r; },
   save: () => ({ mem: X.memory.buffer.slice(0), H, buf, small, mapBuf, idBuf, seed, land, me, timber, terms, cam: { ...cam }, groups, rallies: [...rallies], line: match.line }),
-  load(old) { land = old.land; lands.forEach((b, i) => { b.checked = i === land; }); begin(old.me, false, old); },
+  load(old) { land = old.land; begin(old.me, false, old); },
   get info() { return info; }, get us() { return NATION[me]; }, get foe() { return NATION[1 - me]; }, arms: c => arms(c, 1 - me),
   pause, leave, restart: () => begin(me, true), resign() { command(14, 0, 0, 0, []); after(); },
   speed(v) { speed = v; }, scroll(v) { pace = v; }, edges(v) { edges = v; },
