@@ -1429,13 +1429,13 @@ pub fn Game.plan_at(g: Game, x: i32, y: i32) -> i32 {
 /// 0 ok, 1-3 short of food/wood/gold, 6 needs the Feudal Age, 7 queue full, 9 already done, 11 no balloons left.
 pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     let e = g.ents[b]
-    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || kind == BALLOON || kind == FRIAR)) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind))
+    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || kind == BALLOON || kind == FRIAR)) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind))
     if !e.alive || !e.built || !fits { return 5 }
     // Each age trains its own soldiers.
-    if kind == SWORDSMAN || kind == ARCHER || kind == KNIGHT {
+    if kind == SWORDSMAN || kind == ARCHER || kind == KNIGHT || kind == HORSE_ARCHER || kind == HORSEMAN {
         if !g.players[e.owner].feudal { return 6 }
     }
-    if (kind == AXEMAN || kind == SLINGER) && g.players[e.owner].feudal { return 9 }
+    if (kind == AXEMAN || kind == SLINGER || kind == RIDER) && g.players[e.owner].feudal { return 9 }
     if kind == AGE_UP {
         if g.players[e.owner].feudal { return 9 }
         for t in g.live {

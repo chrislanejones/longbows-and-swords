@@ -910,3 +910,35 @@ test "a new balloon circles its own Town Centre before it goes scouting" {
     }
     assert far > 14.0
 }
+
+test "each age rides out from the stable, and the light rider takes up the sword" {
+    assert blows(HORSEMAN, SWORDSMAN) < blows(SWORDSMAN, HORSEMAN)
+    assert blows(KNIGHT, HORSEMAN) < blows(HORSEMAN, KNIGHT)
+    assert damage(RIDER, ARCHER, BRITISH) > damage(RIDER, SWORDSMAN, BRITISH)
+    assert damage(HORSEMAN, BARRACKS, BRITISH) < damage(SWORDSMAN, BARRACKS, BRITISH)
+    let (g, town) = workshop(5)
+    g.players[0].food = 2000
+    g.players[0].wood = 2000
+    g.players[0].gold = 2000
+    let s = g.place(STABLE, BRITISH, 22, 54)
+    let r = g.place(RANGE, BRITISH, 28, 54)
+    assert g.enqueue(town, RIDER) == 5 && g.enqueue(r, HORSE_ARCHER) == 5 && g.enqueue(s, ARCHER) == 5
+    assert g.enqueue(s, HORSEMAN) == 6 && g.enqueue(s, HORSE_ARCHER) == 6
+    assert g.enqueue(s, RIDER) == 0
+    let a = g.spawn(RIDER, BRITISH, 40.0, 40.0)
+    g.ents[a].hp -= 10
+    g.reach_second_age(BRITISH)
+    assert g.ents[a].kind == HORSEMAN && g.ents[a].hp == g.ents[a].maxhp - 10 && g.queues[s][0] == HORSEMAN
+    assert g.enqueue(s, RIDER) == 9
+    assert g.enqueue(s, HORSE_ARCHER) == 0 && g.enqueue(s, HORSEMAN) == 0
+}
+
+test "a rider leaves everyone on foot behind" {
+    let (g, _) = workshop(5)
+    let a = g.spawn(RIDER, BRITISH, 40.0, 40.0)
+    let b = g.spawn(AXEMAN, BRITISH, 40.0, 42.0)
+    g.order_move(a, 52.0, 40.0)
+    g.order_move(b, 52.0, 42.0)
+    for _i in 0..90 { g.step() }
+    assert g.ents[a].x - 40.0 > (g.ents[b].x - 40.0) * 1.3
+}

@@ -30,8 +30,10 @@ Open `web/index.html` in a browser. No server needed.
   settings (sound, keys, game speed, scrolling), plus diplomacy, trade and scores. Settings are remembered. **P** pauses without the menu.
 - **Models** shows every person, building, animal, tree and rock on a turntable. So does a click on a portrait.
 - First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade:
-  axemen become swordsmen and slingers become archers. Longbows reach further; crossbows hit harder but reload slower.
+  axemen become swordsmen, slingers become archers and light riders become mounted swordsmen. Longbows reach further; crossbows hit harder but reload slower.
 - Knights join the barracks in the Second Age: plate armour and a two-handed sword, slow and dear, but the best fighter there is.
+- The **Stable** trains cavalry: light riders with a spear in the First Age, who become mounted swordsmen in the Second, when horse
+  archers join them. All are quick and run archers down, and none is any good against buildings.
 - Drummers (barracks) and friars (Town Centre) march with the army but strike nobody. Soldiers near a drummer strike a quarter
   faster in battle. Friars heal whoever is hurt nearby. On attack-move both stop by the fight instead of walking through it.
 - Every Town Centre has a dog, which barks at strangers, and hens, which run from everyone. They are for looks only.
@@ -40,7 +42,7 @@ Open `web/index.html` in a browser. No server needed.
 - The pointer shows what the right button will do, and lights up and names what it will do it to. A near miss still counts.
 - With nobody selected, right-click to go to that spot, or hold the right button and drag to pull the map along.
 - Whoever stands behind a tree or a building shows through it, outlined in their side's colour.
-- Villagers can garrison the Town Centre (15), barracks and archery range (10 each). From inside they throw rocks,
+- Villagers can garrison the Town Centre (15), barracks, archery range and stable (10 each). From inside they throw rocks,
   or shoot arrows in the Second Age. The computer does the same when raided.
 - Houses hold 5. Mark out a block from 3 × 3 up to 9 × 9 and villagers build it house by house, with cobbled alleys
   between. Trees in the way are cleared first. Roads run from each block and building to the Town Centre.

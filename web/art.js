@@ -103,7 +103,7 @@ const Art = (() => {
 
   // ---- buildings: rendered from 3D models by tools/figures, one sheet for each side and stage ----
   // stage: 0 a tenth built, 1 half built, 2 finished, 3 a tenth destroyed, 4 half destroyed, 5 burnt out, 6 rubble.
-  const NAMES = { 10: 'town', 12: 'mill', 13: 'lumber', 14: 'mine', 16: 'barr', 17: 'range' }, stages = new Map();
+  const NAMES = { 10: 'town', 12: 'mill', 13: 'lumber', 14: 'mine', 16: 'barr', 17: 'range', 19: 'stable' }, stages = new Map();
   function structure(name, civ, stage) {
     const key = name + '.' + (civ ? 'f' : 'b') + '.' + stage; let f = stages.get(key); if (f) return f;
     const [file, x, y, w, h, ox, oy, sx, sy, sw, sh, sox, soy, fires, flags, flues] = BUILDINGS.at[key], k = BUILDINGS.scale;
@@ -163,7 +163,7 @@ const Art = (() => {
   function frameOf(name, n, scale) {
     const key = name + n, s = need('people/' + name); let f = figures.get(key); if (f) return f;
     const [x, y, w, h, ox, oy] = PEOPLE.sheets[name].slice(n * 6, n * 6 + 6);
-    f = { img: s, x, y, pw: w, ph: h, w: w / scale, h: h / scale, ox: ox / scale, oy: oy / scale }; figures.set(key, f); return f;
+    f = { img: s, x, y, pw: w, ph: h, w: w / scale, h: h / scale, ox: ox / scale, oy: oy / scale, bare: /^s2\d/.test(name) }; figures.set(key, f); return f;
   }
   // The French have four of the eight villagers, so that each side needs fewer pictures.
   const setOf = (kind, civ, look) => kind === 1 ? `v${civ ? 4 + look % 4 : look % 6}${civ ? 'f' : 'b'}` : `s${kind}${civ ? 'f' : 'b'}`;
