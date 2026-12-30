@@ -51,7 +51,7 @@ function command(op, a, b, c, ids) {
 
 // ---- state mirrored from the sim ----
 let info = new Int32Array(29), gone = [], ents = new Map(), list = [], res = [], resVer = -1, resAt = new Map(), shots = [], spots = [], fells = new Set(), planN = 1, fog = new Uint8Array(N * N), terrain, ground;
-let sel = new Set(), groups = {}, placing = 0, aiming = false, playing = false, paused = false, speed = 1, over = false, acc = 0, seed = 1, cam = { x: 0, y: 0, z: 1 }, alarmAt = null, clock = 0, asking = false, asked = false;
+let sel = new Set(), groups = {}, placing = 0, aiming = false, playing = false, paused = false, speed = 1, over = false, acc = 0, seed = 1, cam = { x: 0, y: 0, z: 1 }, alarmAt = null, clock = 0, asking = false, asked = false, held = false, pace = 1, edges = true; // held: the menu is open
 let fx = [];
 const fogA = new Float32Array(N * N).fill(1);
 
@@ -63,7 +63,7 @@ function foodJob(e, now) {
 }
 const lookOf = id => (id * 5 + (id >> 3)) % 8; // who a villager is; odd ones are women
 function read() {
-  X.game_info(H, small, 29); info = i32(small, 29).slice();
+  X.game_info(H, small, 37); info = i32(small, 37).slice();
   const n = X.game_ents(H, buf, 100000), v = i32(buf, n * STRIDE), next = new Map(); list = [];
   for (let i = 0; i < n; i++) {
     const o = i * STRIDE, id = v[o], old = ents.get(id), x = v[o + 3] / 256, y = v[o + 4] / 256;
@@ -107,9 +107,9 @@ function events() {
     if (t === 14) { if (near) fx.push({ t: 'beat', x, y, at: clock, life: 900 }, { t: 'note', x, y, at: clock, life: 1500, v: Math.random() < .5 ? '\u266a' : '\u266b', s: Math.random() * 6.28 }); Snd.drum(from); }
     if (t === 8) Snd.play('chop', from); if (t === 9) Snd.play('pick', from); if (t === 11) Snd.play('hammer', from);
     if (t === 12) { const v = treeAt(x, y); fx.push({ t: 'fell', v, x, y, at: clock, life: 1500 }, { t: 'stump', v, x, y, at: clock, life: 60000 }); Birds.startle(x, y); Snd.play('fell', from); }
-    if (t === 4 && a === me) { const quiet = alarmAt && clock - alarmAt[3] < 20000; alarmAt = [x, y, clock, quiet ? alarmAt[3] : clock]; if (quiet) continue; say('You are under attack! Space takes you there.', 1); Snd.play('alarm'); }
+    if (t === 4 && a === me) { const quiet = alarmAt && clock - alarmAt[3] < 20000; alarmAt = [x, y, clock, quiet ? alarmAt[3] : clock]; if (quiet) continue; say('You are under attack! ' + Menu.label('alarm') + ' takes you there.', 1); Snd.play('alarm'); }
     if (t === 5 && (a & 3) === me) { say(`${NAME[a >> 2]} finished`); Snd.play('built'); }
-    if (t === 6 && (a & 3) === me) { Snd.play('ready'); if (a >> 2 === K.FLY) say('Your spy balloon is up. It scouts by itself.'); }
+    if (t === 6 && (a & 3) === me) { Snd.play('ready'); if (a >> 2 === K.FLY) say('Your spy balloon is up! It circles the town, then scouts by itself. Nobody below has any idea what it is.'); }
     if (t === 7) { say(a !== me ? `The ${NATION[a]} have reached the Second Age` : `Second Age! Your soldiers take up swords and ${me ? 'crossbows' : 'longbows'}.`, a !== me); Snd.play('horn'); }
     if (t === 10 && a === me) say('A farm lies fallow: no wood to reseed it', 1);
   }
@@ -360,7 +360,7 @@ function paintStreets() { // red where dirt is worn, green where cobbles are lai
 }
 
 function draw(dt) {
-  const al = playing && paused ? 1 : Math.min(1, acc / TICK);
+  const al = playing && (paused || held) ? 1 : Math.min(1, acc / TICK);
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#14110d'; g.fillRect(0, 0, W, Hh);
   g.setTransform(dpr * cam.z, 0, 0, dpr * cam.z, dpr * (W / 2 - cam.x * cam.z), dpr * (viewMid() - cam.y * cam.z));
   g.imageSmoothingQuality = 'medium';
@@ -435,7 +435,13 @@ function draw(dt) {
     if (e.size && e.owner === me && e.built && e.carry) garrisonFlag(x - e.size * 20, y - tall * .5, e.carry);
   }
   if (playing) for (const id of sel) { const p = rallies.get(id); if (p) { const x = sx(p[0], p[1]), y = sy(p[0], p[1]); Art.seg(g, [x, y], [x, y - 20], '#4a3119', 2); Art.poly(g, [[x, y - 20], [x + 13, y - 16], [x, y - 11]], me ? '#2f55b0' : '#b3202c'); } }
-  Birds.step(playing && paused ? 0 : dt, N); const wings = [];
+  // Nobody below has the faintest idea what that thing is: it is some centuries early.
+  const flyers = items.filter(i => i[2] && i[2].kind === K.FLY).map(i => i[2]);
+  if (flyers.length) for (const [, t, e, x, y] of items) if (t < 2 && !e.size && e.kind < 10 && e.kind !== K.FLY && e.st !== 2 && flyers.some(f => Math.hypot(f.x - e.x, f.y - e.y) < 6.5)) {
+    const beat = (clock / 1000 + e.id * .77) % 3.2; if (beat > 2.4) continue; const pop = Math.min(1, beat * 5), Y = y - 43 - Math.sin(beat * 4) * 2;
+    g.save(); g.translate(x + 1, Y); g.scale(pop, pop); g.rotate(Math.sin(beat * 5 + e.id) * .16); g.font = '800 21px Alegreya,Georgia,serif'; g.textAlign = 'center'; g.lineJoin = 'round'; g.lineWidth = 4; g.strokeStyle = '#2f1c0b'; g.strokeText('?', 0, 0); g.fillStyle = '#ffe07a'; g.fillText('?', 0, 0); g.restore();
+  }
+  Birds.step(playing && (paused || held) ? 0 : dt, N); const wings = [];
   g.globalAlpha = .3; Birds.each(clock, (kind, n, x, y, high, far) => { const u = x - far * .125, v = y - far * .925, X = sx(x, y), Y = flat(x, y) - high + 12; if (vis(sx(u, v), sy(u, v))) Art.put(g, Art.bird(kind, n).shadow, sx(u, v), sy(u, v)); if (vis(X, Y)) wings.push([Art.bird(kind, n), X, Y]); }); g.globalAlpha = 1;
   for (const w of wings) Art.put(g, ...w);
   drawFog(dt);
@@ -515,7 +521,7 @@ function pick(px, py, onlyBuildings) { // for selecting
 // selected people can fight or gather still counts.
 function aimed(px, py) {
   const m = mine().filter(e => !e.size); if (!m.length) return pick(px, py);
-  const vil = m.some(e => e.kind === 1), near = (touchy ? 24 : 15) / Math.max(.6, cam.z), foe = e => e.owner === 1 - me && m.some(u => canHit(u.kind, e.kind));
+  const vil = m.some(e => e.kind === 1), near = (touchy ? 24 : 15) / Math.max(.6, cam.z), foe = e => e.owner === 1 - me && !info[29] && m.some(u => canHit(u.kind, e.kind));
   const [a, out] = nearest(px, py, (e, t) => t === 4 || (t === 0 && e.owner !== me)); if (a && out <= 1) return a;
   const s = standing(px, py); if (s && (s.kind !== K.TREE && s.kind !== K.FARM)) return s;
   const [b, off] = nearest(px, py, (e, t) => t === 4 ? vil : t === 0 ? foe(e) : vil && e.kind !== K.TREE); return b && off <= near ? b : s;
@@ -526,9 +532,10 @@ const WORK = { [K.TREE]: ['chop', 'Chop this tree', 'chop wood', 'wood'], [K.GOL
 const GATHER = '#ffe07a', HOSTILE = '#ff6b52', KIND = '#d8ff9a', PLAIN = '#fff6df';
 function intent(t) {
   const m = mine(), units = m.filter(e => !e.size), vil = units.filter(e => e.kind === 1), name = nameOf(t.kind, t.owner), low = name.toLowerCase(), w = WORK[t.kind];
-  if (!m.length) return { say: t.owner === 1 - me ? `${NATION[t.owner]} ${low}` : name, sub: w ? `Select a villager to ${w[2]}` : t.owner === 1 - me ? 'Select soldiers to attack' : '', c: t.owner === 1 - me ? HOSTILE : PLAIN, quiet: 1 };
+  if (!m.length) return { say: t.owner === 1 - me ? `${NATION[t.owner]} ${low}` : name, sub: w ? `Select a villager to ${w[2]}` : t.owner === 1 - me ? info[29] ? 'At peace' : 'Select soldiers to attack' : '', c: t.owner === 1 - me ? HOSTILE : PLAIN, quiet: 1 };
   if (!units.length) return { act: 'rally', say: w ? `New villagers ${w[2]} here` : 'New people gather here', c: KIND };
   if (w) { if (!vil.length) return { act: 'move', say: name, sub: `Only villagers can ${w[2]}`, c: PLAIN }; X.game_ent(H, t.id, small, STRIDE); const left = i32(small, STRIDE)[14], dead = t.kind === K.DEER && t.hp <= 0; return { act: dead ? 'pick' : w[0], say: dead ? 'Collect the venison' : w[1], sub: left > 0 ? `${left} ${w[3]} left` : '', c: GATHER }; }
+  if (t.owner !== me && info[29]) return { act: 'no', say: `The ${NATION[t.owner]} ${low}`, sub: `At peace with the ${NATION[t.owner]}: nobody attacks`, c: PLAIN };
   if (t.owner !== me) return units.some(u => canHit(u.kind, t.kind)) ? { act: 'fight', say: `Attack the ${low}`, sub: NATION[t.owner], c: HOSTILE } : { act: 'move', say: name, sub: t.kind === K.FLY ? 'Only archers and slingers can hit a balloon' : units.every(u => u.kind === K.FLY) ? 'Fly over for a look' : 'These people never fight', c: PLAIN };
   if (vil.length) {
     if (!t.built) return { act: 'build', say: `Build the ${low}`, c: KIND }; if (t.hp < t.maxhp) return { act: 'build', say: `Repair the ${low}`, c: KIND }; if (t.kind === K.FARM) return { act: 'farm', say: 'Work this farm', c: GATHER };
@@ -540,7 +547,7 @@ function intent(t) {
 // ---- the pointer ----
 let hover = null, hoverAt = 0, flash = null, slide = null;
 function point() { // which pointer to show, and what to light up
-  const busy = !playing || over || asking || paused || Turn.shown, m = mine(); let t = null, how = null, act = '';
+  const busy = !playing || over || asking || paused || held || Turn.shown, m = mine(); let t = null, how = null, act = '';
   if (!busy && drag && drag.pan && drag.moved) act = 'grab';
   else if (!busy && !drag && mouse.on && !touchy) {
     if (placing) act = 'build'; else if (aiming) { act = aiming === 'garrison' ? 'shelter' : 'fight'; if (aiming === 'garrison') t = pick(mouse.x, mouse.y, true); if (t) { const room = t.owner === me && STATS[t.kind]?.room; how = { say: room ? `Shelter in the ${nameOf(t.kind).toLowerCase()}` : 'No shelter here', c: room ? KIND : HOSTILE }; if (!room) act = 'no'; } }
@@ -569,7 +576,7 @@ function order(x, y, t, attack) {
   const m = mine(); if (!m.length) return false;
   const units = m.filter(e => !e.size), ids = (units.length ? units : m).map(e => e.id);
   if (!units.length) { for (const e of m) rallies.set(e.id, t && t.id === e.id ? null : [x, y]); command(7, x * 256, y * 256, t ? t.id : 0, ids); }
-  else command(attack ? 2 : 1, x * 256, y * 256, t && !attack ? t.id : 0, ids);
+  else if (command(attack ? 2 : 1, x * 256, y * 256, t && !attack ? t.id : 0, ids) === 12) { result(12); return false; }
   marks.push({ x: t ? t.x : x, y: t ? t.y : y, at: clock, c: attack || (t && t.owner === 1 - me) ? '#ff6b52' : t ? '#ffe07a' : '#d8ff9a' }); if (t) flash = { t, at: clock, c: attack || t.owner === 1 - me ? HOSTILE : t.res || t.kind === K.DEER ? GATHER : KIND }; Snd.play('ok'); return true;
 }
 function garrison(b) {
@@ -578,7 +585,7 @@ function garrison(b) {
   if (result(command(9, 0, 0, b.id, ids))) { marks.push({ x: b.x, y: b.y, at: clock, c: '#ffe07a' }); Snd.play('ok'); }
 }
 const aimAt = (px, py) => { if (aiming === 'garrison') garrison(pick(px, py, true)); else order(...toWorld(px, py), null, true); aiming = false; refresh(); };
-const WHY = { 10: 'That building is full', 1: 'Not enough food', 2: 'Not enough wood', 3: 'Not enough gold', 5: 'Cannot build there', 7: 'The queue is full', 8: 'Build a mill before farming', 11: 'Only two balloons a match, and you have used both', 9: 'Already done' };
+const WHY = { 10: 'That building is full', 1: 'Not enough food', 2: 'Not enough wood', 3: 'Not enough gold', 5: 'Cannot build there', 7: 'The queue is full', 8: 'Build a mill before farming', 11: 'Only two balloons a match, and you have used both', 9: 'Already done', 12: 'You are at peace with them. To attack, end it in the menu under Diplomacy' };
 function result(c) { if (c > 0) { say(WHY[c] || 'Not possible', 1); Snd.play('no'); } return c === 0; }
 let planFit = 0, planClear = 0;
 function build() {
@@ -646,26 +653,26 @@ function ringBell() {
 }
 const goAlarm = () => { const m = mine()[0]; if (alarmAt && clock - alarmAt[2] < 15000) lookAt(alarmAt[0], alarmAt[1]); else if (m) lookAt(m.x, m.y); };
 const allArmy = () => { const a = list.filter(e => e.owner === me && isSoldier(e.kind)); if (a.length) choose(a.map(e => e.id)); else say('No soldiers yet'); };
+// Which key does what is chosen in the menu.
+const ACTS = { alarm: () => goAlarm(), bell: () => ringBell(), pause: () => pause(), sound: () => mute(), idle: () => idleNext(), army: () => allArmy(), town: () => goTown(), scores: () => Menu.flip('scores') };
 addEventListener('keydown', e => {
-  keys[e.key] = true; if (!playing || over || asking || e.metaKey || e.altKey) return; const k = e.key.toLowerCase();
+  if (e.fromMenu) return; keys[e.key] = true; if (!playing || over || asking || e.metaKey || e.altKey) return; const k = e.key.toLowerCase();
   if (/^arrow/.test(k) || k === ' ') e.preventDefault();
   if (/^\d$/.test(k)) { if (e.ctrlKey) { e.preventDefault(); groups[k] = [...sel]; say(`Group ${k} set`); } else if (groups[k]) { const v = groups[k].filter(i => ents.has(i)); if (v.length && v.every(i => sel.has(i))) { const u = ents.get(v[0]); lookAt(u.x, u.y); } choose(v); } return; }
-  if (e.ctrlKey || e.repeat) return;
-  if (k === 'escape') { if (placing || aiming) { placing = 0; aiming = false; refresh(); } else choose([]); }
-  else if (k === ' ') goAlarm(); else if (k === 'b') ringBell();
-  else if (k === 'p') pause(); else if (k === 'm') mute(); else if (k === '.') idleNext(); else if (k === ',') allArmy();
-  else if (k === 'h') goTown();
+  if (e.ctrlKey || e.repeat) return; const act = Menu.action(e.key);
+  if (k === 'escape') { if (placing || aiming) { placing = 0; aiming = false; refresh(); } else { e.preventDefault(); Menu.open(); } }
+  else if (act) { if (act === 'scores') e.preventDefault(); ACTS[act](); }
   else if (k === 'delete') { const m = mine(); if (placing === K.HOUSE) { const [x, y] = toWorld(mouse.x, mouse.y); if (command(12, 0, Math.floor(x), Math.floor(y), m.map(x => x.id)) === 0) { say('Block cleared'); after(); } return; } if (m.length) { command(8, 0, 0, 0, m.map(x => x.id)); } }
   else { const c = commands.find(c => c.key.toLowerCase() === k); if (c) c.run(); }
 });
 addEventListener('keyup', e => { keys[e.key] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.in = false; });
 function scroll(dt) {
-  if (!playing || over || asking) return; let x = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
-  if (mouse.in && !drag) { if (mouse.x < 8) x--; if (mouse.x > W - 9) x++; if (mouse.y < 5) y--; if (mouse.y > Hh - 5) y++; }
+  if (!playing || over || asking || held) return; let x = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
+  if (edges && mouse.in && !drag) { if (mouse.x < 8) x--; if (mouse.x > W - 9) x++; if (mouse.y < 5) y--; if (mouse.y > Hh - 5) y++; }
   if (slide) { // glide there, quickly at first
     if (x || y || drag) slide = null; else { const X = sx(...slide), Y = sy(...slide), k = 1 - Math.exp(-dt / 95), a = cam.x, b = cam.y; cam.x += (X - a) * k; cam.y += (Y - b) * k; clampCam(); if (Math.hypot(cam.x - a, cam.y - b) < .15) slide = null; }
   }
-  if (x || y) { cam.x += x * dt * .95 / cam.z; cam.y += y * dt * .75 / cam.z; clampCam(); }
+  if (x || y) { cam.x += x * dt * pace * .95 / cam.z; cam.y += y * dt * pace * .75 / cam.z; clampCam(); }
 }
 
 // ---- panels ----
@@ -782,8 +789,9 @@ const FILMED = { [K.TOWN]: 'town', [K.MILL]: 'mill', [K.LUMBER]: 'lumber', [K.MI
 const filmOf = e => { const c = e.owner === 1 ? 'f' : 'b', look = lookOf(e.id); return e.kind === 1 ? 'v' + (c === 'f' ? 4 + look % 4 : look % 6) + c : e.kind === K.FLY ? '' : e.kind < 10 ? 's' + e.kind + c : e.kind === K.TREE ? 'tree' + (e.v / 3 | 0) : e.kind === K.GOLD ? 'gold' : e.kind === K.BUSH ? 'bush' : e.kind === K.DEER ? e.id % 5 < 2 ? 'stag' : 'doe' : e.kind === K.FARM ? 'farm' : isHome(e.kind) ? 'h' + (e.kind === K.FLATS ? 6 : shape(e.kind, e.x | 0, e.y | 0)) + c : FILMED[e.kind] ? FILMED[e.kind] + c : ''; };
 const badge = (id, n) => { $(id).classList.toggle('off', !n); $(id).querySelector('em').textContent = n; };
 function hud() {
+  const key = ` (${Menu.label('bell')})`; treaty();
   $('food').textContent = info[1]; $('wood').textContent = info[2]; $('gold').textContent = info[3]; $('pop').textContent = info[5] ? `${info[4]}/${info[5]}` : info[4]; $('popbox').classList.toggle('low', info[5] > 0 && info[4] >= info[5]);
-  $('agename').textContent = info[6] ? 'Second Age' : info[15] ? 'Advancing…' : 'First Age'; badge('idle', info[8]); badge('touch', info[14]); $('gotown').classList.toggle('off', !info[24]); $('bell').classList.toggle('off', !info[24]); $('bell').classList.toggle('rung', !!info[25]); $('bell').title = info[25] ? 'Send everyone back to work (B)' : 'Ring the town bell: every villager runs for shelter (B)'; $('ageback').style.width = $('age').offsetWidth + 8 + 'px';
+  $('agename').textContent = info[6] ? 'Second Age' : info[15] ? 'Advancing…' : 'First Age'; badge('idle', info[8]); badge('touch', info[14]); $('gotown').classList.toggle('off', !info[24]); $('bell').classList.toggle('off', !info[24]); $('bell').classList.toggle('rung', !!info[25]); $('bell').title = info[25] ? 'Send everyone back to work' + key : 'Ring the town bell: every villager runs for shelter' + key; $('ageback').style.width = $('age').offsetWidth + 8 + 'px';
   if (over) { $('goal').hidden = true; return; }
   const have = k => list.some(e => e.kind === k && e.owner === me), t = placing === K.HOUSE ? (planN > 1 ? `${planN} × ${planN} block: ${planFit} of ${planN * planN} houses fit here.${planClear ? ` Yellow ones need trees cleared first.` : ''}${planFit < planN * planN ? ' Red spots are left out.' : ''}${spots.length ? ' Delete clears a marked block.' : ''}` : 'Click to build one house, or pick a block size below') : placing ? (touchy ? 'Tap where to build' : `Click where to build the ${NAME[placing].toLowerCase()}. Right-click cancels.`) : aiming === 'garrison' ? 'Choose a Town Centre, Barracks or Archery Range to garrison' : aiming ? 'Choose where to attack' : !info[24] ? 'Select your villagers and build a Town Centre' : !have(K.TOWN) || !list.find(e => e.kind === K.TOWN && e.owner === me).built ? '' : info[17] < 1 && info[0] < 3000 ? 'Send villagers to berries, deer and trees, and your slinger out to scout' : info[4] >= info[5] && info[5] < 100 ? 'No room for more people: build a house' : '';
   if (t !== goalText) { goalText = t; $('goal').textContent = t; $('goal').hidden = !t; }
@@ -791,27 +799,35 @@ function hud() {
 function refresh() { setCommands(); infoPanel(); hud(); }
 const after = () => { read(); refresh(); };
 $('idle').onclick = e => { idleNext(); e.currentTarget.blur(); }; $('touch').onclick = e => { allArmy(); e.currentTarget.blur(); };
-$('facebox').onclick = () => { if (film) Turn.open(film); }; $('models').onclick = $('models2').onclick = e => { Turn.open('townb'); e.currentTarget.blur(); };
+$('facebox').onclick = () => { if (film) Turn.open(film); }; $('models2').onclick = e => { Turn.open('townb'); e.currentTarget.blur(); };
 $('gotown').onclick = e => { goTown(); e.currentTarget.blur(); }; $('bell').onclick = e => { ringBell(); e.currentTarget.blur(); };
-function pause() { paused = !paused; $('pause').textContent = paused ? 'Resume' : 'Pause'; } $('pause').onclick = e => { pause(); e.target.blur(); };
-function mute() { $('mute').textContent = Snd.toggle() ? 'Sound on' : 'Sound off'; } $('mute').onclick = e => { mute(); e.target.blur(); };
-$('speed').onclick = e => { speed = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1; e.target.textContent = speed + '×'; e.target.blur(); };
+function pause(v = !paused) { paused = v; $('halt').hidden = !paused; }
+function mute() { say(Menu.flip('sound') ? 'Sound on' : 'Sound off'); }
 
 // ---- match flow ----
 let land = 0; // the map picked on the start screen: 0 Two Rivers, 1 the Great River
-function fresh(auto) {
-  boot(); seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me, land); STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 100]) STATS[k] = stat(k, me);
-  X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); X.game_map(H, 2, mapBuf, (N + 1) * (N + 1)); const rise = new Uint8Array(X.memory.buffer, mapBuf, (N + 1) * (N + 1)).slice(), woods = new Uint8Array(N * N), hills = [];
-  { const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); for (let i = 0; i < m; i++) if (r[i * 4 + 1] === K.TREE) woods[r[i * 4 + 3] * N + r[i * 4 + 2]] = 1; }
+let timber = null, terms = 0, warned = false; // the woods as they stood at the start; terms with the rival, as last seen
+// Peace that runs out by itself is announced, and so is its last minute.
+function treaty() {
+  if (!playing || over) return; const now = info[29], foe = NATION[1 - me];
+  if (now !== terms) { if (!now) { say(`You are at war with the ${foe}!`, 1); Snd.play('alarm'); } else say(now === 2 ? `The ${foe} are your friends` : `Truce with the ${foe}`); terms = now; warned = false; }
+  else if (now === 1 && info[30] < 1200 && !warned) { warned = true; say(`The truce with the ${foe} ends in a minute`, 1); }
+}
+// old: a saved battle to take up. Its memory goes back exactly as it was, so the simulation notices nothing.
+function fresh(auto, again, old) {
+  boot(); if (old) { const more = old.mem.byteLength - X.memory.buffer.byteLength; if (more > 0) X.memory.grow(more / 65536); new Uint8Array(X.memory.buffer).set(new Uint8Array(old.mem)); ({ H, buf, small, mapBuf, idBuf, seed } = old); }
+  else { if (!again) seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me, land); } terms = old ? old.terms : 0; warned = false; STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 100]) STATS[k] = stat(k, me);
+  X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); X.game_map(H, 2, mapBuf, (N + 1) * (N + 1)); const rise = new Uint8Array(X.memory.buffer, mapBuf, (N + 1) * (N + 1)).slice(), woods = old ? old.timber : new Uint8Array(N * N), hills = []; timber = woods;
+  if (!old) { const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); for (let i = 0; i < m; i++) if (r[i * 4 + 1] === K.TREE) woods[r[i * 4 + 3] * N + r[i * 4 + 2]] = 1; }
   if (ground && ground.drop) ground.drop(); ground = Ground.make(terrain, rise, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (rise[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills); Pets.clear(); Snd.calm(); wildAt = null;
   glints = []; for (let i = 0; i < N * N; i++) if (terrain[i] === 4 && i % 3 === 0 || terrain[i] === 7) glints.push([i % N + .5, (i / N | 0) + .5, i * 1.7]);
   ents = new Map(); resVer = -1; roadKey = ''; streets = { lanes: [], roads: [] }; sel.clear(); rallies.clear(); groups = {}; fx = []; alarmAt = null; placing = 0; aiming = false; over = asking = asked = false; $('yield').hidden = true; acc = 0; fogA.fill(1); shownKey = whoKey = goalText = '';
   for (const [id, k] of [['gotown', K.TOWN], ['idle', K.VIL], ['touch', K.SWORD]]) icon($(id).querySelector('canvas'), k, me, 34, 34);
 }
 const home = () => me ? [N - HOME, HOME + .6] : [HOME, N - HOME + .6];
-function begin(side) {
-  me = side; Snd.start(); fresh(false); document.querySelectorAll('#age .arm').forEach(c => arms(c, me)); playing = true; paused = false; $('start').hidden = $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = ''; $('pause').textContent = 'Pause';
-  read(); resize(); cam.z = W < 760 ? .95 : 1.25; lookAt(...home()); choose(list.filter(e => e.kind === 1 && e.owner === me).map(e => e.id)); cv.focus();
+function begin(side, again, old) {
+  me = side; Snd.start(); fresh(false, again, old); document.querySelectorAll('#age .arm').forEach(c => arms(c, me)); playing = true; pause(false); $('start').hidden = $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = '';
+  read(); resize(); cam.z = W < 760 ? .95 : 1.25; lookAt(...home()); choose(list.filter(e => e.kind === 1 && e.owner === me).map(e => e.id)); if (old) { cam = { ...old.cam }; groups = old.groups; rallies.clear(); for (const [k, v] of old.rallies) rallies.set(k, v); choose([]); clampCam(); } cv.focus();
 }
 // Nearly everything is lost: offer a way out, once. It comes back only if the town recovers and falls again.
 function ask() { asking = asked = true; placing = 0; aiming = false; drag = null; for (const k in keys) keys[k] = false; Snd.play('alarm'); $('yield').hidden = false; $('fighton').focus(); }
@@ -836,19 +852,19 @@ let last = performance.now(), n = 0, broken = false;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(100, now - last); last = now; if (broken) return;
   try {
-    if (!(paused || asking || Turn.shown) || !playing) { clock += dt * (playing ? speed : 1); acc += dt * (playing ? speed : 1); let k = 0; while (acc >= TICK && k < 6) { acc -= TICK; k++; X.game_step(H, 1); read(); events(); } if (k === 6) acc = 0; }
+    if (!(paused || held || asking || Turn.shown) || !playing) { clock += dt * (playing ? speed : 1); acc += dt * (playing ? speed : 1); let k = 0; while (acc >= TICK && k < 6) { acc -= TICK; k++; X.game_step(H, 1); read(); events(); } if (k === 6) acc = 0; }
     if (!playing) { cam.x += dt * .006; if (info[7]) { demo(); } }
-    const still = playing && (paused || asking || Turn.shown);
+    const still = playing && (paused || held || asking || Turn.shown);
     if (!still) {
-      const pace = dt * (playing ? speed : 1), people = list.filter(e => e.kind < 10 && e.kind !== K.FLY), cry = (n, p) => { if (n && playing && fog[(p.y | 0) * N + (p.x | 0)] === 2 && onScreen(p.x, p.y)) Snd.play(n, hear(p.x, p.y)); };
+      const ms = dt * (playing ? speed : 1), people = list.filter(e => e.kind < 10 && e.kind !== K.FLY), cry = (n, p) => { if (n && playing && fog[(p.y | 0) * N + (p.x | 0)] === 2 && onScreen(p.x, p.y)) Snd.play(n, hear(p.x, p.y)); };
       if (wildAt !== ground) { wildAt = ground; Wild.start(N, terrain, res.filter(r => r.kind === K.TREE).map(r => [r.x, r.y]), ground.high, [[HOME, N - HOME], [N - HOME, HOME]], roam); }
-      Pets.step(pace, list.filter(e => e.kind === K.TOWN && e.built), people, roam, cry); Wild.step(pace, people, cry);
+      Pets.step(ms, list.filter(e => e.kind === K.TOWN && e.built), people, roam, cry); Wild.step(ms, people, cry);
     }
     Snd.frame(dt, !playing || still || over); scroll(dt); draw(dt); if (playing) { if (n % 6 === 0) refresh(); if (n % 8 === 0) minimap(); if (info[7] && !over) finish(); else if (!info[27]) asked = false; else if (!asked && !over) ask(); } n++;
   } catch (err) { broken = true; console.error(err); $('endh').textContent = 'The game stopped'; $('endp').textContent = 'Something broke in the simulation. Start a new battle to carry on.'; $('tally').innerHTML = ''; $('end').hidden = false; }
 }
 function demo() { me = 0; fresh(true); X.game_step(H, 6200); read(); X.game_events(H, buf, 6400); fogA.fill(0); cam.z = innerWidth < 760 ? .8 : 1.3; lookAt(HOME, N - HOME); }
-$('keys').innerHTML = (matchMedia('(pointer:coarse)').matches ? [['Tap', 'select, then tap a target'], ['Double-tap', 'all of one kind'], ['Drag', 'move the view'], ['Pinch', 'zoom']] : [['Drag', 'select a group'], ['Right-click', 'move, gather, build, attack'], ['Right-click, nobody selected', 'go to that spot; hold and drag to pull the map'], ['Arrow keys', 'move the view'], ['Wheel', 'zoom'], ['. and ,', 'idle villager, whole army'], ['Ctrl+1 to 9', 'make a group']]).map(([a, b]) => `<li><b>${a}</b> ${b}</li>`).join('');
+$('keys').innerHTML = $('keys2').innerHTML = (matchMedia('(pointer:coarse)').matches ? [['Tap', 'select, then tap a target'], ['Double-tap', 'all of one kind'], ['Drag', 'move the view'], ['Pinch', 'zoom']] : [['Drag', 'select a group'], ['Right-click', 'move, gather, build, attack'], ['Right-click, nobody selected', 'go to that spot; hold and drag to pull the map'], ['Arrow keys', 'move the view'], ['Wheel', 'zoom'], ['idle,army', 'idle villager, whole army'], ['Ctrl+1 to 9', 'make a group'], ['pause', 'pause'], ['Esc', 'menu']]).map(([a, b]) => `<li><b${/^(idle,army|pause)$/.test(a) ? ` data-keys="${a}"` : ''}>${a}</b> ${b}</li>`).join('');
 const sides = [$('go0'), $('go1')];
 sides.forEach((b, i) => { b.disabled = true; b.onclick = () => begin(i); });
 const lands = [...document.querySelectorAll('input[name=land]')];
@@ -862,12 +878,26 @@ function sketch(which) {
   [[HOME, N - HOME, '#ff4a4a'], [N - HOME, HOME, '#5b8cff']].forEach(([x, y, col]) => { q.fillStyle = '#1c1007'; q.fillRect(x - 5, y - 5, 10, 10); q.fillStyle = col; q.fillRect(x - 4, y - 4, 8, 8); });
 }
 // Every battle starts with the same questions: which map, and which side?
-$('again').onclick = () => { const was = me; broken = playing = false; $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = 'hidden'; demo(); $('start').hidden = false; sides[was].focus(); };
+function leave() { const was = me; broken = playing = false; pause(false); $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = 'hidden'; demo(); $('start').hidden = false; Menu.carry(); sides[was].focus(); }
+$('again').onclick = leave;
 document.querySelectorAll('.arm').forEach(c => arms(c, +c.dataset.c)); $('top').style.visibility = $('bar').style.visibility = 'hidden';
 Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { Art.rest(); mod = m; resize(); Cursor.dress(); demo(); sketch(0); sketch(1); sides.forEach(b => b.disabled = false); requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get ground() { return ground; }, get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing, hover, beasts, terrain }; }, aimed, pick, intent, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; }).catch(err => {
   console.error(err);
   $('ask').textContent = 'Could not load the game. Check the web folder and reload.';
 });
+// What menu.js may do with the battle.
+window.match = {
+  get on() { return playing && !over && !asking && !broken; },
+  get line() { return `${NATION[me]} on ${land ? 'the Great River' : 'Two Rivers'}, ${Math.floor(info[0] / 1200)} min`; },
+  hold(v) { held = v; drag = null; for (const k in keys) keys[k] = false; if (!v) pause(false); },
+  // Orders to the rival's court: 15 terms, 16 trade, 17 gifts. 0 when it is done.
+  order(op, a, b = 0, c = 0) { const r = command(op, a, b, c, []); read(); refresh(); return r; },
+  save: () => ({ mem: X.memory.buffer.slice(0), H, buf, small, mapBuf, idBuf, seed, land, me, timber, terms, cam: { ...cam }, groups, rallies: [...rallies], line: match.line }),
+  load(old) { land = old.land; lands.forEach((b, i) => { b.checked = i === land; }); begin(old.me, false, old); },
+  get info() { return info; }, get us() { return NATION[me]; }, get foe() { return NATION[1 - me]; }, arms: c => arms(c, 1 - me),
+  pause, leave, restart: () => begin(me, true), resign() { command(14, 0, 0, 0, []); after(); },
+  speed(v) { speed = v; }, scroll(v) { pace = v; }, edges(v) { edges = v; },
+};
 // Read-only view for scoreboard.js.
 window.scoreState = () => ({ info, playing, me });
 }

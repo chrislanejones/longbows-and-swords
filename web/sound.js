@@ -69,30 +69,34 @@ const Snd = (() => {
   };
 
   // ---- the desk: dry sound and echo, music on its own, and a limiter at the end so that a big battle does not crackle ----
-  let ac = null, out, dry, wet, music, bed, on = true, live = 0; const banks = {}, last = {};
+  let ac = null, out, dry, wet, music, bed, on = true, live = 0, stereo = true; const level = { all: 1, battle: 1, work: 1, calls: 1 }, banks = {}, last = {}; // calls: horns, bells and small signals
+  const WORK = new Set(['chop', 'pick', 'hammer', 'fell', 'cluck', 'bark']);
   function bank(n) {
     if (banks[n]) return banks[n]; const [len, many, , paint] = CUES[n], full = rate; if (len > 3) rate /= 2; // crowds are long, far off and dull: half the work will do
     banks[n] = Array.from({ length: many }, () => { const d = blank(len); paint(d); let top = .001; for (const x of d) top = Math.max(top, Math.abs(x)); const b = ac.createBuffer(1, d.length, rate), c = b.getChannelData(0); for (let i = 0; i < d.length; i++) c[i] = d[i] / top * .9; return b; });
     rate = full; return banks[n];
   }
+  const loud = () => on ? .62 * level.all ** 2 : 0; // squared, so that half way round sounds about half as loud
+  const settle = () => { if (ac) out.gain.setTargetAtTime(loud(), ac.currentTime, .03); };
   function setup(ctx) {
     ac = ctx; rate = ac.sampleRate; for (const n in banks) delete banks[n]; const gain = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
     const limit = ac.createDynamicsCompressor(); limit.threshold.value = -14; limit.knee.value = 12; limit.ratio.value = 8; limit.attack.value = .003; limit.release.value = .18; limit.connect(ac.destination);
-    out = gain(on ? .62 : 0, limit); dry = gain(1, out); music = gain(.55, out); bed = gain(0, out);
+    out = gain(loud(), limit); dry = gain(1, out); music = gain(.55, out); bed = gain(0, out);
     const hall = ac.createConvolver(), b = ac.createBuffer(2, rate * 1.5 | 0, rate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let y = 0; for (let i = 0; i < d.length; i++) { const u = i / d.length; y += (R() * 2 - 1 - y) * (.5 - .38 * u); d[i] = y * (1 - u) ** 4; } } hall.buffer = b; hall.connect(out); wet = gain(.55, hall); music.connect(wet);
   }
   // Plays one variant. o: vol, pan -1..1, far 0..1 (dulls it and adds echo), pitch, at (context time), to (which channel).
   function shot(n, o = {}) {
     if (live > 44) return; const all = bank(n), s = ac.createBufferSource(), g = ac.createGain(), p = ac.createStereoPanner(), t = o.at || ac.currentTime, far = o.far || 0; let end = s;
-    s.buffer = all[R() * all.length | 0]; s.playbackRate.value = (o.pitch || 1) * between(.94, 1.06); g.gain.value = CUES[n][2] * (o.vol ?? 1) * between(.82, 1); p.pan.value = Math.max(-1, Math.min(1, o.pan || 0));
+    s.buffer = all[R() * all.length | 0]; s.playbackRate.value = (o.pitch || 1) * between(.94, 1.06); g.gain.value = CUES[n][2] * (o.vol ?? 1) * between(.82, 1) * (o.to ? 1 : level[WORK.has(n) ? 'work' : 'battle'] ** 2); p.pan.value = stereo ? Math.max(-1, Math.min(1, o.pan || 0)) : 0;
     if (far > .05) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 15000 * (1 - far) ** 2 + 900; s.connect(f); end = f; }
     end.connect(g).connect(p).connect(o.to || dry); if (!o.to) { const w = ac.createGain(); w.gain.value = .22 + far * .7; p.connect(w).connect(wet); } live++; s.onended = () => { live--; }; s.start(t);
   }
 
   // ---- notes, for the horn calls and the small signals ----
-  const tone = (f, at, len, vol, type = 'triangle', to) => { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(g).connect(dry); o.start(t); o.stop(t + len + .02); };
+  const tone = (f, at, len, vol, type = 'triangle', to) => { vol *= level.calls ** 2; if (!vol) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .012); g.gain.exponentialRampToValueAtTime(.0008, t + len); o.connect(g).connect(dry); o.start(t); o.stop(t + len + .02); };
   // A horn: two reeds a hair apart, opening up as the player leans in.
   function brass(f, t, len, vol, to = dry, bright = 5) {
+    if (to === dry) vol *= level.calls ** 2; if (!vol) return;
     const g = ac.createGain(), k = ac.createBiquadFilter(); k.type = 'lowpass'; k.Q.value = 1; k.frequency.setValueAtTime(f * 1.5, t); k.frequency.linearRampToValueAtTime(f * bright, t + Math.min(.16, len * .4)); k.frequency.linearRampToValueAtTime(f * 2, t + len);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .05); g.gain.setValueAtTime(vol, t + Math.max(.05, len - .12)); g.gain.linearRampToValueAtTime(0, t + len); k.connect(g).connect(to); if (to === dry) g.connect(wet);
     for (const d of [.996, 1.004]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * d * .97, t); o.frequency.linearRampToValueAtTime(f * d, t + .06); o.connect(k); o.start(t); o.stop(t + len + .02); }
@@ -136,12 +140,15 @@ const Snd = (() => {
     frame(dt, calm) {
       heat = Math.max(0, heat - dt / 1000 * (.035 + heat * .09)); if (!ac) return; const t = ac.currentTime, hush = calm || !on;
       if (!beds && banks.roar) { beds = ac.createBufferSource(); beds.buffer = bank('roar')[0]; beds.loop = true; beds.connect(bed); beds.start(); }
-      bed.gain.setTargetAtTime(hush ? 0 : Math.min(.3, Math.max(0, heat - .12) * .38), t, .5); music.gain.setTargetAtTime(hush ? 0 : .55, t, calm ? .12 : .4);
+      bed.gain.setTargetAtTime(hush ? 0 : Math.min(.3, Math.max(0, heat - .12) * .38) * level.battle ** 2, t, .5); music.gain.setTargetAtTime(hush ? 0 : .55 * level.battle ** 2, t, calm ? .12 : .4);
       if (hush) { quiet = true; return; } if (quiet) { if (heat < .22) return; quiet = false; step = 0; due = t + .08; } if (heat < .05 && step % 32 === 0) { quiet = true; return; }
       if (due < t - .3) due = t + .05; while (due < t + .15) { compose(due); due += STEP; }
     },
     calm() { heat = 0; quiet = true; },
-    toggle() { on = !on; if (ac) out.gain.setTargetAtTime(on ? .62 : 0, ac.currentTime, .03); return on; },
+    sound(v) { on = v; settle(); },
+    volume(what, v) { level[what] = v; settle(); },
+    stereo(v) { stereo = v; },
+    hush(v) { if (ac) { if (v) ac.suspend(); else ac.resume(); } },
     get heat() { return heat; },
     // For tests: draw everything on a given context instead of the speakers.
     probe(ctx) { setup(ctx); live = -1e6; return { shot, compose, cues: Object.keys(CUES), signals: SIGNALS, set heat(v) { heat = v; }, STEP, bank }; },

@@ -40,6 +40,12 @@ pub struct Game {
     pub plans: i32 = 0
     /// The town bell has called everyone in.
     pub rung: bool = false
+    /// Terms with the rival: 0 war, 1 truce, 2 friends. When peace runs out, how well they like the player,
+    /// and until when they will not talk after a broken word.
+    pub stance: i32 = 0
+    pub peace_end: i32 = 0
+    pub goodwill: i32 = 0
+    pub grudge: i32 = 0
     heap: Vec<u64>
     cost: Vec<u32>
     came: Vec<u32>

@@ -337,7 +337,7 @@ pub fn Game.order_garrison(mut g: Game, id: u64, b: u64) -> i32 {
 fn Game.shelter(mut g: Game, id: u64) {
     let e = g.ents[id]
     if e.hold != 0 {
-        if e.cd > 0 || (g.tick + id.to_i32()) % 4 != 0 { return }
+        if !g.at_war() || e.cd > 0 || (g.tick + id.to_i32()) % 4 != 0 { return }
         let feudal = g.players[e.owner].feudal
         let (reach, dmg) = shelter_shot(feudal)
         let best: u64 = 0
@@ -563,6 +563,7 @@ pub fn Game.found(mut g: Game, kind: u32, owner: u32, tx: i32, ty: i32) -> u64 {
 
 /// Nearest enemy in sight. Fighters come first, then villagers, then buildings.
 pub fn Game.acquire(g: Game, id: u64, r: f32) -> u64 {
+    if !g.at_war() { return 0 }
     let e = g.ents[id]
     let best: u64 = 0
     let bd: f32 = 9999.0
@@ -645,7 +646,7 @@ fn Game.hurt(mut g: Game, id: u64, dmg: i32, src: u64) {
 }
 
 /// The fight is over, or the attacker has run: back to the same job.
-fn Game.stand_down(mut g: Game, id: u64) {
+pub fn Game.stand_down(mut g: Game, id: u64) {
     let e = g.ents[id]
     g.reset_order(id, IDLE)
     if e.guard != 2 { return }
@@ -884,6 +885,32 @@ fn Game.lookout(mut g: Game, id: u64) {
 /// Drift over anything, scout without being told to, and now and then lob a stone at somebody below.
 /// An order only sets the heading: it steers badly, and goes back to scouting once it is roughly there.
 fn Game.fly(mut g: Game, id: u64) {
+    let up = g.ents[id].prog
+    if up == 0 {
+        // Where it circles: round its own Town Centre, or where it went up if there is none.
+        g.ents[id].rx = g.ents[id].x
+        g.ents[id].ry = g.ents[id].y
+        for t in g.live {
+            let o = g.ents[t]
+            if o.owner == g.ents[id].owner && o.alive && o.kind == TOWN {
+                g.ents[id].rx = o.x
+                g.ents[id].ry = o.y
+            }
+        }
+    }
+    g.ents[id].prog = std.num.min(up + 1, PARADE)
+    if up < PARADE && g.ents[id].st == IDLE {
+        // Always a little further round, seen from the middle.
+        let ox = g.ents[id].x - g.ents[id].rx
+        let oy = g.ents[id].y - g.ents[id].ry
+        let l = std.f32.max((ox * ox + oy * oy).sqrt(), 0.1)
+        g.ents[id].gx = g.ents[id].rx + (ox * 0.62 - oy * 0.78) / l * PARADE_RING
+        g.ents[id].gy = g.ents[id].ry + (ox * 0.78 + oy * 0.62) / l * PARADE_RING
+        // Once it is over, look for somewhere to scout at once.
+        g.ents[id].timer = 0
+        g.drift(id)
+        return
+    }
     let near = dist(g.ents[id].x, g.ents[id].y, g.ents[id].gx, g.ents[id].gy) < 2.5
     if g.ents[id].st != IDLE && (near || g.ents[id].timer > 1400) { g.reset_order(id, IDLE) }
     if g.ents[id].st == IDLE && (near || g.ents[id].timer == 0 || g.ents[id].timer > 700) {
@@ -891,6 +918,11 @@ fn Game.fly(mut g: Game, id: u64) {
         g.ents[id].timer = 0
     }
     g.ents[id].timer += 1
+    g.drift(id)
+}
+
+/// One tick of flying towards (gx, gy), and a stone for anyone below.
+fn Game.drift(mut g: Game, id: u64) {
     let e = g.ents[id]
     let d = std.f32.max(dist(e.x, e.y, e.gx, e.gy), 0.1)
     let wind = (g.tick.to_f32() * 0.017 + id.to_f32() * 1.7).sin() * GUST
@@ -910,7 +942,7 @@ fn Game.fly(mut g: Game, id: u64) {
     g.ents[id].px = e.x
     g.ents[id].py = e.y
     g.ents[id].moving = true
-    if e.cd > 0 || (g.tick + id.to_i32()) % 5 != 0 { return }
+    if !g.at_war() || e.cd > 0 || (g.tick + id.to_i32()) % 5 != 0 { return }
     let t: u64 = 0
     let bd = stats(BALLOON).range
     for k in g.live {
@@ -1425,7 +1457,7 @@ fn Game.run_building(mut g: Game, id: u64) {
     if e.kind == TOWN {
         if e.cd > 0 {
             g.ents[id].cd -= 1
-        } else if (g.tick + id.to_i32()) % 5 == 0 {
+        } else if g.at_war() && (g.tick + id.to_i32()) % 5 == 0 {
             let best: u64 = 0
             let bd = stats(TOWN).range + 2.0
             for t in g.live {
@@ -1577,6 +1609,7 @@ pub fn Game.step(mut g: Game) {
     g.tick += 1
     if g.over != 0 { return }
     g.census()
+    g.watch_peace()
     // Index loop on purpose: units trained this tick join the list as we go.
     let k: u64 = 0
     while k < g.live.len() {

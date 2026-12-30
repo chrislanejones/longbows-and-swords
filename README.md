@@ -26,6 +26,8 @@ Open `web/index.html` in a browser. No server needed.
 - The land has hills to cross, cliffs that block the way and rivers with fords less than a foot deep.
   Wading is slow. Buildings need nearly level ground.
 - Villagers struck at work fight back, then return to it: farmers with pitchforks, everyone else with a dagger.
+- The **Menu** button, or **Esc**, stops the battle and opens the menu: restart, new battle, resign, models, controls and
+  settings (sound, keys, game speed, scrolling), plus diplomacy, trade and scores. Settings are remembered. **P** pauses without the menu.
 - **Models** shows every person, building, animal, tree and rock on a turntable. So does a click on a portrait.
 - First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade:
   axemen become swordsmen and slingers become archers. Longbows reach further; crossbows hit harder but reload slower.
@@ -44,11 +46,16 @@ Open `web/index.html` in a browser. No server needed.
   between. Trees in the way are cleared first. Roads run from each block and building to the Town Centre.
   Blocks of 6 × 6 and up have apartments in the middle, which hold 10. The population limit is 600 (100 for the computer).
 - The Town Centre can launch a spy balloon (100 wood, 50 gold), some 800 years ahead of its time and held together by patches.
-  It flies over everything and scouts by itself. You can tell it where to go, but it steers badly, and the spy's stones
+  It circles the Town Centre first, while everyone below wonders what on earth it is, then flies over everything and scouts by itself. You can tell it where to go, but it steers badly, and the spy's stones
   nearly always miss. Archers bring it down in two shots, slingers in three; blades cannot reach it. Each side gets two per match.
 - **B** rings the town bell: every villager runs to the nearest shelter. Ring again and they go back to their jobs.
 - You win when every enemy building is gone, or when the computer surrenders. They give up once about 80% of their town
   and army is lost. If that happens to you, the game stops and asks: fight on, or forfeit.
+
+- **Diplomacy**, in the menu: ask your rival for a truce (five minutes) or friendship (ten, renewed while goodwill lasts).
+  They agree if they fear you or like you; gifts and trade make them like you. Break your word and they will not talk for three minutes.
+  In peace nobody attacks, and you can **trade**: 100 of anything buys 60 of theirs, or 80 from a friend.
+- **Save** and **Load**, in the menu: three slots, kept in your browser. A save only opens in the version of the rules that made it.
 
 ## Layout
 
@@ -57,6 +64,7 @@ Open `web/index.html` in a browser. No server needed.
 | `sim/defs.blood` | Costs and combat numbers: tune the game here |
 | `sim/world.blood` | Map generation, A* pathfinding, fog |
 | `sim/sim.blood` | The 20 Hz step |
+| `sim/treaty.blood` | War, truce, friendship, trade and gifts |
 | `sim/ai.blood` | The computer opponent |
 | `sim/api.blood` | What the page can call |
 | `web/art.js` | Sprites |
@@ -68,6 +76,8 @@ Open `web/index.html` in a browser. No server needed.
 | `web/sound.js` | Battle sounds, voices and music, all computed in the browser |
 | `web/turn.js` | The turntable |
 | `web/art/` | People, buildings, land, trees and fire. See [artwork notes](docs/artwork.md) |
+| `web/menu.js` | The battle menu and its settings |
+| `web/saves.js` | Saved battles |
 | `web/hud.js` | HUD stone, oak, parchment and map frame, also drawn in code |
 | `tools/figures/` | The 3D models of people, animals, buildings and trees, and their renderers |
 | `web/game.js` | Input, rendering and HUD logic |
