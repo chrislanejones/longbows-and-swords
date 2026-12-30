@@ -43,7 +43,7 @@ if __name__ == '__main__':
     from multiprocessing import Pool
     with Pool(4) as pool:
         for o in pool.map(one, sets): meta['sheets'].update(o)
-        for o in pool.map(beasts, [s for s in ('stag', 'doe', 'goatmill', 'dog', 'hen') if os.path.exists(f'{raw}/{s}.0.raw')]): meta['beasts'].update(o)
+        for o in pool.map(beasts, [s for s in ('stag', 'doe', 'goatmill', 'dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat') if os.path.exists(f'{raw}/{s}.0.raw')]): meta['beasts'].update(o)
     sets = sorted({k.split('-')[0] for k in meta['sheets'] if '-' in k})  # everyone, whether rendered this time or not
     if all(os.path.exists(f'{raw}/{s}.p.raw') for s in sets):
         meta['sets'] = sets; meta['sheets']['portraits'] = sheet('portraits', [((i,), next(frames(f'{raw}/{s}.p.raw'))[3]) for i, s in enumerate(sets)], 2048, 10)

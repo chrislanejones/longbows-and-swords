@@ -9,7 +9,7 @@ const Turn = (() => {
     const looks = c === 'b' ? [0, 1, 2, 3, 4, 5] : [4, 5, 6, 7]; looks.forEach((v, i) => add('v' + v + c, 'Villager', `${who}, ${i + 1} of ${looks.length}`));
   }
   add('farm', 'Farm', 'Ripe wheat'); add('goatmill', 'Goat mill', 'The goat walks, the stone rolls'); add('goat', 'Goat', 'Works at the mill'); add('stag', 'Stag', 'Food for hunters'); add('doe', 'Doe', 'Food for hunters');
-  add('dog', 'Town dog', 'Barks at strangers'); add('hen', 'Hen', 'Runs from everyone');
+  add('dog', 'Town dog', 'Barks at strangers'); add('hen', 'Hen', 'Runs from everyone'); add('gator', 'Alligator', 'Basks on the river banks'); add('duck', 'Duck', 'Lives on the river'); add('boar', 'Wild boar', 'Roots about in the woods'); add('fox', 'Fox', 'Keeps to the edge of the woods'); add('hare', 'Hare', 'Lives in the meadows');
   ['Oak', 'Spruce', 'Beech', 'Silver birch', 'Elm', 'Scots pine', 'Weeping willow', 'Poplar', 'Copper beech', 'Apple in blossom', 'Dead oak', 'Rowan', 'Field maple', 'Hazel'].forEach((n, i) => add('tree' + i, n, 'Tree'));
   for (const [k, name, note] of [['bush', 'Berry bush', 'Food for gatherers'], ['gold', 'Gold', 'For the miners'], ['rock', 'Boulder', 'Found along cliffs and rivers'], ['crag', 'Cliff', 'Nobody can climb it'], ['fern', 'Fern', 'Grows under trees'], ['flower', 'Wild flowers', 'In the meadows'], ['reed', 'Bulrushes', 'On the river bank'], ['bird0', 'Rook', 'Flies up when a tree falls'], ['bird1', 'Dove', 'In small flocks'], ['bird2', 'Buzzard', 'Circles over the hills'], ['bird3', 'Goose', 'Flies in a wedge']]) add(k, name, note);
   let at = 0, back = null, held = null, want = -1; const still = matchMedia('(prefers-reduced-motion:reduce)'), video = $('film'), urls = new Map(), T = { shown: false };

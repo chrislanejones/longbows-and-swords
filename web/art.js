@@ -206,8 +206,8 @@ const Art = (() => {
     f = { img: need('nature/' + name), x, y, pw: w, ph: h, w: w / k, h: h / k, ox: ox / k, oy: oy / k, bare: true }; beasts.set(key, f); return f;
   }
   const deer = (stag, anim, f, dir) => beast(stag ? 'stag' : 'doe', FROM[anim] + f % PACES[anim] * 8 + dir);
-  const pet = (kind, anim, f, dir) => beast(kind, FROM[anim] + f % PACES[anim] * 8 + dir); // dog and hen, as the deer but never dead
+  const pet = (kind, anim, f, dir) => beast(kind, FROM[anim] + f % PACES[anim] * 8 + dir); // tame and wild animals, as the deer but never dead
   const goatMill = f => beast('goatmill', f & 127); // once round in 128 steps
 
-  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); need('nature/dog'); need('nature/hen'); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, pet, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n of ['dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat']) need('nature/' + n); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, pet, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();

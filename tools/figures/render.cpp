@@ -42,7 +42,7 @@ static F noise(V p) { int x = floorf(p.x), y = floorf(p.y), z = floorf(p.z); F a
 
 // ---- solids ----
 enum { CONE, BALL, BOX, SKIRT, SHIELD }; // round cone, ellipsoid, rounded box, flared folded cloth, heater shield
-enum { SKIN, FACE, HAIR, CLOTH, GOWN, LEATHER, WOOD, STEEL, MAIL, GOLD, STRAW, WICKER, BERRY, GRAIN, SACK, MEAT, BLAZON, LOG, QUILT, PLAIN, FUR, STONE };
+enum { SKIN, FACE, HAIR, CLOTH, GOWN, LEATHER, WOOD, STEEL, MAIL, GOLD, STRAW, WICKER, BERRY, GRAIN, SACK, MEAT, BLAZON, LOG, QUILT, PLAIN, FUR, STONE, SCALES };
 struct Prim { int t, g, m; V a, b; M R; V s; F r1, r2, k; bool cut; F fold, nf; V c, c2; V mid; F rad; };
 static vector<Prim> P; static vector<V> gc; static vector<F> gr; static vector<pair<int, int>> gs;
 static int G = 0; static V C, C2; static F K = 0;
@@ -88,6 +88,7 @@ static F tex(const Prim& p, V q) { // relief in metres
     case SACK: return .012f * noise(l * 18) + .002f * noise(l * 90);
     case FUR: return .007f * noise(v(l.x * 60, l.y * 60, l.z * 24)) + .002f * noise(l * 130);
     case STONE: return .012f * noise(l * 24) + .006f * noise(l * 70);
+    case SCALES: { F u = q.x * 17, w = q.z * 17; u += fmodf(fabsf(floorf(w)), 2) * .5f; F x = u - floorf(u) - .5f, y = w - floorf(w) - .5f; return .012f * smooth(.55f, .2f, sqrtf(x * x + y * y)) + .003f * noise(q * 60); }
     case HAIR: return .006f * sinf(l.y * 60 + a * 9 + noise(l * 25) * 5);
     case SKIN: case FACE: return .0012f * noise(l * 90);
     case MEAT: return .006f * noise(l * 40);
@@ -101,6 +102,7 @@ static V paint(const Prim& p, V q, F& gloss, F& shine) {
       if (h.z > .03f) { c = mix(c, c * v(1.12f, .74f, .66f), smooth(.035f, .01f, len(v(ax - .045f, h.y + .03f, 0))) * .6f); F eye = len(v((ax - .034f) / .0165f, (h.y - .014f) / .0085f, 0)); if (eye < 1) c = eye < .55f ? rgb(0x2a1c14) : rgb(0xd8cdbd); if (fabsf(h.y - .036f - ax * .02f) < .0048f && ax > .017f && ax < .053f) c = mix(c, p.c2, .75f); if (fabsf(h.y + .062f) < .0085f && ax < .027f) c = c * v(.86f, .42f, .4f); } return c; }
     case SKIN: gloss = 14; shine = .06f; return c * mix(.92f, 1.06f, n);
     case FUR: { F low = p.t == BALL ? smooth(-.35f, -.75f, l.y / p.s.y) : 0, back = p.t == BALL ? smooth(.45f, .95f, l.y / p.s.y) : 0; gloss = 16; shine = .05f; return mix(c * (1 - .35f * back), p.c2, low * .85f) * mix(.72f, 1.18f, noise(v(l.x * 55, l.y * 55, l.z * 22))); }
+    case SCALES: { F low = p.t == BALL ? smooth(-.2f, -.6f, l.y / p.s.y) : smooth(.0f, -.7f, (q.y - mix(p.a.y, p.b.y, clampf(dot(q - p.a, p.b - p.a) / max(dot(p.b - p.a, p.b - p.a), 1e-6f), 0, 1))) / max(p.r1, .01f)); gloss = 26; shine = .16f; F band = smooth(.35f, .75f, noise(v(q.x * 3, 0, q.z * 7))); return mix(c * mix(.62f, 1.15f, band), p.c2, low * .8f) * mix(.78f, 1.14f, noise(q * 34)); }
     case STONE: return c * mix(.68f, 1.15f, noise(l * 20)) * mix(.88f, 1.06f, noise(l * 75));
     case HAIR: gloss = 22; shine = .16f; return c * mix(.55f, 1.3f, noise(v(l.x * 70, l.y * 14, l.z * 70)));
     case CLOTH: case QUILT: return c * mix(.78f, 1.1f, noise(l * 11)) * mix(.93f, 1.05f, noise(l * 70));
@@ -312,7 +314,67 @@ static void hen(int pace, F t, F down) { // drawn half as big again as life, or 
   group(red, .012f); for (int i = 0; i < 3; i++) ball(PLAIN, h + v(0, .058f - i * .006f, .035f - i * .034f), I, v(.011f, .026f, .019f)); ball(PLAIN, h + v(0, -.055f, .048f), I, v(.014f, .026f, .014f)); group(leg, .01f); rc(PLAIN, h + v(0, -.005f, .045f), h + v(0, -.02f, .1f), .02f, .004f);
   group(rgb(0x1b1410), 0); for (int s = -1; s < 2; s += 2) ball(BERRY, h + v(s * .046f, .012f, .018f), I, v(.01f, .011f, .01f)); group(leg, .006f); for (int s = -1; s < 2; s += 2) { F ph = t + (s > 0 ? PI : 0), z = pace ? sinf(ph) * .1f : s * .02f, y = pace ? max(0.f, cosf(ph)) * .06f : 0; V f = v(s * .055f, .015f + y, z); rc(PLAIN, at(s * .055f, -.09f, 0), f, .02f, .014f); for (int k = -1; k < 2; k++) rc(PLAIN, f, f + v(k * .04f, -.004f, .06f), .012f, .007f); }
 }
+// ---- wild animals, one or two for each kind of country ----
+// Two pairs of legs under a body: hips at x, front and back; len is the length of a thigh and of a shin.
+static void legs(const V& c, F x, F y, F front, F back, F len, F r, F t, F sw, F lift, V paw) {
+  for (int i = 0; i < 4; i++) { const bool f = i < 2; const F s = i & 1 ? 1 : -1, ph = t + (f ? PI * .5f : 0) + (s > 0 ? PI : 0); V hip = c + v(s * x, y, f ? front : back), foot = v(s * x * .95f, paw.y + (sw > 0 ? max(0.f, cosf(ph)) * lift : 0), (f ? front + .02f : back - .05f) + sinf(ph) * sw), e, j = bend(hip, foot, len, len, v(0, 0, -1), &e);
+    rc(FUR, hip, j, f ? r : r * 1.35f, r * .6f); rc(FUR, j, e, r * .58f, r * .46f); ball(FUR, e + v(0, 0, paw.z * .4f), I, paw); }
+}
+// An alligator: basks with its jaws open, crawls, or swims with only its back and eyes above water.
+static void gator(int pace, F t, F jaw) {
+  const V hide = rgb(0x4d5a34), belly = rgb(0xb9b084), dark = rgb(0x333d24); const bool swim = pace == 2; const F sway = pace ? .16f : .05f, y = .23f; auto spine = [&](F z) { return v(sinf(t - z * 2.1f) * sway * (z > .5f ? .35f : .25f + max(0.f, -z) * .55f), y + (z < -.6f ? (z + .6f) * .09f : 0), z); };
+  group(hide, .12f, belly); ball(SCALES, spine(.25f), I, v(.27f, .165f, .44f)); ball(SCALES, spine(-.25f), I, v(.28f, .17f, .46f)); K = .08f; rc(SCALES, spine(.5f), spine(.9f), .19f, .155f);
+  for (int i = 0; i < 6; i++) { const F a = -.5f - i * .26f, b = a - .26f; rc(SCALES, spine(a), spine(b), .17f - i * .025f, .145f - i * .025f); }
+  const V h = spine(.98f); const M H = yaw(sinf(t) * sway * .3f); auto hd = [&](F x, F yy, F z) { return h + H * v(x, yy, z); }; const M up = H * pitch(-jaw * .5f); auto top = [&](F x, F yy, F z) { return h + up * v(x, yy, z); };
+  group(hide, .05f, belly); ball(SCALES, top(0, .035f, .04f), up, v(.165f, .1f, .2f)); rc(SCALES, top(0, .03f, .12f), top(0, .015f, .56f), .108f, .082f); ball(SCALES, top(0, .05f, .59f), up, v(.07f, .045f, .06f)); for (int s = -1; s < 2; s += 2) ball(SCALES, top(s * .085f, .125f, .08f), up, v(.045f, .05f, .06f));
+  group(belly, .04f, belly); rc(SCALES, hd(0, -.055f, .02f), hd(0, -.06f, .54f), .1f, .062f);
+  if (jaw > .2f) { group(rgb(0xc77a6a), .02f); ball(PLAIN, hd(0, -.005f, .3f), H, v(.075f, .03f, .24f)); }
+  group(rgb(0xefe8d2), 0); for (int s = -1; s < 2; s += 2) for (int i = 0; i < 6; i++) { const F z = .17f + i * .075f, w = .098f - i * .006f; rc(PLAIN, top(s * w, -.035f, z), top(s * w, -.085f, z), .013f, .003f); if (jaw > .2f) rc(PLAIN, hd(s * w * .85f, -.01f, z + .03f), hd(s * w * .85f, .045f, z + .03f), .012f, .003f); }
+  group(rgb(0xd9b53a), 0); for (int s = -1; s < 2; s += 2) ball(BERRY, top(s * .115f, .135f, .1f), up, v(.02f, .024f, .024f));
+  group(dark, .012f, dark); for (int i = 0; i < 17; i++) { const F z = .66f - i * .145f; const V p = spine(z); const F r = z > -.5f ? .165f : max(.03f, .17f - (-z - .5f) * .1f); for (int s = -1; s < 2; s += 2) { const F x = z < -1.1f ? 0 : s * (z > -.5f ? .085f : .05f); rc(SCALES, p + v(x, r * .8f, 0), p + v(x * 1.05f, r + .032f, -.04f), .036f, .012f); if (z < -1.1f) break; } }
+  group(hide, .05f, belly); for (int i = 0; i < 4; i++) { const bool f = i < 2; const F s = i & 1 ? 1 : -1, ph = t + (f ? PI * .5f : 0) + (s > 0 ? PI : 0), z = f ? .48f : -.42f; const V hip = spine(z) + v(s * .2f, -.02f, 0), knee = hip + v(s * .19f, .02f, (f ? -.06f : .08f)), foot = v(hip.x + s * .22f, .035f + (pace == 1 ? max(0.f, cosf(ph)) * .05f : 0), z + .08f + (pace == 1 ? sinf(ph) * .12f : 0)); rc(SCALES, hip, knee, .085f, .06f); rc(SCALES, knee, foot, .06f, .042f); for (int k = -1; k < 2; k++) rc(SCALES, foot, foot + v(k * .045f + s * .03f, -.015f, .09f), .025f, .01f); }
+  if (swim) move(0, I, v(0, -.225f + .012f * sinf(t), 0));
+}
+// A mallard on the water: paddles, dips its head, and beats across the surface when it is chased.
+static void duck(int pace, F t, F down) {
+  const V grey = rgb(0xb3aa99), brown = rgb(0x5f3724), green = rgb(0x1f5a38), bill = rgb(0xd9a62e); const M B = pitch(pace == 2 ? -.45f : down * .3f + .03f * sinf(t)); const V c = v(0, (pace == 2 ? .2f : .1f) + .008f * sinf(t), 0); auto at = [&](F x, F y, F z) { return c + B * v(x, y, z); };
+  group(grey, .06f, rgb(0xe6dfcf)); ball(FUR, at(0, 0, -.04f), B, v(.13f, .11f, .23f)); group(brown, .05f, brown); ball(FUR, at(0, .02f, .12f), B, v(.112f, .105f, .12f)); group(rgb(0x2a2420), .03f, rgb(0xe6dfcf)); rc(FUR, at(0, .05f, -.2f), at(0, .11f, -.34f), .06f, .014f);
+  const V h = mix(at(0, .27f, .2f), v(0, .06f, .4f), down); group(rgb(0xf2ede0), .01f); rc(PLAIN, at(0, .1f, .15f), mix(at(0, .1f, .15f), h, .45f), .062f, .054f); group(green, .03f, green); rc(FUR, mix(at(0, .1f, .15f), h, .45f), h, .05f, .05f); ball(FUR, h, I, v(.058f, .058f, .07f)); group(bill, .015f); rc(PLAIN, h + v(0, -.012f, .05f), h + v(0, -.03f, .14f), .026f, .02f); group(rgb(0x120e0b), 0); for (int s = -1; s < 2; s += 2) ball(BERRY, h + v(s * .05f, .014f, .03f), I, v(.011f, .012f, .011f));
+  if (pace == 2) { const F a = sinf(t) * .95f + .2f; for (int s = -1; s < 2; s += 2) { const V r = at(s * .09f, .06f, .04f), e = r + v(s * cosf(a) * .3f, sinf(a) * .3f, -.02f); group(grey * .85f, .03f, rgb(0xe6dfcf)); for (int k = 0; k < 4; k++) rc(FUR, r + v(0, 0, -k * .045f), e + v(-s * k * .02f, 0, -k * .075f), .034f, .018f); { const V d = norm(e - r); ball(FUR, mix(r, e, .52f) + v(0, 0, -.085f), along(d, v(0, 0, 1)), v(.02f, .17f, .11f)); } group(rgb(0x2f4f98), .01f); ball(PLAIN, mix(r, e, .55f) + v(0, .02f, -.13f), I, v(.07f, .02f, .035f)); } }
+  else { group(grey * .8f, .02f, grey); for (int s = -1; s < 2; s += 2) ball(FUR, at(s * .115f, .035f, -.07f), B * pitch(-.08f), v(.026f, .07f, .19f)); group(rgb(0x2f4f98), .01f); for (int s = -1; s < 2; s += 2) ball(PLAIN, at(s * .135f, .03f, -.12f), B, v(.012f, .025f, .05f)); }
+}
+// A wild boar: all shoulder, with a ridge of bristles and a pair of tusks. Roots about with its snout.
+static void boar(int pace, F t, F down, F look) {
+  const V coat = rgb(0x4a3a2c), pale = rgb(0x6f5a44), dark = rgb(0x231a14); const F bob = pace ? (pace == 2 ? .035f : .012f) * sinf(2 * t) : 0; const V c = v(0, .58f + bob, 0); auto at = [&](F x, F y, F z) { return c + v(x, y, z); };
+  group(coat, .14f, pale); ball(FUR, at(0, .06f, .2f), I, v(.215f, .29f, .29f)); ball(FUR, at(0, 0, -.12f), I, v(.2f, .245f, .32f)); ball(FUR, at(0, -.01f, -.36f), I, v(.18f, .22f, .19f));
+  const M H = yaw(look) * pitch(mix(.38f, .8f, down)); const V h = mix(at(look * .1f, .02f, .52f), v(look * .12f, .36f, .6f), down); auto hd = [&](F x, F y, F z) { return h + H * v(x, y, z); }; K = .12f; rc(FUR, at(0, .06f, .32f), hd(0, 0, 0), .21f, .15f); rc(FUR, hd(0, 0, .02f), hd(0, -.03f, .3f), .14f, .068f);
+  K = .06f; legs(c, .115f, -.08f, .26f, -.36f, .28f, .078f, t, pace == 2 ? .24f : pace ? .12f : 0, pace == 2 ? .14f : .06f, v(.04f, .035f, .05f));
+  group(rgb(0x8c6a5c), .01f); ball(PLAIN, hd(0, -.035f, .355f), H, v(.066f, .058f, .024f)); group(dark, 0); for (int s = -1; s < 2; s += 2) { ball(BERRY, hd(s * .024f, -.032f, .378f), H, v(.013f, .018f, .008f)); ball(BERRY, hd(s * .1f, .06f, .12f), H, v(.016f, .018f, .02f)); }
+  group(rgb(0xf0e6cc), .005f); for (int s = -1; s < 2; s += 2) { rc(PLAIN, hd(s * .06f, -.07f, .25f), hd(s * .115f, -.03f, .3f), .02f, .015f); rc(PLAIN, hd(s * .115f, -.03f, .3f), hd(s * .12f, .06f, .29f), .015f, .004f); }
+  group(coat * .8f, .02f, coat); for (int s = -1; s < 2; s += 2) { const V d = norm(v(s * .75f, .9f, -.25f)); ball(FUR, hd(s * .105f, .12f, -.02f) + H * d * .04f, H * along(d, v(0, 0, 1)), v(.055f, .1f, .02f)); }
+  group(dark, .025f, dark); for (int i = 0; i < 11; i++) { const F z = .42f - i * .075f, yy = .33f - fabsf(z - .2f) * .16f; rc(FUR, at(0, yy - .04f, z), at(0, yy + .065f, z - .05f), .035f, .006f); } rc(FUR, at(0, .08f, -.53f), at(sinf(t * 2) * .04f, -.12f, -.6f), .022f, .015f); ball(FUR, at(sinf(t * 2) * .04f, -.15f, -.605f), I, v(.026f, .05f, .026f));
+}
+static void fox(int pace, F t, F down, F look) {
+  const V coat = rgb(0xc4602a), pale = rgb(0xf0e4d0), dark = rgb(0x2c1c16); const F bob = pace ? (pace == 2 ? .04f : .014f) * sinf(2 * t) : 0; const V c = v(0, .48f + bob, 0); auto at = [&](F x, F y, F z) { return c + v(x, y, z); };
+  group(coat, .1f, pale); ball(FUR, at(0, 0, .17f), I, v(.105f, .14f, .17f)); ball(FUR, at(0, .015f, -.06f), I, v(.1f, .115f, .25f)); ball(FUR, at(0, .01f, -.24f), I, v(.105f, .125f, .14f));
+  const M H = yaw(look) * pitch(mix(.12f, .75f, down)); const V h = mix(at(look * .1f, .2f, .4f), v(look * .14f, .2f, .56f), down); auto hd = [&](F x, F y, F z) { return h + H * v(x, y, z); }; K = .07f; rc(FUR, at(0, .05f, .25f), hd(0, -.02f, -.03f), .095f, .07f); K = .03f; ball(FUR, hd(0, 0, 0), H, v(.088f, .075f, .09f)); rc(FUR, hd(0, -.015f, .05f), hd(0, -.035f, .2f), .046f, .02f);
+  group(pale, .03f, pale); ball(FUR, at(0, -.02f, .29f), I, v(.07f, .1f, .06f)); for (int s = -1; s < 2; s += 2) ball(FUR, hd(s * .05f, -.035f, .055f), H, v(.036f, .034f, .06f));
+  group(dark, .05f, dark); legs(c, .07f, -.05f, .19f, -.25f, .235f, .046f, t, pace == 2 ? .24f : pace ? .12f : 0, pace == 2 ? .12f : .06f, v(.026f, .022f, .04f)); group(dark, .01f); ball(BERRY, hd(0, -.028f, .222f), H, v(.017f, .015f, .014f)); for (int s = -1; s < 2; s += 2) ball(BERRY, hd(s * .042f, .022f, .072f), H, v(.012f, .013f, .012f));
+  for (int s = -1; s < 2; s += 2) { group(coat, .01f, coat); rc(FUR, hd(s * .055f, .05f, -.02f), hd(s * .078f, .16f, -.03f), .038f, .009f); group(dark, 0, dark); rc(FUR, hd(s * .076f, .135f, -.032f), hd(s * .081f, .178f, -.034f), .018f, .006f); }
+  const F wag = sinf(t) * .05f; const V a = at(0, .03f, -.35f), b = at(wag, pace ? -.02f : -.12f, -.58f), e = at(wag * 2, pace ? 0 : -.2f, -.82f); group(coat, .06f, coat); rc(FUR, a, b, .04f, .088f); rc(FUR, b, mix(b, e, .7f), .088f, .066f); group(pale, .03f, pale); rc(FUR, mix(b, e, .72f), e, .062f, .018f);
+}
+// A hare, half as big again as life like the hens. It sits up, nibbles, and goes in leaps.
+static void hare(int pace, F t, F down) {
+  const V coat = rgb(0x9b7a52), pale = rgb(0xe9dfc9), dark = rgb(0x33261a); const F leap = pace ? max(0.f, sinf(t)) * (pace == 2 ? .22f : .1f) : 0, open = pace ? sinf(t + .6f) * (pace == 2 ? .22f : .13f) : 0; const M B = pitch(pace ? .22f * cosf(t) * (pace == 2 ? 1 : .6f) : -.42f * (1 - down)); const V c = v(0, .22f + leap, 0); auto at = [&](F x, F y, F z) { return c + B * v(x, y, z); };
+  group(coat, .08f, pale); ball(FUR, at(0, .01f, -.09f), B, v(.125f, .14f, .17f)); ball(FUR, at(0, .02f, .1f), B, v(.095f, .11f, .14f)); const V h = mix(at(0, .17f, .23f), v(0, .13f, .3f), down); rc(FUR, at(0, .06f, .16f), h, .075f, .056f); K = .03f; ball(FUR, h, I, v(.062f, .066f, .08f)); ball(FUR, h + v(0, -.018f, .05f), I, v(.044f, .04f, .046f));
+  K = .04f; for (int s = -1; s < 2; s += 2) { const V hip = at(s * .09f, -.05f, -.13f), foot = v(s * .095f, .025f + leap * .75f, -.1f - open); ball(FUR, mix(hip, foot, .3f), B, v(.055f, .095f, .1f)); rc(FUR, foot + v(0, 0, -.05f), foot + v(0, 0, .1f), .03f, .026f); const V f2 = v(s * .05f, .025f + leap * .8f, .15f + open); rc(FUR, at(s * .05f, -.03f, .13f), f2, .038f, .024f); }
+  for (int s = -1; s < 2; s += 2) { const F back = pace == 2 ? .8f : pace ? .5f : .25f; const V a = h + v(s * .028f, .05f, -.02f), e = a + norm(v(s * .22f, 1 - back * .6f, -back)) * .22f; group(coat, .01f, pale); rc(FUR, a, mix(a, e, .55f), .02f, .032f); rc(FUR, mix(a, e, .55f), e, .032f, .012f); group(dark, 0, dark); rc(FUR, mix(a, e, .88f), e + (e - a) * .04f, .021f, .009f); }
+  group(pale, .02f, pale); ball(FUR, at(0, .04f, -.265f), B, v(.048f, .052f, .045f)); group(dark, 0); ball(BERRY, h + v(0, -.008f, .096f), I, v(.012f, .01f, .008f)); for (int s = -1; s < 2; s += 2) ball(BERRY, h + v(s * .056f, .014f, .03f), I, v(.012f, .016f, .015f));
+}
+static bool wild(const string& n) { return n == "gator" || n == "duck" || n == "boar" || n == "fox" || n == "hare"; }
 static void animal(const string& n, int anim, int f) { // stag, doe and goat; anim 0 looks up, grazes and looks up again
+  if (wild(n)) { static const F DIP[12] = {0, 0, 0, 0, .5f, 1, .82f, 1, .82f, 1, .5f, 0}; P.clear(); G = 0; K = 0; const F t = f * PI / 4, d = anim ? 0 : DIP[f % 12], look = anim || f > 3 ? 0 : f < 2 ? .35f : -.35f;
+    if (n == "gator") gator(anim, anim ? t : f * PI / 6, anim ? 0 : min(1.f, d * 1.25f)); else if (n == "duck") duck(anim, t, d); else if (n == "boar") boar(anim, t, anim ? .1f : d, look); else if (n == "fox") fox(anim, t, d, look); else hare(anim, t, d); finish(); return; }
   if (n == "dog" || n == "hen") { static const F DIP[12] = {0, 0, 0, 0, .5f, 1, .82f, 1, .82f, 1, .5f, 0}; P.clear(); G = 0; K = 0; const F t = f * PI / 4; if (n == "dog") hound(anim, t, anim ? .1f : DIP[f % 12], anim || f > 3 ? 0 : f < 2 ? .35f : -.35f); else hen(anim, t, anim ? 0 : DIP[f % 12]); finish(); return; }
   P.clear(); G = 0; K = 0; const int kind = n == "stag" ? STAG : n == "doe" ? DOE : GOAT; static const F DOWN[12] = {0, 0, 0, .35f, .8f, 1, .96f, 1, .96f, 1, .7f, .25f}, LOOK[12] = {0, .35f, .1f, 0, 0, .12f, .12f, 0, 0, -.12f, 0, 0};
   if (anim == 3) { beast(kind, 0, 0, .25f, .5f, true); move(0, yaw(.4f) * roll(PI / 2 - .12f), v(.75f, .17f, 0)); } else beast(kind, anim, f / 8.f * 2 * PI, anim ? 0 : DOWN[f % 12], anim ? 0 : LOOK[f % 12]); finish();
@@ -330,7 +392,7 @@ static void goatMill(F a, F step) {
 int main(int argc, char** argv) {
   const string name = argv[1]; const F scale = argc > 3 ? atof(argv[3]) : 3; const int only = argc > 4 ? atoi(argv[4]) : -1, oneF = argc > 5 ? atoi(argv[5]) : -1, oneD = argc > 6 ? atoi(argv[6]) : -1;
   // name: v0..v7 look, or s2..s5 kind, then b or f for the side; or stag, doe, goat, goatmill. Anim 99 turns the figure round in 96 steps.
-  const bool mill = name == "goatmill", tame = mill || name == "stag" || name == "doe" || name == "goat" || name == "dog" || name == "hen", spun = only == 99;
+  const bool mill = name == "goatmill", tame = mill || name == "stag" || name == "doe" || name == "goat" || name == "dog" || name == "hen" || wild(name), spun = only == 99;
   const bool fr = name.back() == 'f'; TEAMNO = fr; TEAM = rgb(fr ? 0x2f4f98 : 0x9c262b); TEAM2 = rgb(fr ? 0x243d78 : 0x7a2024); const int n = name[1] - '0'; Who w{};
   static const Who V8[8] = {
     {false, 0xd09a72, 0x4f3220, 0x9a7748, 0, 0x5a4c3c, STRAWHAT, 1, 0}, {true, 0xe0ac88, 0x7d3f1f, 0x2f5a9a, 0xe6dfd0, 0, NONE, 0, 0},
