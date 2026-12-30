@@ -113,7 +113,7 @@ pub fn Game.think(mut g: Game, o: u32) {
     let hy = g.ais[o].hy
     let feudal = g.players[o].feudal
     let vills = g.count(o, VILLAGER, false)
-    let army = g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false)
+    let army = g.count(o, KNIGHT, false) + g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false)
     let barracks = g.count(o, BARRACKS, true)
     let town = g.first(o, TOWN)
     let ageing = town != 0 && g.queues[town].contains(AGE_UP)
@@ -176,11 +176,18 @@ pub fn Game.think(mut g: Game, o: u32) {
         let _ = g.enqueue(town, BALLOON)
     }
     let saving = !feudal && !ageing && vills >= 15 && army >= 5
+    // An army of some size gets a drummer, and in the second age friars to patch it up.
+    let band = army >= 6 && !saving
+    if town != 0 && feudal && band && g.count(o, FRIAR, false) < 1 + army / 16 && g.queues[town].len() < 2 && !g.queues[town].contains(FRIAR) { let _ = g.enqueue(town, FRIAR) }
+    let drums = g.count(o, DRUMMER, false)
+    let knights = g.count(o, KNIGHT, false)
     for b in g.live.clone() {
         let e = g.ents[b]
         if e.owner != o || !e.alive || !e.built || g.queues[b].len() > 1 { continue }
         if e.kind == BARRACKS && !saving && !enough {
-            let _ = g.enqueue(b, if feudal { SWORDSMAN } else { AXEMAN })
+            let kind = if band && drums < 1 && !g.queues[b].contains(DRUMMER) { DRUMMER } else if feudal && knights * 4 < army { KNIGHT } else if feudal { SWORDSMAN } else { AXEMAN }
+            // Too dear just now? The usual soldier will do, unless the gold for a knight is nearly there.
+            if g.enqueue(b, kind) != 0 && (kind != KNIGHT || g.players[o].gold < 40) { let _ = g.enqueue(b, if feudal { SWORDSMAN } else { AXEMAN }) }
         }
         if e.kind == RANGE && !saving && !enough { let _ = g.enqueue(b, if feudal { ARCHER } else { SLINGER }) }
     }
@@ -324,7 +331,7 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
     let k: i32 = 0
     for u in g.live.clone() {
         let e = g.ents[u]
-        if e.owner != o || !is_army(e.kind) || !e.alive { continue }
+        if e.owner != o || !(is_army(e.kind) || is_support(e.kind)) || !e.alive { continue }
         // Until there is an army, the first slinger scouts: a loop from home round the middle of the map.
         if army < 3 && g.tick < 5000 && !under_attack && e.kind == SLINGER {
             if e.st == IDLE {

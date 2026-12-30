@@ -8,7 +8,7 @@ People, animals, buildings, trees and the land itself are 3D models, defined in 
 
 | Path | What |
 |---|---|
-| `tools/figures/render.cpp` | People, deer, and the goat with its mill: posed bodies, clothes, tools and weapons |
+| `tools/figures/render.cpp` | People, deer, dog, hens, and the goat with its mill: posed bodies, clothes, tools and weapons |
 | `tools/figures/build.sh` | Renders them all, about 15 minutes on 4 cores, into `web/art/people/`, `web/art/nature/` and `web/people.js` |
 | `tools/figures/buildings.cpp` | Buildings, with real walls, frames, rafters and tiles inside |
 | `tools/figures/build-buildings.sh` | Renders them all, about 3 minutes, into `web/art/buildings/` and `web/buildings.js` |
