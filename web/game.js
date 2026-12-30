@@ -861,7 +861,7 @@ function frame(now) {
       if (wildAt !== ground) { wildAt = ground; Wild.start(N, terrain, res.filter(r => r.kind === K.TREE).map(r => [r.x, r.y]), ground.high, [[HOME, N - HOME], [N - HOME, HOME]], roam); }
       Pets.step(ms, list.filter(e => e.kind === K.TOWN && e.built), people, roam, cry); Wild.step(ms, people, cry);
     }
-    Snd.frame(dt, !playing || still || over); scroll(dt); draw(dt); if (playing) { if (n % 6 === 0) refresh(); if (n % 8 === 0) minimap(); if (info[7] && !over) finish(); else if (!info[27]) asked = false; else if (!asked && !over) ask(); } n++;
+    Snd.frame(dt, !playing || still || over, playing && !over, !!info[6]); scroll(dt); draw(dt); if (playing) { if (n % 6 === 0) refresh(); if (n % 8 === 0) minimap(); if (info[7] && !over) finish(); else if (!info[27]) asked = false; else if (!asked && !over) ask(); } n++;
   } catch (err) { broken = true; console.error(err); $('endh').textContent = 'The game stopped'; $('endp').textContent = 'Something broke in the simulation. Start a new battle to carry on.'; $('tally').innerHTML = ''; $('end').hidden = false; }
 }
 function demo() { me = 0; fresh(true); X.game_step(H, 6200); read(); X.game_events(H, buf, 6400); fogA.fill(0); cam.z = innerWidth < 760 ? .8 : 1.3; lookAt(HOME, N - HOME); }

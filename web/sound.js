@@ -69,7 +69,7 @@ const Snd = (() => {
   };
 
   // ---- the desk: dry sound and echo, music on its own, and a limiter at the end so that a big battle does not crackle ----
-  let ac = null, out, dry, wet, music, bed, on = true, live = 0, stereo = true; const level = { all: 1, battle: 1, work: 1, calls: 1 }, banks = {}, last = {}; // calls: horns, bells and small signals
+  let ac = null, out, dry, wet, music, bed, peace, band = null, scored = true, on = true, live = 0, stereo = true; const level = { all: 1, battle: 1, work: 1, calls: 1, music: 1 }, banks = {}, last = {}; // calls: horns, bells and small signals
   const WORK = new Set(['quack', 'grunt', 'splash', 'chop', 'pick', 'hammer', 'fell', 'cluck', 'bark']);
   function bank(n) {
     if (banks[n]) return banks[n]; const [len, many, , paint] = CUES[n], full = rate; if (len > 3) rate /= 2; // crowds are long, far off and dull: half the work will do
@@ -83,6 +83,7 @@ const Snd = (() => {
     const limit = ac.createDynamicsCompressor(); limit.threshold.value = -14; limit.knee.value = 12; limit.ratio.value = 8; limit.attack.value = .003; limit.release.value = .18; limit.connect(ac.destination);
     out = gain(loud(), limit); dry = gain(1, out); music = gain(.55, out); bed = gain(0, out);
     const hall = ac.createConvolver(), b = ac.createBuffer(2, rate * 1.5 | 0, rate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let y = 0; for (let i = 0; i < d.length; i++) { const u = i / d.length; y += (R() * 2 - 1 - y) * (.5 - .38 * u); d[i] = y * (1 - u) ** 4; } } hall.buffer = b; hall.connect(out); wet = gain(.55, hall); music.connect(wet);
+    peace = gain(0, out); { const w = gain(.5, wet); peace.connect(w); } band = Tunes.band(ac, peace, (t, vol, low) => shot(low ? 'tom' : 'tap', { at: t, vol, pitch: low ? 1.5 : 1, pan: .1, to: peace }));
   }
   // Plays one variant. o: vol, pan -1..1, far 0..1 (dulls it and adds echo), pitch, at (context time), to (which channel).
   function shot(n, o = {}) {
@@ -137,10 +138,13 @@ const Snd = (() => {
     // One beat of a drummer: a pattern of the small drum, a different one each time round.
     drum(where) { if (!ac || !on || where.vol < .02) return; const now = performance.now(); if (now - (last.drum ?? -1e9) < 700) return; last.drum = now; const t = ac.currentTime; for (const [k, v] of [[[0, 1], [.25, .5], [.5, .8], [.75, .5], [.875, .4]], [[0, 1], [.375, .5], [.5, .8], [.75, .7]]][drums++ % 2]) shot('snare', { ...where, vol: where.vol * v, at: t + k }); },
     // Called every frame: lets the battle cool, and writes the music a little ahead. calm: paused, or no match on.
-    frame(dt, calm) {
+    // match: a battle is on, paused or not. grown: the town has reached the second age, and the band with it.
+    frame(dt, calm, match, grown) {
       heat = Math.max(0, heat - dt / 1000 * (.035 + heat * .09)); if (!ac) return; const t = ac.currentTime, hush = calm || !on;
       if (!beds && banks.roar) { beds = ac.createBufferSource(); beds.buffer = bank('roar')[0]; beds.loop = true; beds.connect(bed); beds.start(); }
-      bed.gain.setTargetAtTime(hush ? 0 : Math.min(.3, Math.max(0, heat - .12) * .38) * level.battle ** 2, t, .5); music.gain.setTargetAtTime(hush ? 0 : .55 * level.battle ** 2, t, calm ? .12 : .4);
+      bed.gain.setTargetAtTime(hush ? 0 : Math.min(.3, Math.max(0, heat - .12) * .38) * level.battle ** 2, t, .5); music.gain.setTargetAtTime(hush || !scored ? 0 : 1.12 * level.music ** 2, t, calm ? .12 : .4);
+      // Peaceful tunes until the drums start, and while the game is stopped.
+      const calmly = match && on && scored && level.music > 0 && (calm || quiet && heat < .22); peace.gain.setTargetAtTime(calmly ? .8 * level.music ** 2 : 0, t, .3); if (calmly) band.play(t, grown); else band.stop(t);
       if (hush) { quiet = true; return; } if (quiet) { if (heat < .22) return; quiet = false; step = 0; due = t + .08; } if (heat < .05 && step % 32 === 0) { quiet = true; return; }
       if (due < t - .3) due = t + .05; while (due < t + .15) { compose(due); due += STEP; }
     },
@@ -148,9 +152,13 @@ const Snd = (() => {
     sound(v) { on = v; settle(); },
     volume(what, v) { level[what] = v; settle(); },
     stereo(v) { stereo = v; },
+    music(v) { scored = v; if (v && band) band.now(); },
+    // Lets the player hear what the music knob does.
+    tuneUp() { if (band) band.now(); },
+    get tune() { return band ? band.tune : ''; },
     hush(v) { if (ac) { if (v) ac.suspend(); else ac.resume(); } },
     get heat() { return heat; },
     // For tests: draw everything on a given context instead of the speakers.
-    probe(ctx) { setup(ctx); live = -1e6; return { shot, compose, cues: Object.keys(CUES), signals: SIGNALS, set heat(v) { heat = v; }, STEP, bank }; },
+    probe(ctx) { setup(ctx); live = -1e6; return { shot, compose, cues: Object.keys(CUES), signals: SIGNALS, set heat(v) { heat = v; }, STEP, bank, band, peace, music }; },
   };
 })();
