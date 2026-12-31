@@ -1091,6 +1091,29 @@ test "people inside a closed yard can climb out over its wall" {
     assert dist(g.ents[v].x, g.ents[v].y, 41.5, 49.5) < 1.0
 }
 
+test "settlers see the berries, gold and woods round their camp until the town stands" (seed: u64) {
+    let me = if seed % 2 == 0 { BRITISH } else { FRENCH }
+    let g = Game.new_on(seed.to_u32() + 1, false, me, (seed / 2 % 2).to_u32())
+    let (hx, hy) = if me == BRITISH { (HOME, N - HOME) } else { (N - HOME, HOME) }
+    let gold: i32 = 0
+    let fruit: i32 = 0
+    let trees: i32 = 0
+    for id in g.res {
+        let e = g.ents[id]
+        if g.fog[at(e.tx, e.ty)] != 2 { continue }
+        if e.kind == GOLD { gold += 1 } else if e.kind == BERRIES { fruit += 1 } else if e.kind == TREE { trees += 1 }
+    }
+    assert gold >= 7 && fruit >= 7 && trees >= 30
+    // The rival's camp stays hidden, and once the town stands people see only as far as their eyes reach.
+    assert g.fog[at(hy, hx)] == 0
+    let t = g.place(TOWN, me, hx - 2, hy - 2)
+    g.ents[t].built = true
+    g.update_fog()
+    g.update_fog()
+    let edge = if hx < hy { at(hx, hy - 18) } else { at(hx, hy + 18) }
+    assert g.fog[edge] == 1
+}
+
 test "a line of wall fells the trees in its way, and each stretch gets a ladder" {
     let (g, _) = meadow()
     g.players[0].wood = 200

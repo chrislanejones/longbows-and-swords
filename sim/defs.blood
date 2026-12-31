@@ -5,6 +5,8 @@ namespace realm
 pub const N: i32 = 88
 /// How far each town lies from its two nearest edges: the British at (HOME, N - HOME), the French across from them.
 pub const HOME: i32 = 16
+/// How far the settlers can see round their first camp, until the Town Centre stands.
+pub const CAMP_SIGHT: f32 = 19.0
 /// The maps to choose from.
 pub const TWO_RIVERS: u32 = 0
 pub const GREAT_RIVER: u32 = 1

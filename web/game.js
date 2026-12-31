@@ -900,7 +900,7 @@ function finish() {
   $('tally').innerHTML = '<tr><th></th><th>' + NATION[me] + '</th><th>' + foe + '</th></tr>' + [['Enemies killed', info[11], info[12]], ['Buildings razed', info[16], info[19]], ['People trained', info[17], info[20]], ['Resources gathered', info[18], info[21]]].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
   setTimeout(() => { $('end').hidden = false; $('again').focus(); }, 1600);
 }
-function arms(c, civ) { c.width = 144; c.height = 168; const q = c.getContext('2d', { willReadFrequently: true }); Art.shield(q, 72, 80, 5.6, civ); }
+function arms(c, civ) { c.width = 144; c.height = 168; const q = c.getContext('2d', { willReadFrequently: true }); Art.shield(q, 72, 80, 5.6, civ); c.classList.add('drawn'); }
 // Where an animal may set foot: dry, level ground with nothing on it.
 function roam(x, y) {
   if (x < 1 || y < 1 || x > N - 1 || y > N - 1) return false; const t = terrain[(y | 0) * N + (x | 0)]; if (t === 4 || t === 6 || t === 7) return false;
@@ -921,7 +921,7 @@ function frame(now) {
       if (wildAt !== ground) { wildAt = ground; Wild.start(N, terrain, res.filter(r => r.kind === K.TREE).map(r => [r.x, r.y]), ground.high, [[HOME, N - HOME], [N - HOME, HOME]], roam); }
       Pets.step(ms, list.filter(e => e.kind === K.TOWN && e.built), people, roam, cry); Wild.step(ms, people, cry);
     }
-    Snd.frame(dt, !playing || still || over, playing && !over, !!info[6], !playing ? 'title' : !over ? '' : info[7] === me + 1 ? 'win' : 'lose'); scroll(dt); draw(dt); if (playing) { if (n % 6 === 0) refresh(); if (n % 8 === 0) minimap(); if (info[7] && !over) finish(); else if (!info[27]) asked = false; else if (!asked && !over) ask(); } n++;
+    Snd.frame(dt, !playing || still || over, playing && !over, !!info[6], !playing ? 'title' : !over ? '' : info[7] === me + 1 ? 'win' : 'lose'); scroll(dt); draw(dt); if (playing) { if (n % 6 === 0) refresh(); if (n % 8 === 0) minimap(); if (info[7] && !over) finish(); else if (!info[27]) asked = false; else if (!asked && !over) ask(); } if (++n === 3) cv.classList.add('lit');
   } catch (err) { broken = true; console.error(err); $('endh').textContent = 'The game stopped'; $('endp').textContent = 'Something broke in the simulation. Start a new battle to carry on.'; $('tally').innerHTML = ''; $('end').hidden = false; }
 }
 function demo() { me = 0; fresh(true); X.game_step(H, 6200); read(); X.game_events(H, buf, 6400); fogA.fill(0); cam.z = innerWidth < 760 ? .8 : 1.3; lookAt(HOME, N - HOME); }
