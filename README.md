@@ -60,6 +60,9 @@ Open `web/index.html` in a browser. No server needed.
 - Each kind of country has its own wildlife: alligators on the river banks, ducks on the water, boar and foxes in the woods, hares
   in the meadows, and goats on the high ground. They shy away from people, cannot be hunted, and are for looks only.
 - The pointer shows what the right button will do, and lights up and names what it will do it to. A near miss still counts.
+- The panel in the corner is sorted under tabs: Village, Army and Defence for a villager, People and Upgrades for a building, Orders for
+  soldiers. Z, X and C change the tab, and Q W E R A S D F press its buttons. Each shows its price, or what it is still waiting for.
+  The barracks, range and stable pass orders on to your blacksmith.
 - With nobody selected, right-click to go to that spot, or hold the right button and drag to pull the map along.
 - Whoever stands behind a tree or a building shows through it, outlined in their side's colour.
 - Anyone inside a building slowly heals, one point of health a second.
