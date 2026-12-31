@@ -40,7 +40,7 @@ pub const MINING: u32 = 14
 pub const FARM: u32 = 15
 pub const BARRACKS: u32 = 16
 pub const RANGE: u32 = 17
-/// A house with more houses stacked on top. Only found in the middle of big blocks.
+/// A house with more houses stacked on top. Comes up as a quarter grows, and in the middle of big blocks.
 pub const APARTMENT: u32 = 18
 /// Horses, and the people who ride them.
 pub const STABLE: u32 = 19
@@ -60,6 +60,9 @@ pub const WALL: u32 = 27
 pub const GATE: u32 = 28
 /// Shoots by itself, and better with people inside. Has stairs up to the walls that meet it.
 pub const TOWER: u32 = 29
+/// What a growing quarter gathers round. People live there too, and the homes beside it grow taller.
+pub const CHAPEL: u32 = 30
+pub const SCHOOL: u32 = 31
 /// Queue entry for the one upgrade in the game: axemen become swordsmen, slingers archers, riders mounted swordsmen.
 pub const AGE_UP: u32 = 100
 
@@ -148,7 +151,7 @@ pub fn stats(kind: u32) -> Stats {
         15 => Stats { hp: 160, los: 2.0, size: 3, wood: 60, time: 140 },
         16 => Stats { hp: 900, los: 6.0, size: 3, wood: 175, time: 480 },
         17 => Stats { hp: 900, los: 6.0, size: 3, wood: 175, time: 480 },
-        18 => Stats { hp: 700, los: 5.0, size: 2, wood: 60, time: 420 },
+        18 => Stats { hp: 700, los: 5.0, size: 2, wood: 30, time: 320 },
         19 => Stats { hp: 900, los: 6.0, size: 3, wood: 175, time: 480 },
         20 => Stats { hp: 100, size: 1 },
         21 => Stats { hp: 400, size: 1 },
@@ -160,6 +163,8 @@ pub fn stats(kind: u32) -> Stats {
         27 => Stats { hp: 600, los: 3.0, size: 1, wood: 5, time: 90 },
         28 => Stats { hp: 1000, los: 5.0, size: 2, wood: 40, time: 300 },
         29 => Stats { hp: 800, atk: 5, range: 6.5, cd: 40, los: 9.0, size: 2, wood: 100, gold: 25, time: 420 },
+        30 => Stats { hp: 700, los: 5.0, size: 2, wood: 30, time: 320 },
+        31 => Stats { hp: 560, los: 5.0, size: 2, wood: 30, time: 300 },
         100 => Stats { hp: 0, food: 500, time: 900 },
         _ => Stats { hp: 1 },
     }
@@ -170,7 +175,10 @@ pub fn is_unit(k: u32) -> bool { (k >= 1 && k <= 9) || is_mounted(k) }
 pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT || is_mounted(k) }
 /// Marches with the army but never strikes a blow.
 pub fn is_support(k: u32) -> bool { k == DRUMMER || k == FRIAR }
-pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) }
+pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) || is_public(k) }
+pub fn is_public(k: u32) -> bool { k == CHAPEL || k == SCHOOL }
+/// Whatever stands on a house's plot.
+pub fn is_home(k: u32) -> bool { k == HOUSE || k == APARTMENT || is_public(k) }
 /// What a side can walk along the top of.
 pub fn is_rampart(k: u32) -> bool { k >= WALL && k <= TOWER }
 /// People on foot, who can use a ladder.
@@ -212,7 +220,7 @@ pub fn can_hit(att: u32, def: u32) -> bool { !is_support(att) && (def != BALLOON
 
 /// People a finished building gives room for.
 pub fn beds(k: u32) -> i32 {
-    if k == HOUSE { 5 } else if k == TOWN || k == APARTMENT { 10 } else { 0 }
+    if k == HOUSE || is_public(k) { 5 } else if k == TOWN || k == APARTMENT { 10 } else { 0 }
 }
 
 /// Tile offset of the i-th house along a block. Houses stand in pairs with an alley between, so each one
@@ -223,6 +231,9 @@ pub fn plan_row(j: i32) -> i32 { j * 2 + j / 3 }
 pub fn plan_kind(n: i32, i: i32, j: i32) -> u32 {
     if n >= 6 && i >= 2 && j >= 2 && i < n - 2 && j < n - 2 { APARTMENT } else { HOUSE }
 }
+
+/// The most houses along one side of a dragged field of rows.
+pub const ROWS_MAX: i32 = 10
 
 /// A place marked out for a house. Nothing is paid until a villager starts on it.
 @derive(Copy)

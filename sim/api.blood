@@ -243,6 +243,25 @@ pub fn game_plan(n: i32, mut out: [i32]) -> u32 {
     k.to_u32()
 }
 
+/// How rows of houses would come out here, as (x, y, kind, fit) for each plot. `block` as for a square block, or 0.
+@export("game_rows")
+pub fn game_rows(h: u64, cols: i32, rows: i32, x: i32, y: i32, block: i32, mut out: [i32]) -> u32 {
+    let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
+    let k: u64 = 0
+    if cols > 0 && rows > 0 && cols <= ROWS_MAX && rows <= ROWS_MAX {
+        for (px, py, kind, fit) in g.lay_out(cols, rows, x, y, block) {
+            if k * 4 + 4 > out.len() { continue }
+            out[k * 4] = px
+            out[k * 4 + 1] = py
+            out[k * 4 + 2] = kind.to_i32()
+            out[k * 4 + 3] = fit
+            k += 1
+        }
+    }
+    std.hot.box_put<Game>(h, move g)
+    k.to_u32()
+}
+
 /// Rules lookup, so the page never repeats a number: cost, time and combat values.
 @export("game_stats")
 pub fn game_stats(kind: u32, owner: u32, mut out: [i32]) -> u32 {
@@ -263,7 +282,7 @@ pub fn game_stats(kind: u32, owner: u32, mut out: [i32]) -> u32 {
 /// 13 ring the town bell (everyone in, or back to work), 14 forfeit the match,
 /// 15 ask the rival for terms (a = 0 war, 1 truce, 2 friends), 16 trade (a = resource given, b = wanted, c = hundreds),
 /// 17 send 100 of resource a as a gift, 18 lay a wall from tile a to tile b (y * map size + x),
-/// 19 put a ladder on a piece of wall.
+/// 19 put a ladder on a piece of wall, 20 mark out rows of houses (a = columns + 256 * rows, tile b,c) and build them.
 @export("game_command")
 pub fn game_command(h: u64, op: u32, a: i32, b: i32, c: i32, ids: [u32]) -> i32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return -1 }
@@ -291,13 +310,13 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
     if mine.len() == 0 { return 5 }
     if op == 4 {
         let kind = a.to_u32()
-        if !is_building(kind) || kind == APARTMENT { return 5 }
+        if !is_building(kind) || kind == APARTMENT || is_public(kind) { return 5 }
         if kind == TOWN && g.has_town() { return 9 }
         if kind == FARM && g.count_built(MILL) == 0 { return 8 }
         let s = g.short_of(g.me, kind)
         if s != 0 { return s }
         if !g.can_place(kind, b, c, g.me) { return 5 }
-        let site = g.found(kind, g.me, b, c)
+        let site = g.found(if kind == HOUSE { g.home_at(g.me, b, c) } else { kind }, g.me, b, c)
         for id in mine {
             if g.ents[id].kind == VILLAGER { g.order_build(id, site) }
         }
@@ -339,8 +358,11 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         }
         return 0
     }
-    if op == 11 {
-        if a < 2 || a > 9 || g.mark_block(a, b, c) == 0 { return 5 }
+    if op == 11 || op == 20 {
+        if op == 11 && (a < 2 || a > 9 || g.mark_block(a, b, c) == 0) { return 5 }
+        let cols = a % 256
+        let rows = a / 256
+        if op == 20 && (cols < 1 || rows < 1 || cols > ROWS_MAX || rows > ROWS_MAX || g.mark_rows(cols, rows, b, c, 0) == 0) { return 5 }
         for id in mine {
             if g.ents[id].kind == VILLAGER { g.mason_next(id) }
         }

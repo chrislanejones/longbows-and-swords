@@ -74,7 +74,7 @@ fn Game.ai_build(mut g: Game, o: u32, kind: u32, cx: f32, cy: f32, r0: i32, r1: 
     if x < 0 { return false }
     let v = g.pick_builder(o, x.to_f32(), y.to_f32())
     if v == 0 { return false }
-    let b = g.found(kind, o, x, y)
+    let b = g.found(if kind == HOUSE { g.home_at(o, x, y) } else { kind }, o, x, y)
     g.order_build(v, b)
     true
 }
@@ -207,7 +207,10 @@ pub fn Game.think(mut g: Game, o: u32) {
 
     // Buildings, most urgent first, one per second.
     let p = g.players[o]
-    let houses_coming = g.count(o, HOUSE, false) - g.count(o, HOUSE, true)
+    let houses_coming: i32 = 0
+    for id in g.live {
+        if g.ents[id].alive && g.ents[id].owner == o && is_home(g.ents[id].kind) && !g.ents[id].built { houses_coming += 1 }
+    }
     let done = false
     if builders < 4 {
         if p.pop + 3 + barracks * 2 >= p.cap && p.cap < POP_MAX && houses_coming < 1 + barracks {

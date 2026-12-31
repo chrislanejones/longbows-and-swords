@@ -235,6 +235,53 @@ fn field() -> Game {
     g
 }
 
+fn homes_built(g: Game) -> i32 { g.count(BRITISH, HOUSE, true) + g.count(BRITISH, APARTMENT, true) + g.count(BRITISH, CHAPEL, true) + g.count(BRITISH, SCHOOL, true) }
+
+test "houses built side by side grow into a quarter, and a house by itself stays a house" {
+    let g = field()
+    let v = g.spawn(VILLAGER, BRITISH, 15.5, 15.5)
+    g.players[0].wood = 2000
+    let made: Vec<u32> = []
+    for i in 0..20i32 {
+        assert g.command(4, HOUSE.to_i32(), 20 + plan_col(i % 5), 20 + plan_row(i / 5), [v.to_u32()]) == 0
+        let id = g.occ[at(20 + plan_col(i % 5), 20 + plan_row(i / 5))].to_u64()
+        g.ents[id].built = true
+        made.push(g.ents[id].kind)
+    }
+    assert made[0] == HOUSE && made[1] == HOUSE && made[2] == HOUSE && made[3] == APARTMENT
+    assert made[7] == CHAPEL && made[17] == SCHOOL
+    // Every one of them cost the same as a house.
+    assert g.players[0].wood == 2000 - 20 * stats(HOUSE).wood
+    for i in 0..6i32 {
+        assert g.command(4, HOUSE.to_i32(), 50 + i % 3 * 8, 50 + i / 3 * 8, [v.to_u32()]) == 0
+        assert g.ents[g.occ[at(50 + i % 3 * 8, 50 + i / 3 * 8)].to_u64()].kind == HOUSE
+    }
+}
+
+test "a finished chapel raises two of the houses beside it" {
+    let g = field()
+    let v = g.spawn(VILLAGER, BRITISH, 24.5, 22.6)
+    for (x, y) in [(20i32, 20i32), (22, 20), (25, 20)] { let _ = g.place(HOUSE, BRITISH, x, y) }
+    let c = g.found(CHAPEL, BRITISH, 22, 23)
+    g.order_build(v, c)
+    for _i in 0..500 { g.step() }
+    assert g.ents[c].built
+    assert g.count(BRITISH, APARTMENT, true) == 2 && g.count(BRITISH, HOUSE, true) == 1
+    assert g.players[0].cap == 30
+}
+
+test "rows of houses are marked where they are dragged, with alleys, and paid for one by one" {
+    let g = field()
+    let v = g.spawn(VILLAGER, BRITISH, 18.5, 18.5)
+    g.players[0].wood = 60
+    assert g.command(20, 6 + 256 * 4, 20, 20, [v.to_u32()]) == 0
+    assert g.spots.len() == 23 && g.players[0].wood == 30
+    assert g.command(20, 11 + 256, 40, 40, [v.to_u32()]) == 5 && g.command(20, 3, 40, 40, [v.to_u32()]) == 5
+    g.players[0].wood = 3000
+    for _i in 0..9000 { g.step() }
+    assert homes_built(g) == 24 && g.players[0].cap >= 24 * 5 + 30
+}
+
 test "every house in every block size can be reached by the alleys" {
     for n in 3i32..10i32 {
         let g = field()
@@ -246,8 +293,8 @@ test "every house in every block size can be reached by the alleys" {
             let _ = g.place(s.kind, BRITISH, s.tx, s.ty)
             people += beds(s.kind)
         }
-        assert people + 10 <= POP_PLAYER
-        assert (n < 6 && people == n * n * 5) || (n >= 6 && people > n * n * 5)
+        assert people + 10 <= POP_PLAYER || n == 9 // a full nine by nine holds a few more than the limit
+        assert people > n * n * 5
         for s in homes {
             let p = g.find_path(15, 15, s.tx - 1, s.ty - 1, s.tx + 2, s.ty + 2)
             assert p.len() > 0
@@ -267,12 +314,14 @@ test "villagers work through a marked block and pay house by house" {
     // Marking is free; only the two houses begun are paid for.
     assert g.players[0].wood == 30
     for _i in 0..900 { g.step() }
-    assert g.count(BRITISH, HOUSE, true) == 3 && g.spots.len() == 6
+    assert homes_built(g) == 3 && g.spots.len() == 6
     assert g.ents[a].mason && g.ents[b].mason
     g.players[0].wood = 500
     for _i in 0..1600 { g.step() }
-    assert g.count(BRITISH, HOUSE, true) == 9 && g.spots.len() == 0
-    assert g.players[0].cap == 45 && g.players[0].wood == 320
+    assert homes_built(g) == 9 && g.spots.len() == 0
+    // Three by three is enough for a chapel, and for taller homes beside it.
+    assert g.count(BRITISH, CHAPEL, true) == 1 && g.count(BRITISH, APARTMENT, true) >= 3
+    assert g.players[0].cap >= 60 && g.players[0].wood == 320
     assert !g.ents[a].mason
 }
 
@@ -300,7 +349,7 @@ test "a block marked in deep forest is cleared from the edge inwards and built" 
     let far = g.occ[at(43, 43)].to_u64()
     for _i in 0..12000 { g.step() }
     assert g.spots.len() == 0 && g.fells.len() == 0
-    assert g.count(BRITISH, HOUSE, true) == 32 && g.count(BRITISH, APARTMENT, true) == 4
+    assert homes_built(g) == 36 && g.count(BRITISH, APARTMENT, true) > 8
     // Trees outside the block still stand.
     assert g.alive(far)
 }

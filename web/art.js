@@ -113,11 +113,11 @@ const Art = (() => {
   // Until its own sheet has arrived a building is shown finished.
   const settled = (name, civ, stage) => { const f = structure(name, civ, stage); return here(f) ? f : structure(name, civ, 2); };
   const building = (kind, civ, stage = 2) => settled(NAMES[kind], civ, stage);
-  const house = (v, civ, stage = 2) => settled(v === 'tall' ? 'h6' : 'h' + v % 6, civ, stage);
+  const house = (v, civ, stage = 2) => settled(v === 'tall' ? 'h6' : typeof v === 'string' ? v : 'h' + v % 6, civ, stage);
   const fort = (name, civ, stage = 2) => settled(name, Math.min(1, civ), stage);
   const farm = stage => settled('farm', 0, stage);
   const HEIGHT = { 15: 4, 18: 0 }; for (const k in NAMES) HEIGHT[k] = structure(NAMES[k], 0, 2).oy;
-  const houseTop = (v, civ = 0) => house(v, civ).oy; HEIGHT[11] = houseTop(0); HEIGHT[18] = houseTop('tall');
+  const houseTop = (v, civ = 0) => house(v, civ).oy; HEIGHT[11] = houseTop(0); HEIGHT[18] = houseTop('tall'); HEIGHT[30] = houseTop('chapel'); HEIGHT[31] = houseTop('school');
   // A flame, or with row 2 a column of smoke, standing on x, y.
   function fire(g, x, y, size, clock, row) { const s = need('fire'); if (s.ok) g.drawImage(s.img, (clock / 62 | 0) % 16 * 100, row * 150, 100, 150, x - size / 2, y - size * 1.44, size, size * 1.5); }
 
