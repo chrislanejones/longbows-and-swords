@@ -2,7 +2,7 @@
 'use strict';
 {
 const $ = id => document.getElementById(id);
-const N = 88, HOME = 16, STRIDE = 23, TICK = 50;
+const N = 88, HOME = 16, STRIDE = 24, TICK = 50;
 const K = { VIL: 1, SWORD: 2, AXE: 3, SLING: 4, ARCH: 5, FLY: 6, KNIGHT: 7, DRUM: 8, FRIAR: 9, TOWN: 10, HOUSE: 11, MILL: 12, LUMBER: 13, MINE: 14, FARM: 15, BARR: 16, RANGE: 17, FLATS: 18, STABLE: 19, TREE: 20, GOLD: 21, BUSH: 22, DEER: 23, RIDER: 24, HARCH: 25, HSWORD: 26, WALL: 27, GATE: 28, TOWER: 29, CHAPEL: 30, SCHOOL: 31, AGE: 100 };
 const NAME = { 1: 'Villager', 2: 'Swordsman', 3: 'Axeman', 4: 'Slinger', 5: 'Longbowman', 6: 'Spy Balloon', 7: 'Knight', 8: 'Drummer', 9: 'Friar', 10: 'Town Centre', 11: 'House', 12: 'Goat Mill', 13: 'Lumber Camp', 14: 'Mining Camp', 15: 'Farm', 16: 'Barracks', 17: 'Archery Range', 18: 'Apartments', 19: 'Stable', 20: 'Tree', 21: 'Gold mine', 22: 'Berry bush', 23: 'Deer', 24: 'Light Rider', 25: 'Horse Archer', 26: 'Mounted Swordsman', 27: 'Wall', 28: 'Gate', 29: 'Tower', 30: 'Chapel', 31: 'School', 100: 'Second Age' };
 const BLURB = {
@@ -84,7 +84,7 @@ function read() {
   const n = X.game_ents(H, buf, 100000), v = i32(buf, n * STRIDE), next = new Map(); list = [];
   for (let i = 0; i < n; i++) {
     const o = i * STRIDE, id = v[o], old = ents.get(id), x = v[o + 3] / 256, y = v[o + 4] / 256;
-    const e = { id, kind: v[o + 1], owner: v[o + 2], x, y, px: old ? old.x : x, py: old ? old.y : y, hp: v[o + 5], maxhp: v[o + 6], st: v[o + 7], dx: v[o + 8], dy: v[o + 9], carry: v[o + 10], ck: v[o + 11], prog: v[o + 12], built: v[o + 13], amount: v[o + 14], size: v[o + 15], q: v[o + 16], moving: v[o + 17], cd: v[o + 18], rally: v[o + 19], fork: v[o + 20], lift: v[o + 21], ladder: v[o + 22], swing: old ? old.swing : 0, tool: old ? old.tool : 0, food: old ? old.food : 3, flip: old ? old.flip : false, dead: v[o + 5] > 0 ? 0 : old && old.dead || clock, face: old ? old.face : id * 2.4 % 6.28 - 3.14 };
+    const e = { id, kind: v[o + 1], owner: v[o + 2], x, y, px: old ? old.x : x, py: old ? old.y : y, hp: v[o + 5], maxhp: v[o + 6], st: v[o + 7], dx: v[o + 8], dy: v[o + 9], carry: v[o + 10], ck: v[o + 11], prog: v[o + 12], built: v[o + 13], amount: v[o + 14], size: v[o + 15], q: v[o + 16], moving: v[o + 17], cd: v[o + 18], rally: v[o + 19], fork: v[o + 20], lift: v[o + 21], ladder: v[o + 22], era: v[o + 23], swing: old ? old.swing : 0, tool: old ? old.tool : 0, food: old ? old.food : 3, flip: old ? old.flip : false, dead: v[o + 5] > 0 ? 0 : old && old.dead || clock, face: old ? old.face : id * 2.4 % 6.28 - 3.14 };
     if (old && e.cd > old.cd) e.swing = clock;
     const sx = e.dx - e.dy; if (isMan(e.kind) && (e.dx || e.dy) || e.kind === K.DEER && e.moving && e.hp > 0) { // turn towards the heading: 0 faces the viewer, a quarter turn is screen right
       const to = Math.atan2(sx, e.dx + e.dy), by = Math.atan2(Math.sin(to - e.face), Math.cos(to - e.face)); e.face = old ? Math.atan2(Math.sin(e.face + by * .45), Math.cos(e.face + by * .45)) : to; e.flip = e.face < 0;
@@ -460,7 +460,7 @@ function draw(dt) {
   for (const [, t, e, x, y] of items) if (t < 2 || t === 4) {
     const s = sel.has(e.id), tall = e.size ? topOf(e) + 12 : e.kind === K.FLY ? bob(e) + 154 : 40;
     if (t !== 4 && (s || (e.built && e.hp < e.maxhp && (e.size || e.hp < e.maxhp * .99)))) bar(x, y - tall, e.size ? e.size * 18 : 20, e.hp / e.maxhp);
-    if (!e.built) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#e6c65e'); else if (e.size && e.owner === me && e.q) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#8fc4e6');
+    if (!e.built) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#e6c65e'); else if (e.size && e.owner === me && e.q) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#8fc4e6'); if (e.era && e.owner === me) bar(x, y - tall + (e.q ? 15 : 7), e.size * 18, e.era / 1000, '#ffd95e');
     if (e.size && e.owner === me && e.built && e.carry) garrisonFlag(x - e.size * 20, y - tall * .5, e.carry);
   }
   if (playing) for (const id of sel) { const p = rallies.get(id); if (p) { const x = sx(p[0], p[1]), y = sy(p[0], p[1]); Art.seg(g, [x, y], [x, y - 20], '#4a3119', 2); Art.poly(g, [[x, y - 20], [x + 13, y - 16], [x, y - 11]], me ? '#2f55b0' : '#b3202c'); } }
@@ -850,14 +850,14 @@ function infoPanel() {
   else if (e.size) line = !e.built ? `Under construction, ${e.prog / 10 | 0}%` : e.kind === K.FARM ? `${e.amount} food until reseeding` : fr ? NATION[e.owner] : e.q ? '' : blurb(e.kind);
   if (e.size && !fr && e.built && st.room) chips = [['room', `${e.carry}/${st.room}`, 'Villagers inside']];
   if (!e.size && !e.res && e.kind !== K.DEER) { let job; const w = stat(e.kind, e.owner); job = ['Idle', 'On the move', 'Fighting', ['Gathering food', 'Chopping wood', 'Mining gold'][e.ck], 'Carrying goods home', 'Building', 'Running for shelter', 'Clearing trees'][e.st]; if (e.kind === K.DRUM && e.cd) job = 'Drumming'; if (e.kind === K.FRIAR && e.cd) job = 'Healing'; if (e.kind === K.FLY) job = e.st ? 'Drifting more or less where you asked' : 'Scouting'; line = fr ? NATION[e.owner] : job; chips = [e.kind === 1 ? e.fork ? ['fork', w.atk + 2, 'Attack with a pitchfork'] : ['dagger', w.atk, 'Attack with a dagger'] : ['atk', w.atk, 'Attack'], ['melee', w.melee, 'Armour against blades'], ['pierce', w.pierce, 'Armour against arrows and stones']]; if (isHelper(e.kind)) chips.shift(); if (w.range) chips.push(['range', w.range, 'Range']); if (e.carry) chips.push([['food', 'wood', 'gold'][e.ck], e.carry, 'Carrying']); }
-  const qn = e.size && !fr ? X.game_queue(H, e.id, small, 10) : 0, q = [...i32(small, qn)]; if (q.length) line = q[0] === K.AGE ? 'Advancing to the Second Age' : `Training ${nameOf(q[0]).toLowerCase()}`;
+  const qn = e.size && !fr ? X.game_queue(H, e.id, small, 11) : 0, q = [...i32(small, qn)], ages = q[qn - 1] === K.AGE; if (qn) line = [ages && 'Advancing to the Second Age', q[0] !== K.AGE && `${ages ? 'training' : 'Training'} ${nameOf(q[0]).toLowerCase()}`].filter(Boolean).join(' and ');
   const k = [e.id, e.kind, e.built, line, q, chips].join('|');
   if (k !== whoKey) {
     whoKey = k; icon(f, e.kind, Math.min(1, e.owner), 104, 104, e.kind === K.TREE ? e.v : e.kind === K.DEER ? e.id : lookOf(e.id)); film = filmOf(e); f.nextElementSibling.style.display = film ? '' : 'none'; crest(e.owner); who.innerHTML = '<h2></h2><p></p><div id="stats"></div><div id="queue"></div>'; $('stats').append(...chips.map(c => chip(...c))); who.children[0].textContent = nameOf(e.kind, e.owner); who.children[1].textContent = line;
-    q.forEach((u, i) => { const b = document.createElement('button'), c = document.createElement('canvas'); b.className = 'bevel'; icon(c, u, me, 44, 44); b.append(c); if (!i) b.append(document.createElement('s')); b.title = `${nameOf(u)}: click to cancel and get the cost back`; b.onclick = () => { command(6, i, 0, 0, [e.id]); after(); }; $('queue').append(b); });
+    q.forEach((u, i) => { const b = document.createElement('button'), c = document.createElement('canvas'); b.className = 'bevel'; icon(c, u, me, 44, 44); b.append(c); if (!i || u === K.AGE) { const s = document.createElement('s'); s.className = u === K.AGE ? 'era' : 'prog'; b.append(s); } b.title = `${nameOf(u)}: click to cancel and get the cost back`; b.onclick = () => { command(6, i, 0, 0, [e.id]); after(); }; u === K.AGE ? $('queue').prepend(b) : $('queue').append(b); });
   }
   showHp(e.res || e.kind === K.DEER ? null : e);
-  const s = who.querySelector('s'); if (s) s.style.width = (e.prog || 0) / 10 + '%';
+  for (const s of who.querySelectorAll('s')) s.style.width = (s.className === 'era' ? e.era : e.prog || 0) / 10 + '%';
 }
 let goalText = '', film = '';
 const FILMED = { [K.TOWN]: 'town', [K.MILL]: 'mill', [K.LUMBER]: 'lumber', [K.MINE]: 'mine', [K.BARR]: 'barr', [K.RANGE]: 'range', [K.STABLE]: 'stable', [K.WALL]: 'wall', [K.GATE]: 'gatex', [K.TOWER]: 'tower' };

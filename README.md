@@ -31,7 +31,7 @@ Open `web/index.html` in a browser. No server needed.
 - The **Menu** button, or **Esc**, stops the battle and opens the menu: restart, new battle, resign, models, controls and
   settings (sound, keys, game speed, scrolling), plus diplomacy, trade and scores. Settings are remembered. **P** pauses without the menu.
 - **Models** shows every person, building, animal, tree and rock on a turntable. So does a click on a portrait.
-- First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade:
+- First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade, and the Town Centre goes on training meanwhile:
   axemen become swordsmen, slingers become archers and light riders become mounted swordsmen. Longbows reach further; crossbows hit harder but reload slower.
 - Knights join the barracks in the Second Age: plate armour and a two-handed sword, slow and dear, but the best fighter there is.
 - The **Stable** trains cavalry: light riders with a spear in the First Age, who become mounted swordsmen in the Second, when horse

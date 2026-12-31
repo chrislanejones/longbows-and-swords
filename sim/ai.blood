@@ -125,7 +125,7 @@ pub fn Game.think(mut g: Game, o: u32) {
     let army = riders + g.count(o, KNIGHT, false) + g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false)
     let barracks = g.count(o, BARRACKS, true)
     let town = g.first(o, TOWN)
-    let ageing = town != 0 && g.queues[town].contains(AGE_UP)
+    let ageing = town != 0 && g.ents[town].era > 0
 
     // First things first: everyone raises the Town Centre.
     if g.count(o, TOWN, false) == 0 && g.short_of(o, TOWN) == 0 {

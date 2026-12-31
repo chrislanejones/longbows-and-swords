@@ -114,6 +114,26 @@ test "a cancelled unit is refunded, and no roof means no unit" {
     assert g.enqueue(town, AGE_UP) == 1
 }
 
+test "a Town Centre trains villagers while it advances to the next age" {
+    let g = Game.new(9, false)
+    let town = settle(mut g)
+    let _ = g.place(HOUSE, BRITISH, tile(g.ents[town].x) + 6, tile(g.ents[town].y))
+    g.players[0].food = 2000
+    g.players[0].gold = 1000
+    let before = g.count(BRITISH, VILLAGER, true)
+    assert g.enqueue(town, AGE_UP) == 0 && g.enqueue(town, AGE_UP) == 9
+    for _i in 0..3 { assert g.enqueue(town, VILLAGER) == 0 }
+    // Calling the advance off leaves the training alone, and gives its cost back.
+    let food = g.players[0].food
+    g.dequeue(town, 3)
+    assert g.players[0].food == food + stats(AGE_UP).food && g.queues[town].len() == 3
+    assert g.enqueue(town, AGE_UP) == 0
+    for _i in 0..stats(AGE_UP).time - 5 { g.step() }
+    assert !g.players[0].feudal && g.count(BRITISH, VILLAGER, true) == before + 3
+    for _i in 0..10 { g.step() }
+    assert g.players[0].feudal && g.ents[town].era == 0
+}
+
 test "razing the last building ends the match" {
     let g = Game.new(3, false)
     for _i in 0..600 { g.step() }

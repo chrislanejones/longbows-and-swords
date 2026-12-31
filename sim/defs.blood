@@ -397,6 +397,8 @@ pub struct Ent {
     pub up: bool = false
     pub gtop: bool = false
     pub lift: f32 = 0.0
+    /// A Town Centre on the way to the Second Age: ticks spent on it, 0 when it is not. Training goes on beside it.
+    pub era: i32 = 0
     /// This piece of wall has a ladder.
     pub ladder: bool = false
 }

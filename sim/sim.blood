@@ -773,6 +773,10 @@ pub fn Game.kill(mut g: Game, id: u64) {
     let q = g.queues[id].clone()
     for k in q { g.pay(e.owner, k, 1) }
     g.queues[id].clear()
+    if e.era > 0 {
+        g.pay(e.owner, AGE_UP, 1)
+        g.ents[id].era = 0
+    }
     g.emit(EV_DEATH, (e.kind * 4 + e.owner).to_i32(), e.x, e.y)
 }
 
@@ -1715,12 +1719,17 @@ pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     if kind == AGE_UP {
         if g.players[e.owner].feudal { return 9 }
         for t in g.live {
-            if g.ents[t].owner == e.owner && g.ents[t].alive && g.queues[t].contains(AGE_UP) { return 9 }
+            if g.ents[t].owner == e.owner && g.ents[t].alive && g.ents[t].era > 0 { return 9 }
         }
     }
     if kind == BALLOON && g.players[e.owner].balloons >= BALLOONS { return 11 }
     let s = g.short_of(e.owner, kind)
     if s != 0 { return s }
+    if kind == AGE_UP {
+        g.pay(e.owner, kind, -1)
+        g.ents[b].era = 1
+        return 0
+    }
     if g.queues[b].len() >= 10 { return 7 }
     g.pay(e.owner, kind, -1)
     g.queues[b].push(kind)
@@ -1751,6 +1760,14 @@ fn Game.run_building(mut g: Game, id: u64) {
             }
         }
     }
+    // The advance to the next age runs beside the training, not in line with it.
+    if e.era > stats(AGE_UP).time {
+        g.ents[id].era = 0
+        g.reach_second_age(e.owner)
+        g.emit(EV_AGE, e.owner.to_i32(), e.x, e.y)
+    } else if e.era > 0 {
+        g.ents[id].era += 1
+    }
     if g.queues[id].len() == 0 { return }
     let kind = g.queues[id][0]
     let need = stats(kind).time
@@ -1760,21 +1777,14 @@ fn Game.run_building(mut g: Game, id: u64) {
     }
     if e.prog == 0 {
         // Starting a unit needs a roof for it.
-        if kind != AGE_UP {
-            let p = g.players[e.owner]
-            if p.pop >= p.cap { return }
-            g.players[e.owner].pop += 1
-        }
+        let p = g.players[e.owner]
+        if p.pop >= p.cap { return }
+        g.players[e.owner].pop += 1
         g.ents[id].prog = 1
         return
     }
     g.ents[id].prog = 0
     let _ = g.queues[id].remove(0) ?? 0
-    if kind == AGE_UP {
-        g.reach_second_age(e.owner)
-        g.emit(EV_AGE, e.owner.to_i32(), e.x, e.y)
-        return
-    }
     let half = e.size.to_f32() * 0.5
     let ox: f32 = e.x
     let oy: f32 = e.y + half + 0.5
@@ -1821,7 +1831,12 @@ pub fn Game.reach_second_age(mut g: Game, o: u32) {
     }
 }
 
+/// Call off one of the queue, or with the slot just past its end the advance to the next age. The cost comes back.
 pub fn Game.dequeue(mut g: Game, b: u64, slot: u64) {
+    if slot == g.queues[b].len() && g.ents[b].era > 0 {
+        g.pay(g.ents[b].owner, AGE_UP, 1)
+        g.ents[b].era = 0
+    }
     if slot >= g.queues[b].len() { return }
     let k = g.queues[b][slot]
     let owner = g.ents[b].owner
@@ -1847,7 +1862,7 @@ fn Game.census(mut g: Game) {
             if e.built { cap += beds(e.kind) }
             if is_unit(e.kind) || (e.built && e.kind != FARM && e.kind != GATE) { left[o] += worth(e.kind) }
             if is_building(e.kind) && e.kind != FARM && e.kind != WALL && e.kind != GATE { standing[o] += 1 }
-            if g.queues[id].len() > 0 && e.prog > 0 && e.built && g.queues[id][0] != AGE_UP { pop += 1 }
+            if g.queues[id].len() > 0 && e.prog > 0 && e.built { pop += 1 }
         }
         g.players[o].pop = pop
         g.players[o].cap = std.num.min(cap, if o == g.me { POP_PLAYER } else { POP_MAX })
