@@ -1374,3 +1374,21 @@ test "a tree comes down after a few strokes, and its wood is cut from the trunk"
     assert !g.ents[tree].alive
     assert g.ents[tree].down == 3
 }
+
+test "the computer sells spare goods when gold is short, wherever the mines are" {
+    let g = Game.new(8, true)
+    let hx = g.ais[1].hx
+    let hy = g.ais[1].hy
+    let (tx, ty) = g.find_site(FRENCH, TOWN, tile(hx), tile(hy), 0, 9, 0)
+    let _ = g.place(TOWN, FRENCH, tx, ty)
+    g.reach_second_age(FRENCH)
+    g.players[1].food = 100
+    g.players[1].wood = 1900
+    g.players[1].gold = 0
+    let got: i32 = 0
+    for _i in 0..240 {
+        g.step()
+        if g.players[1].gold > got { got = g.players[1].gold }
+    }
+    assert got >= 40
+}
