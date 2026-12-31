@@ -643,7 +643,7 @@ pub fn Game.nearest_free(g: Game, x: i32, y: i32) -> (i32, i32) {
 /// Trees do not stop a wall, a gate or a tower: they are felled where the stones go.
 pub fn Game.can_place(g: Game, kind: u32, tx: i32, ty: i32, owner: u32) -> bool { g.fits(kind, tx, ty, owner, is_rampart(kind)) }
 
-/// With `clearing`, trees in the way do not count.
+/// A tree that is already down is in nobody's way. With `clearing`, standing ones do not count either.
 pub fn Game.fits(g: Game, kind: u32, tx: i32, ty: i32, owner: u32, clearing: bool) -> bool {
     let n = stats(kind).size
     for y in ty..ty + n {
@@ -653,7 +653,7 @@ pub fn Game.fits(g: Game, kind: u32, tx: i32, ty: i32, owner: u32, clearing: boo
             if o == WATER_MARK { return false }
             // A gate or tower can take the place of a piece of wall.
             let over = o != 0 && (kind == GATE || kind == TOWER) && g.ents[o.to_u64()].kind == WALL && g.ents[o.to_u64()].owner == owner
-            if o != 0 && !over && !(clearing && g.ents[o.to_u64()].kind == TREE) { return false }
+            if o != 0 && !over && !(g.ents[o.to_u64()].kind == TREE && (clearing || g.ents[o.to_u64()].down > 0)) { return false }
             if owner == g.me && !g.ais[g.me].on && g.fog[at(x, y)] == 0 { return false }
         }
     }
