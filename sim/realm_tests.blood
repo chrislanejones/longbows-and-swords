@@ -1392,3 +1392,17 @@ test "the computer sells spare goods when gold is short, wherever the mines are"
     }
     assert got >= 40
 }
+
+test "whoever rests inside a building slowly heals, and nobody past full health" {
+    let g = field()
+    let hall = g.place(TOWN, BRITISH, 30, 30)
+    let v = g.spawn(VILLAGER, BRITISH, 35.5, 32.5)
+    let out = g.spawn(VILLAGER, BRITISH, 45.5, 45.5)
+    g.ents[v].hp = 5
+    g.ents[out].hp = 5
+    assert g.order_garrison(v, hall) == 0
+    for _i in 0..100 { g.step() }
+    assert g.ents[v].hold == hall && g.ents[v].hp < 12
+    for _i in 0..MEND * 40 { g.step() }
+    assert g.ents[v].hp == g.ents[v].maxhp && g.ents[out].hp == 5
+}

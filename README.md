@@ -54,6 +54,7 @@ Open `web/index.html` in a browser. No server needed.
 - The pointer shows what the right button will do, and lights up and names what it will do it to. A near miss still counts.
 - With nobody selected, right-click to go to that spot, or hold the right button and drag to pull the map along.
 - Whoever stands behind a tree or a building shows through it, outlined in their side's colour.
+- Anyone inside a building slowly heals, one point of health a second.
 - Villagers can garrison the Town Centre (15), barracks, archery range and stable (10 each), and towers (5). From inside they throw rocks,
   or shoot arrows in the Second Age. The computer does the same when raided.
 - The Town Centre can also work out four upgrades for your villagers: steel axes, sickles and iron picks make them a third faster at wood,

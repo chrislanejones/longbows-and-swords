@@ -399,6 +399,8 @@ pub fn Game.order_garrison(mut g: Game, id: u64, b: u64) -> i32 {
 fn Game.shelter(mut g: Game, id: u64) {
     let e = g.ents[id]
     if e.hold != 0 {
+        // Rest and a roof: wounds slowly close.
+        if e.hp < e.maxhp && (g.tick + id.to_i32()) % MEND == 0 { g.ents[id].hp += 1 }
         if !g.at_war() || e.cd > 0 || (g.tick + id.to_i32()) % 4 != 0 { return }
         let feudal = g.players[e.owner].feudal
         let (reach, dmg) = shelter_shot(feudal)
