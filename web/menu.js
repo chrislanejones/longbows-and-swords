@@ -89,7 +89,7 @@ const Menu = (() => {
 
   // ---- keys ----
   const DOES = { pause: 'Pause', sound: 'Sound on or off', scores: 'Show scores', town: 'Go to your Town Centre', bell: 'Ring the town bell', idle: 'Next idle villager', army: 'Select the whole army', alarm: 'Go to the last alarm' };
-  const TAKEN = /^([qwertyuasdfg\d]|arrow.*|escape|delete|tab|enter|shift|control|alt|meta|capslock|dead|unidentified|process)$/i, norm = k => k.length === 1 ? k.toLowerCase() : k;
+  const TAKEN = /^([qwertyuasdfgzxc\d]|arrow.*|escape|delete|tab|enter|shift|control|alt|meta|capslock|dead|unidentified|process)$/i, norm = k => k.length === 1 ? k.toLowerCase() : k;
   M.label = a => { const k = set.keys[a]; return k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k; };
   M.action = k => Object.keys(KEYS).find(a => set.keys[a] === norm(k));
   let asking = null;

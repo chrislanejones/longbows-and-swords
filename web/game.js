@@ -134,7 +134,7 @@ function events() {
     if (t === 4 && a === me) { const quiet = alarmAt && clock - alarmAt[3] < 20000; alarmAt = [x, y, clock, quiet ? alarmAt[3] : clock]; if (quiet) continue; say('You are under attack! ' + Menu.label('alarm') + ' takes you there.', 1); Snd.play('alarm'); }
     if (t === 5 && (a & 3) === me) { say(`${NAME[a >> 2]} finished`); Snd.play('built'); }
     if (t === 6 && (a & 3) === me) { Snd.play('ready'); if (a >> 2 === K.FLY) say('Your spy balloon is up! It circles the town, then scouts by itself. Nobody below has any idea what it is.'); }
-    if (t === 7 && a > 3) { say(a - 4 !== me ? `The ${NATION[a - 4]} have reached the Third Age` : 'Third Age! Your villagers can build a castle (under Defences), and a monastery whose monks heal and convert.', a - 4 !== me); Snd.play('horn'); }
+    if (t === 7 && a > 3) { say(a - 4 !== me ? `The ${NATION[a - 4]} have reached the Third Age` : 'Third Age! Your villagers can build a castle (under Defence), and a monastery whose monks heal and convert.', a - 4 !== me); Snd.play('horn'); }
     if (t === 17) { if (near) for (let k = 0; k < 4; k++) fx.push({ t: 'spark', x, y, dx: Math.random() * 20 - 10, up: Math.random() * 18, at: clock + k * 80, life: 1000 }); Snd.play('chant', from); }
     if (t === 18) { const k = a >> 2, o = a & 3, who = nameOf(k, o).toLowerCase(); if (near) for (let i = 0; i < 16; i++) fx.push({ t: 'spark', x, y, dx: Math.cos(i * .8) * 16, up: Math.random() * 26, at: clock + i * 35, life: 1100 }); say(o === me ? `Your monk has converted a ${NATION[1 - me]} ${who}` : `A ${NATION[1 - me]} monk has converted your ${who}`, o !== me); Snd.play(o === me ? 'heal' : 'no', from); }
     if (t === 7 && a < 2) { say(a !== me ? `The ${NATION[a]} have reached the Second Age` : `Second Age! Your soldiers take up swords and ${me ? 'crossbows' : 'longbows'}. A blacksmith can make them better.`, a !== me); Snd.play('horn'); }
@@ -665,7 +665,7 @@ function build() {
     if (result(command(11, planN, x, y, ids))) { Snd.play('hammer'); say(planClear ? 'Block marked out. Villagers clear the trees and build as they go.' : 'Block marked out. Villagers build it as you have the wood.'); if (!keys.Shift) placing = 0; after(); } return;
   }
   const [tx, ty] = spot(), ids = mine().filter(e => e.kind === 1).map(e => e.id); if (result(command(4, placing, tx, ty, ids))) { Snd.play('hammer'); if (!keys.Shift || placing === K.TOWN) placing = 0; refresh(); } }
-function choose(ids, add) { if (!add) sel.clear(); for (const i of ids) add && sel.has(i) && ids.length === 1 ? sel.delete(i) : sel.add(i); aiming = false; placing = 0; forting = false; wallFrom = rowFrom = null; if (ids.length) Snd.play('pick1'); refresh(); }
+function choose(ids, add) { if (!add) sel.clear(); for (const i of ids) add && sel.has(i) && ids.length === 1 ? sel.delete(i) : sel.add(i); aiming = false; placing = 0; tab = ''; wallFrom = rowFrom = null; if (ids.length) Snd.play('pick1'); refresh(); }
 let lastTap = { t: 0, id: 0 };
 function tap(px, py, add) {
   const e = pick(px, py), now = performance.now();
@@ -814,47 +814,74 @@ function icon(c, k, o, w, h, look = 0) {
   if (k === K.MILL) Art.put(q, Art.goatMill(4), 0, 7);
   if (n && k !== K.FARM) Art.alive(q, s, 0, 0, o, 0, 0, true);
 }
-let forting = false; // the page of walls, gates and towers is open
+// The panel in the corner: at most eight buttons, always the same size and in the same place, sorted under tabs.
+let tab = ''; // the open one; '' is the first
+const TABS = { village: ['Village', 'Z'], army: ['Army', 'X'], defence: ['Defence', 'C'], people: ['People', 'Z'], upgrades: ['Upgrades', 'X'], orders: ['Orders', 'Z'] }, SPOT = 'QWERASDF';
+// What can be learnt in or for each building. The blacksmith does his work for the barracks, the range and the stable, and takes
+// the order from there as well.
+const LINES = { [K.BLADES]: ['Blades', 'Steel'], [K.ARROWS]: ['Arrows', 'Bodkins'], [K.MAIL]: ['Mail', 'Plate'], [K.SHIELDS]: ['Shields', 'Iron'] };
+const LEARN = { [K.TOWN]: [K.AXES, K.SICKLES, K.PICKS, K.BARROW, K.AGE], [K.BARR]: [K.BLADES, K.MAIL, K.SHIELDS], [K.RANGE]: [K.ARROWS, K.MAIL, K.SHIELDS], [K.STABLE]: [K.BLADES, K.ARROWS, K.MAIL, K.SHIELDS], [K.SMITHY]: [K.BLADES, K.ARROWS, K.MAIL, K.SHIELDS] };
+const smiths = () => list.filter(e => e.kind === K.SMITHY && e.owner === me && e.built).map(e => e.id);
+// What still stands in the way of building or learning something, in a word or two for its button and in a sentence.
+function lock(k) {
+  if (k === K.FARM && !info[22]) return ['Mill first', WHY[8]];
+  if (!info[24] && [K.STABLE, K.SMITHY, K.ABBEY, K.WALL, K.GATE, K.TOWER, K.CASTLE].includes(k)) return ['Town first', 'Build a Town Centre first'];
+  if (info[6] < 1 && (k === K.SMITHY || k === K.KNIGHT || k === K.ABBEY || k === K.CASTLE)) return [k === K.SMITHY || k === K.KNIGHT ? '2nd Age' : '3rd Age', WHY[6]];
+  if (k >= K.BLADES && !smiths().length) return info[6] < 1 ? ['2nd Age', WHY[6]] : ['Smith first', 'Build a blacksmith first'];
+  if (info[6] < 2 && (k === K.ABBEY || k === K.CASTLE || k >= K.BLADES && k & 1)) return ['3rd Age', WHY[6]];
+  return null;
+}
+const known = k => k >= K.BLADES ? info[37] >> k - K.BLADES + 4 & 1 : k > K.AGE && k < K.AGE3 ? info[37] >> k - K.AXES & 1 : 0;
+function openTab(t) { tab = t; placing = 0; aiming = false; wallFrom = rowFrom = null; refresh(); }
 function setCommands() {
   const m = mine(), has = k => m.some(e => e.kind === k && (e.built || !e.size)), vil = has(1), army = m.some(e => isSoldier(e.kind)), C = [];
-  const put = (key, k, label, run) => C.push({ key, k, label, run });
+  const put = (k, label, run, price) => C.push({ key: SPOT[C.length], k, label, run, price: price || (typeof k === 'number' ? cost(k) : []) });
   const ids = k => m.filter(e => e.kind === k).map(e => e.id);
-  const start = k => () => { if (!afford(k)) return result(cost(k).find(c => info[c[2]] < c[0])[3]); if (k === K.FARM && !info[22]) return result(8); placing = k; planN = 1; aiming = false; refresh(); };
-  const train = (b, k) => () => { if (result(command(5, k, 0, 0, ids(b)))) { Snd.play('ok'); } after(); };
+  const shut = k => { const l = lock(k); if (l) { say(l[1], 1); Snd.play('no'); } return l; };
+  const start = k => () => { if (shut(k)) return; if (!afford(k)) return result(cost(k).find(c => info[c[2]] < c[0])[3]); placing = k; planN = 1; aiming = false; wallFrom = null; refresh(); };
+  const train = (b, k) => () => { if (shut(k)) return; if (result(command(5, k, 0, 0, ids(b)))) { Snd.play('ok'); } after(); };
+  const learn = k => () => { if (shut(k)) return; if (result(command(5, k, 0, 0, smiths()))) Snd.play('ok'); after(); };
+  const builds = l => l.forEach(([k, name]) => put(k, name, start(k)));
+  const wall = m.some(e => e.kind === K.WALL && !e.ladder && !isRound(e)), hall = vil || army ? 0 : [K.TOWN, K.BARR, K.RANGE, K.STABLE, K.SMITHY, K.ABBEY].find(has) || 0, guests = !vil && !army && m.some(e => e.size && e.built && e.carry);
+  const studies = (LEARN[hall] || []).map(k => k >= K.BLADES ? k + Math.min(1, craft(k)) : k === K.AGE && info[6] ? info[6] < 2 ? K.AGE3 : 0 : k).filter(Boolean);
+  const tabs = vil ? ['village', 'army', 'defence'] : hall === K.SMITHY ? ['upgrades'] : hall ? hall === K.ABBEY ? ['people'] : ['people', 'upgrades'] : army || wall || guests ? ['orders'] : [], open = tabs.includes(tab) ? tab : tabs[0];
   if (vil && placing === K.HOUSE) {
-    [1, 3, 4, 5, 6, 7, 8, 9].forEach((n, i) => put('QWERASDF'[i], 'plan' + n, n > 1 ? `${n} × ${n}` : 'One house', () => { planN = n; refresh(); }));
-  } else if (vil && isFort(placing) || vil && forting) { // the castle is on this page as well
-    [[K.WALL, 'Q', 'Wall'], [K.GATE, 'W', 'Gate'], [K.TOWER, 'E', 'Tower']].forEach(([k, key, l]) => put(key, k, l, () => { start(k)(); wallFrom = null; forting = true; }));
-    if (info[6] > 1) put('T', K.CASTLE, 'Castle', () => { start(K.CASTLE)(); wallFrom = null; forting = true; });
-    put('R', 'back', 'Back', () => { placing = 0; wallFrom = null; forting = false; refresh(); });
-  } else if (vil) {
-    if (info[24]) put('Q', K.STABLE, 'Stable', start(K.STABLE)); else put('Q', K.TOWN, 'Town', start(K.TOWN));
-    [[K.HOUSE, 'W', 'House'], [K.LUMBER, 'E', 'Lumber'], [K.MILL, 'R', 'Mill'], [K.MINE, 'A', 'Mining'], [K.FARM, 'S', 'Farm'], [K.BARR, 'D', 'Barracks'], [K.RANGE, 'F', 'Range']].forEach(([k, key, l]) => put(key, k, l, start(k)));
-    if (info[24]) put('T', 'walls', info[6] > 1 ? 'Defences' : 'Walls', () => { forting = true; placing = 0; refresh(); });
-    if (info[24] && info[6]) put('U', K.SMITHY, 'Smith', start(K.SMITHY));
-    if (info[24] && info[6] > 1) put('Y', K.ABBEY, 'Monastery', start(K.ABBEY));
-    if (info[24]) put('G', 'garrison', 'Garrison', () => { aiming = 'garrison'; placing = 0; refresh(); });
-  } else if (m.some(e => e.kind === K.WALL)) {
-    if (m.some(e => e.kind === K.WALL && !e.ladder && !isRound(e))) put('Q', 'ladder', 'Ladder', () => { if (result(command(19, 0, 0, 0, m.filter(e => e.kind === K.WALL && !isRound(e)).map(e => e.id)))) Snd.play('hammer'); after(); });
-  } else if (army) {
-    put('Q', 'attack', 'Attack', () => { aiming = 'attack'; placing = 0; refresh(); }); put('W', 'stop', 'Stop', () => command(3, 0, 0, 0, m.map(e => e.id)));
-  } else if (has(K.TOWN)) { put('Q', K.VIL, 'Villager', train(K.TOWN, K.VIL)); if (info[6] < 2 && !info[15]) { const k = info[6] ? K.AGE3 : K.AGE; put('W', k, NAME[k], train(K.TOWN, k)); } if (info[28] > 0) put('E', K.FLY, `Balloon (${info[28]})`, train(K.TOWN, K.FLY)); [[K.AXES, 'A', 'Axes'], [K.SICKLES, 'S', 'Sickles'], [K.PICKS, 'D', 'Picks'], [K.BARROW, 'F', 'Barrow']].forEach(([k, key, l], i) => { if (!(info[37] >> i & 1) && info[38] !== k) put(key, k, l, train(K.TOWN, k)); }); }
-  else if (has(K.BARR)) { const k = info[6] ? K.SWORD : K.AXE; put('Q', k, NAME[k], train(K.BARR, k)); if (info[6]) put('W', K.KNIGHT, 'Knight', train(K.BARR, K.KNIGHT)); put('E', K.DRUM, 'Drummer', train(K.BARR, K.DRUM)); }
-  else if (has(K.RANGE)) { const k = info[6] ? K.ARCH : K.SLING; put('Q', k, info[6] ? me ? 'Crossbow' : 'Longbow' : NAME[k], train(K.RANGE, k)); }
-  else if (has(K.STABLE)) { if (info[6]) { put('Q', K.HSWORD, 'Swordsman', train(K.STABLE, K.HSWORD)); put('W', K.HARCH, 'Archer', train(K.STABLE, K.HARCH)); } else put('Q', K.RIDER, 'Light Rider', train(K.STABLE, K.RIDER)); }
-  else if (has(K.SMITHY)) [[K.BLADES, 'Q', ['Blades', 'Steel']], [K.ARROWS, 'W', ['Arrows', 'Bodkins']], [K.MAIL, 'E', ['Mail', 'Plate']], [K.SHIELDS, 'R', ['Shields', 'Iron']]].forEach(([line, key, l]) => { const n = craft(line), k = line + n; if (n < 2 && info[42] !== k) put(key, k, l[n], train(K.SMITHY, k)); });
-  else if (has(K.ABBEY)) put('Q', K.MONK, 'Monk', train(K.ABBEY, K.MONK));
-  if (!vil && !army && m.some(e => e.size && e.built && e.carry)) put('G', 'release', 'Send out', () => { command(10, 0, 0, 0, m.map(e => e.id)); Snd.play('ok'); after(); });
-  commands = C;
-  const key = C.map(c => c.k + c.label).join();
+    [1, 3, 4, 5, 6, 7, 8, 9].forEach(n => put('plan' + n, n > 1 ? `${n} × ${n}` : 'One house', () => { planN = n; refresh(); }, [[planOf(n).wood, 'wood', 2]]));
+  } else if (open === 'village') {
+    if (!info[24]) builds([[K.TOWN, 'Town Centre']]);
+    builds([[K.HOUSE, 'House'], [K.LUMBER, 'Lumber'], [K.MILL, 'Mill'], [K.MINE, 'Mining'], [K.FARM, 'Farm']]); if (info[24]) builds([[K.ABBEY, 'Monastery']]);
+  } else if (open === 'army') builds([[K.BARR, 'Barracks'], [K.RANGE, 'Range'], [K.STABLE, 'Stable'], [K.SMITHY, 'Blacksmith']]);
+  else if (open === 'defence') {
+    builds([[K.WALL, 'Wall'], [K.GATE, 'Gate'], [K.TOWER, 'Tower'], [K.CASTLE, 'Castle']]);
+    put('garrison', 'Garrison', () => { aiming = 'garrison'; placing = 0; refresh(); });
+  } else if (open === 'people') {
+    const folk = { [K.TOWN]: [[K.VIL, 'Villager'], info[28] > 0 && [K.FLY, `Balloon (${info[28]})`]], [K.BARR]: [info[6] ? [K.SWORD, NAME[K.SWORD]] : [K.AXE, NAME[K.AXE]], [K.KNIGHT, 'Knight'], [K.DRUM, 'Drummer']], [K.RANGE]: [info[6] ? [K.ARCH, me ? 'Crossbow' : 'Longbow'] : [K.SLING, NAME[K.SLING]]], [K.STABLE]: info[6] ? [[K.HSWORD, 'Swordsman'], [K.HARCH, 'Archer']] : [[K.RIDER, 'Light Rider']], [K.ABBEY]: [[K.MONK, 'Monk']] }[hall];
+    folk.filter(Boolean).forEach(([k, l]) => put(k, l, train(hall, k)));
+  } else if (open === 'upgrades') studies.forEach(k => k >= K.BLADES ? put(k, LINES[k - (k & 1)][k & 1], learn(k)) : put(k, { [K.AXES]: 'Axes', [K.SICKLES]: 'Sickles', [K.PICKS]: 'Picks', [K.BARROW]: 'Barrow' }[k] || NAME[k], train(K.TOWN, k)));
+  else if (army) {
+    put('attack', 'Attack', () => { aiming = 'attack'; placing = 0; refresh(); }); put('stop', 'Stop', () => command(3, 0, 0, 0, m.map(e => e.id)));
+  } else if (wall) put('ladder', 'Ladder', () => { if (result(command(19, 0, 0, 0, m.filter(e => e.kind === K.WALL && !isRound(e)).map(e => e.id)))) Snd.play('hammer'); after(); }, [[5, 'wood', 2]]);
+  if (guests) { put('release', 'Send out', () => { command(10, 0, 0, 0, m.map(e => e.id)); Snd.play('ok'); after(); }); C[C.length - 1].key = 'G'; }
+  commands = [...C, ...tabs.map(t => ({ key: TABS[t][1], run: () => openTab(t) }))];
+  const busy = k => k >= K.AGE && (k >= K.BLADES ? info[42] === k : info[38] === k || (k === K.AGE || k === K.AGE3) && !!info[15]), taken = k => k >= K.AGE && !!info[k >= K.BLADES ? 42 : 38];
+  const key = open + C.map(c => c.k + c.label).join();
   if (key !== shownKey) {
-    shownKey = key; $('tip').hidden = true; $('cmds').classList.toggle('five', C.length > 8); $('cmds').classList.toggle('six', C.length > 10); $('cmds').replaceChildren(...[...C, ...Array(Math.max(0, 8 - C.length))].map((c, i) => {
+    shownKey = key; $('tip').hidden = true; $('cats').hidden = !tabs.length; $('well').classList.toggle('sorted', !!tabs.length);
+    $('cats').replaceChildren(...tabs.map(t => { const b = document.createElement('button'), kb = document.createElement('b'); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', t === open); b.dataset.t = t; kb.textContent = TABS[t][1]; b.append(TABS[t][0], kb); b.onclick = () => { openTab(t); }; return b; }));
+    $('cmds').replaceChildren(...[...C, ...Array(Math.max(0, 8 - C.length))].map((c, i) => {
       if (!c) { const d = document.createElement('div'); d.className = 'slot'; return d; }
-      const b = document.createElement('button'), cn = document.createElement('canvas'), kb = document.createElement('b'), l = document.createElement('i'); b.className = 'cmd bevel'; b.dataset.i = i; icon(cn, c.k, me, 70, 54); kb.textContent = c.key; l.textContent = c.label; b.append(cn, kb, l); b.setAttribute('aria-label', c.label);
+      const b = document.createElement('button'), cn = document.createElement('canvas'), kb = document.createElement('b'), l = document.createElement('i'), u = document.createElement('u'); b.className = 'cmd bevel'; b.dataset.i = i; icon(cn, c.k, me, 70, 54); kb.textContent = c.key; l.textContent = c.label; b.append(cn, kb, u, l); b.setAttribute('aria-label', c.label);
       b.onclick = () => { commands[i].run(); b.blur(); }; b.onpointerenter = e => { if (e.pointerType !== 'touch') tip(c); }; b.onpointerleave = () => $('tip').hidden = true; return b;
     }));
   }
-  $('cmds').querySelectorAll('.cmd').forEach((b, i) => { const k = C[i].k; b.classList.toggle('no', typeof k === 'number' && (!afford(k) || k >= K.AGE && !!info[k >= K.BLADES ? 42 : 38] || k >= K.BLADES && k & 1 && info[6] < 2)); b.classList.toggle('on', placing === k || aiming === k || (placing === K.HOUSE && k === 'plan' + planN)); });
+  $('cmds').querySelectorAll('.cmd').forEach((b, i) => {
+    const { k, price } = C[i], num = typeof k === 'number', l = num && lock(k), got = num && known(k), at = num && busy(k), u = b.querySelector('u'), note = got ? 'Done' : at ? 'At work' : l ? l[0] : '';
+    b.classList.toggle('no', num && !got && !at && (!!l || !afford(k) || taken(k))); b.classList.toggle('got', !!got); b.classList.toggle('shut', !!l && !got); b.classList.toggle('on', placing === k || aiming === k || (placing === K.HOUSE && k === 'plan' + planN));
+    const v = note || price.map(([n, , r]) => n + (info[r] < n ? '!' : '')).join(' '); if (u.dataset.v === v) return; u.dataset.v = v;
+    u.replaceChildren(...(note ? [note] : price.map(([n, r, at]) => { const s = document.createElement('span'); if (info[at] < n) s.className = 'short'; s.append(resIcon(r), n); return s; })));
+  });
+  // A gold stud on the tab when there is something to learn and the means for it.
+  const up = $('cats').querySelector('[data-t=upgrades]'); if (up) up.classList.toggle('new', open !== 'upgrades' && studies.some(k => !known(k) && !taken(k) && !busy(k) && !lock(k) && afford(k)));
 }
 const resIcon = r => $(r).parentNode.querySelector('svg').cloneNode(true);
 function tip(c) {
@@ -863,7 +890,7 @@ function tip(c) {
     w.append(resIcon('wood'), p.wood); r.append(resIcon('pop'), p.n > 1 ? p.beds + '+' : p.beds); b.append(w, r); const f = p.cells.filter(x => x[2] === K.FLATS).length; d.textContent = p.n > 1 ? `${p.cells.length} homes with alleys. Side by side they grow into a town: apartments, and now and then a chapel or a school. Marking it out is free; each home is paid for when a villager starts it.` : 'Room for 5 people. Put it beside other houses and it may come up as something bigger. Drag to lay rows.'; t.replaceChildren(a, b, d); t.hidden = false; return;
   }
   const t = $('tip'); t.replaceChildren(); const h = document.createElement('h3'), p = document.createElement('p'), q = document.createElement('p');
-  h.textContent = (nameOf(c.k) || { attack: 'Attack-move', stop: 'Stop', garrison: 'Garrison', release: 'Send out', walls: info[6] > 1 ? 'Walls, gates, towers and castles' : 'Walls, gates and towers', back: 'Back', ladder: 'Ladder' }[c.k]) + ` (${c.key})`; p.textContent = blurb(c.k) || { attack: 'Click a spot: soldiers march there and fight whatever they meet.', stop: 'Drop everything and stand still.', garrison: 'Shelter in the Town Centre, Barracks or Archery Range. Villagers inside throw rocks, or shoot arrows in the Second Age, and slowly heal.', release: 'Everyone inside goes back to work.', walls: 'Keep raiders out. Archers can climb up and shoot from the top.', back: 'To the other buildings.', ladder: 'A way up this piece of wall, for 5 wood.' }[c.k];
+  h.textContent = (nameOf(c.k) || { attack: 'Attack-move', stop: 'Stop', garrison: 'Garrison', release: 'Send out', ladder: 'Ladder' }[c.k]) + ` (${c.key})`; p.textContent = blurb(c.k) || { attack: 'Click a spot: soldiers march there and fight whatever they meet.', stop: 'Drop everything and stand still.', garrison: 'Shelter in the Town Centre, Barracks or Archery Range. Villagers inside throw rocks, or shoot arrows in the Second Age, and slowly heal.', release: 'Everyone inside goes back to work.', ladder: 'A way up this piece of wall, for 5 wood.' }[c.k];
   if (STATS[c.k]) for (const [n, r, i] of cost(c.k)) { const s = document.createElement('span'); if (info[i] < n) s.className = 'short'; s.append(resIcon(r), n); s.title = r; q.append(s); } t.append(h, q, p); t.hidden = false;
 }
 let whoKey = '';

@@ -60,6 +60,9 @@ Open `web/index.html` in a browser. No server needed.
 - Each kind of country has its own wildlife: alligators on the river banks, ducks on the water, boar and foxes in the woods, hares
   in the meadows, and goats on the high ground. They shy away from people, cannot be hunted, and are for looks only.
 - The pointer shows what the right button will do, and lights up and names what it will do it to. A near miss still counts.
+- The panel in the corner is sorted under tabs: Village, Army and Defence for a villager, People and Upgrades for a building, Orders for
+  soldiers. Z, X and C change the tab, and Q W E R A S D F press its buttons. Each shows its price, or what it is still waiting for.
+  The barracks, range and stable pass orders on to your blacksmith.
 - With nobody selected, right-click to go to that spot, or hold the right button and drag to pull the map along.
 - Whoever stands behind a tree or a building shows through it, outlined in their side's colour.
 - Anyone inside a building slowly heals, one point of health a second.
@@ -77,6 +80,7 @@ Open `web/index.html` in a browser. No server needed.
 - The Town Centre can launch a spy balloon (100 wood, 50 gold), some 800 years ahead of its time and held together by patches, with a villager and a hand gun aboard.
   It circles the Town Centre first, while everyone below wonders what on earth it is, then flies over everything and scouts by itself. You can tell it where to go, but it steers badly, and the lookout's shots
   nearly always miss. Archers bring it down in two shots, slingers in three; blades cannot reach it. Each side gets two per match.
+  The pilot keeps clear of bows, towers and castles: when he sees one he turns away, even from an order, and scouts elsewhere.
 - **B** rings the town bell: every villager runs to the nearest shelter. Ring again and they go back to their jobs.
 - You win when every enemy building is gone, or when the computer surrenders. They give up once about 80% of their town
   and army is lost. If that happens to you, the game stops and asks: fight on, or forfeit.

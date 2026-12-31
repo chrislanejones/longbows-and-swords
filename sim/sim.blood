@@ -157,6 +157,16 @@ fn Game.walk(mut g: Game, id: u64) -> bool {
             return false
         }
     }
+    // Anywhere on the tile of a bend in the way will do: the next one is right beside it. In a crowd nobody has to elbow
+    // for the exact spot.
+    if n >= 2 && d > step && !high && !e.up && g.paths[id][n - 2] < CELLS.to_u32() {
+        let next = g.paths[id][n - 2].to_i32()
+        let here = tile(e.x) == w % N && tile(e.y) == w / N && iabs(next % N - w % N) <= 1 && iabs(next / N - w / N) <= 1
+        if here || (d < 0.6 && g.clear_line(e.x, e.y, (next % N).to_f32() + 0.5, (next / N).to_f32() + 0.5)) {
+            g.paths[id].truncate(n - 1)
+            return g.walk(id)
+        }
+    }
     g.ents[id].moving = true
     if d > 0.001 {
         g.ents[id].dx = (wx - e.x) / d
@@ -173,8 +183,8 @@ fn Game.walk(mut g: Game, id: u64) -> bool {
     }
     g.ents[id].x = e.x + (wx - e.x) / d * step
     g.ents[id].y = e.y + (wy - e.y) / d * step
-    // Jostled off the line by a crowd: count it, and give up politely when close.
-    if dist(e.x, e.y, e.px, e.py) < step * 0.35 { g.ents[id].stuck += 1 } else { g.ents[id].stuck = 0 }
+    // Kept from getting any nearer by a crowd: count it, and give up politely when close.
+    if dist(e.px, e.py, wx, wy) - d < step * 0.35 { g.ents[id].stuck += 1 } else { g.ents[id].stuck = 0 }
     if g.ents[id].stuck > 14 {
         g.ents[id].stuck = 0
         // Near is near enough, but not from the foot of a ladder.
@@ -189,49 +199,140 @@ fn Game.walk(mut g: Game, id: u64) -> bool {
     false
 }
 
-/// Units push each other apart; people at work hold their ground.
+/// Nobody stands on top of anybody else. Whoever comes too close is moved aside, a rider further than someone on foot.
+/// People at work stay within reach of their work and shuffle round it to make room.
 fn Game.separate(mut g: Game) {
-    let n = g.live.len()
-    let i: u64 = 0
-    while i < n {
-        let a = g.live[i]
-        i += 1
-        let ea = g.ents[a]
-        if !ea.alive || ea.size != 0 || ea.kind == BALLOON || ea.lift > 0.0 { continue }
-        let j = i
-        while j < n {
-            let b = g.live[j]
-            j += 1
-            let eb = g.ents[b]
-            if eb.size != 0 || !eb.alive || eb.kind == BALLOON || eb.lift > 0.0 { continue }
-            let dx = eb.x - ea.x
-            let dy = eb.y - ea.y
-            if dx > 0.5 || dx < -0.5 || dy > 0.5 || dy < -0.5 { continue }
-            let d = (dx * dx + dy * dy).sqrt()
-            if d >= 0.5 { continue }
-            if (ea.kind == VILLAGER && ea.st >= GATHER) || (eb.kind == VILLAGER && eb.st >= GATHER) { continue }
-            let ux: f32 = 1.0
-            let uy: f32 = 0.0
-            if d > 0.01 {
-                ux = dx / d
-                uy = dy / d
-            } else if (a + b) % 2 == 0 {
-                ux = 0.0
-                uy = 1.0
+    let who: Vec<u64> = []
+    let xs: Vec<f32> = []
+    let ys: Vec<f32> = []
+    for id in g.live {
+        let e = g.ents[id]
+        if !e.alive || e.size != 0 || e.kind == BALLOON || e.lift > 0.0 || e.hold != 0 { continue }
+        who.push(id)
+        xs.push(e.x)
+        ys.push(e.y)
+    }
+    let n = who.len()
+    // The second pass settles what the first one pushed into someone else.
+    for _pass in 0..2i32 {
+        for i in 0..n {
+            for j in i + 1..n {
+                let dx = xs[j] - xs[i]
+                if dx > 0.8 || dx < -0.8 { continue }
+                let dy = ys[j] - ys[i]
+                if dy > 0.8 || dy < -0.8 { continue }
+                let ea = g.ents[who[i]]
+                let eb = g.ents[who[j]]
+                if ea.up != eb.up { continue }
+                let want = elbow(ea.kind) + elbow(eb.kind)
+                // Hemmed in for a while: squeeze past.
+                let jam = (ea.moving && ea.stuck > 8) || (eb.moving && eb.stuck > 8)
+                if jam { want = want * 0.6 }
+                let d = (dx * dx + dy * dy).sqrt()
+                if d >= want { continue }
+                // The place they were sent to is taken by friends who got there first: this is close enough.
+                if g.beside_friend(who[i], who[j]) { g.paths[who[i]].clear() }
+                if g.beside_friend(who[j], who[i]) { g.paths[who[j]].clear() }
+                // On the very same spot everyone leaves another way.
+                let (ux, uy) = if d > 0.02 { (dx / d, dy / d) } else { compass(who[i] * 3 + who[j]) }
+                let push = std.f32.min((want - d) * 0.25, 0.07)
+                // Two who walk at each other both step to the same hand, and pass.
+                let vx = (if ea.moving { ea.dx } else { 0.0 }) - (if eb.moving { eb.dx } else { 0.0 })
+                let vy = (if ea.moving { ea.dy } else { 0.0 }) - (if eb.moving { eb.dy } else { 0.0 })
+                let turn: f32 = if !jam && vx * ux + vy * uy > 0.4 { 0.8 } else { 0.0 }
+                let mx = (ux - uy * turn) * push
+                let my = (uy + ux * turn) * push
+                // Whoever is on the move gives way to whoever is not.
+                // Of two after the same spot, one has to go first.
+                let share: f32 = if ea.moving == eb.moving { if jam { 0.1 } else { 1.0 } } else if ea.moving { 1.6 } else { 0.4 }
+                let (ax, ay) = g.aside(who[i], xs[i], ys[i], -mx * share, -my * share)
+                xs[i] = ax
+                ys[i] = ay
+                let (bx, by) = g.aside(who[j], xs[j], ys[j], mx * (2.0 - share), my * (2.0 - share))
+                xs[j] = bx
+                ys[j] = by
             }
-            let push = (0.5 - d) * 0.22
-            g.nudge(a, -ux * push, -uy * push)
-            g.nudge(b, ux * push, uy * push)
         }
+    }
+    for i in 0..n {
+        g.ents[who[i]].x = xs[i]
+        g.ents[who[i]].y = ys[i]
     }
 }
 
-fn Game.nudge(mut g: Game, id: u64, dx: f32, dy: f32) {
-    let e = g.ents[id]
-    if g.opens(tile(e.x + dx), tile(e.y + dy), e.owner) {
-        g.ents[id].x = e.x + dx
-        g.ents[id].y = e.y + dy
+/// Whether `id`, on its way somewhere, has run into someone who already stands where both were sent.
+fn Game.beside_friend(g: Game, id: u64, o: u64) -> bool {
+    let a = g.ents[id]
+    let b = g.ents[o]
+    a.st == MOVE && !a.gtop && a.moving && a.owner == b.owner && b.st == IDLE && !b.moving && dist(a.gx, a.gy, b.gx, b.gy) < 2.0 && dist(a.x, a.y, a.gx, a.gy) < 3.0
+}
+
+/// How much room someone takes up to each side.
+fn elbow(k: u32) -> f32 { if is_mounted(k) { 0.38 } else { 0.34 } }
+
+fn compass(n: u64) -> (f32, f32) {
+    match n % 8 {
+        0 => (1.0, 0.0),
+        1 => (-0.7, 0.7),
+        2 => (0.0, -1.0),
+        3 => (0.7, 0.7),
+        4 => (-1.0, 0.0),
+        5 => (0.7, -0.7),
+        6 => (0.0, 1.0),
+        _ => (-0.7, -0.7),
     }
+}
+
+/// Where someone at (x, y) ends up when moved aside: never into a wall or a tree, and never out of reach of what they are at.
+fn Game.aside(g: Game, id: u64, x: f32, y: f32, dx: f32, dy: f32) -> (f32, f32) {
+    let e = g.ents[id]
+    let nx = x + dx
+    let ny = y + dy
+    if !e.moving && e.st >= ATTACK && e.tgt != 0 && g.alive(e.tgt) && g.paths[id].len() == 0 {
+        let o = g.ents[e.tgt]
+        let far: f32 = if o.kind == FARM { 0.0 } else { 0.78 }
+        if g.gap(x, y, e.tgt) <= far + 0.03 {
+            let cx = if o.size == 0 { o.x } else { clampf(nx, o.tx.to_f32() + 0.05, (o.tx + o.size).to_f32() - 0.05) }
+            let cy = if o.size == 0 { o.y } else { clampf(ny, o.ty.to_f32() + 0.05, (o.ty + o.size).to_f32() - 0.05) }
+            let l = dist(nx, ny, cx, cy)
+            if l > far {
+                nx = cx + (nx - cx) / l * far
+                ny = cy + (ny - cy) / l * far
+            }
+        }
+    }
+    if g.stands(id, nx, ny) { return (nx, ny) }
+    // Along the wall, then.
+    if g.stands(id, nx, y) { return (nx, y) }
+    if g.stands(id, x, ny) { return (x, ny) }
+    (x, y)
+}
+
+fn Game.stands(g: Game, id: u64, x: f32, y: f32) -> bool {
+    let e = g.ents[id]
+    if e.up { g.topped(tile(x), tile(y), e.owner) } else { g.opens(tile(x), tile(y), e.owner) }
+}
+
+/// The nearest open tile that nobody is standing on.
+fn Game.elbow_room(g: Game, x: i32, y: i32) -> (i32, i32) {
+    let (fx, fy) = g.nearest_free(x, y)
+    for r in 0i32..4i32 {
+        for oy in -r..r + 1 {
+            for ox in -r..r + 1 {
+                if iabs(ox) != r && iabs(oy) != r { continue }
+                if g.free(fx + ox, fy + oy) && !g.stood_on(fx + ox, fy + oy) && g.clear_line(fx.to_f32() + 0.5, fy.to_f32() + 0.5, (fx + ox).to_f32() + 0.5, (fy + oy).to_f32() + 0.5) { return (fx + ox, fy + oy) }
+            }
+        }
+    }
+    (fx, fy)
+}
+
+fn Game.stood_on(g: Game, x: i32, y: i32) -> bool {
+    for id in g.live {
+        let e = g.ents[id]
+        if e.alive && e.size == 0 && e.hold == 0 && e.kind != BALLOON && tile(e.x) == x && tile(e.y) == y { return true }
+    }
+    false
 }
 
 // ---- orders --------------------------------------------------------------------------------
@@ -488,7 +589,7 @@ fn Game.step_outside(mut g: Game, id: u64) {
     let half = o.size.to_f32() * 0.5 + 0.5
     let side = (id % 3).to_f32() - 1.0
     let along = id % 2 == 0
-    let (fx, fy) = g.nearest_free(tile(o.x + (if along { side * half } else { half })), tile(o.y + (if along { half } else { side * half })))
+    let (fx, fy) = g.elbow_room(tile(o.x + (if along { side * half } else { half })), tile(o.y + (if along { half } else { side * half })))
     g.ents[b].held -= 1
     g.ents[id].hold = 0
     g.ents[id].x = fx.to_f32() + 0.5
@@ -1196,7 +1297,7 @@ fn Game.lookout(mut g: Game, id: u64) {
     let e = g.ents[id]
     let best: f32 = 99999.0
     // The computer keeps no map of what it has seen, so its spy wanders.
-    let tries: i32 = if e.owner == g.me { 24 } else { 1 }
+    let tries: i32 = if e.owner == g.me { 24 } else if e.rest > 0 { 6 } else { 1 }
     for _i in 0..tries {
         let x = 4 + g.rand(N - 8)
         let y = 4 + g.rand(N - 8)
@@ -1204,12 +1305,78 @@ fn Game.lookout(mut g: Game, id: u64) {
         let fy = y.to_f32() + 0.5
         let seen = g.fog[at(x, y)]
         let score = dist(e.x, e.y, fx, fy) + (if seen == 0 { 0.0 } else if seen == 1 { 60.0 } else { 120.0 })
+        if e.rest > 0 && dist(e.ax, e.ay, fx, fy) < 16.0 { score += 400.0 }
+        if g.under_fire(id, fx, fy) { score += 800.0 }
         if score < best {
             best = score
             g.ents[id].gx = fx
             g.ents[id].gy = fy
         }
     }
+}
+
+/// How far from `t` a balloon is safe, or 0 when it has nothing to fear from it. Blades cannot reach that high.
+fn Game.menace(g: Game, id: u64, t: u64) -> f32 {
+    let e = g.ents[id]
+    let o = g.ents[t]
+    if o.owner == e.owner || o.owner > 1 || !o.alive || o.hold != 0 || !o.built || o.kind == BALLOON { return 0.0 }
+    if is_building(o.kind) {
+        let far = reach_of(o.kind, o.owner)
+        if o.held > 0 {
+            let (r, _) = shelter_shot(g.players[o.owner].feudal)
+            far = std.f32.max(far, r)
+        }
+        return if far > 0.0 { far + WARY * 0.6 } else { 0.0 }
+    }
+    if !can_hit(o.kind, BALLOON) || !is_army(o.kind) { return 0.0 }
+    reach_of(o.kind, o.owner) + (if o.up { WALL_REACH } else { 0.0 }) + WARY
+}
+
+/// Whether anyone this pilot knows of could shoot at him there: whoever he sees now, and for the player every building seen before.
+fn Game.under_fire(g: Game, id: u64, x: f32, y: f32) -> bool {
+    if !g.at_war() { return false }
+    let e = g.ents[id]
+    for t in g.live {
+        let far = g.menace(id, t)
+        if far <= 0.0 { continue }
+        let o = g.ents[t]
+        if g.gap(e.x, e.y, t) > stats(BALLOON).los && !(e.owner == g.me && o.size > 0 && o.seen) { continue }
+        if g.gap(x, y, t) < far { return true }
+    }
+    false
+}
+
+/// Which way is out: away from all who could shoot him where he hangs, the nearest first. (0, 0) when nobody could.
+fn Game.way_out(mut g: Game, id: u64) -> (f32, f32) {
+    if !g.at_war() { return (0.0, 0.0) }
+    let e = g.ents[id]
+    let ox: f32 = 0.0
+    let oy: f32 = 0.0
+    let worst: f32 = 0.0
+    for t in g.live {
+        let far = g.menace(id, t)
+        if far <= 0.0 { continue }
+        let d = g.gap(e.x, e.y, t)
+        if d >= far { continue }
+        let o = g.ents[t]
+        let l = std.f32.max(dist(e.x, e.y, o.x, o.y), 0.1)
+        let w = 1.0 - d / far + 0.1
+        ox += (e.x - o.x) / l * w
+        oy += (e.y - o.y) / l * w
+        if w > worst {
+            worst = w
+            g.ents[id].ax = o.x
+            g.ents[id].ay = o.y
+        }
+    }
+    if worst <= 0.0 { return (0.0, 0.0) }
+    // Not off the edge of the map: along it, then.
+    let edge = N.to_f32() - 3.0
+    if (e.x < 3.0 && ox < 0.0) || (e.x > edge && ox > 0.0) { ox = 0.0 }
+    if (e.y < 3.0 && oy < 0.0) || (e.y > edge && oy > 0.0) { oy = 0.0 }
+    let l = (ox * ox + oy * oy).sqrt()
+    if l < 0.05 { return (-e.dy, e.dx) }
+    (ox / l, oy / l)
 }
 
 /// Drift over anything, scout without being told to, and now and then lob a stone at somebody below.
@@ -1241,6 +1408,15 @@ fn Game.fly(mut g: Game, id: u64) {
         g.drift(id)
         return
     }
+    // Bows ahead: forget about going there, whoever gave the order, and look somewhere else.
+    if g.tick % 10 == 0 && g.under_fire(id, g.ents[id].gx, g.ents[id].gy) {
+        if g.ents[id].st != IDLE { g.reset_order(id, IDLE) }
+        g.ents[id].rest = SHAKEN
+        g.ents[id].ax = g.ents[id].gx
+        g.ents[id].ay = g.ents[id].gy
+        g.lookout(id)
+        g.ents[id].timer = 1
+    }
     let near = dist(g.ents[id].x, g.ents[id].y, g.ents[id].gx, g.ents[id].gy) < 2.5
     if g.ents[id].st != IDLE && (near || g.ents[id].timer > 1400) { g.reset_order(id, IDLE) }
     if g.ents[id].st == IDLE && (near || g.ents[id].timer == 0 || g.ents[id].timer > 700) {
@@ -1258,6 +1434,18 @@ fn Game.drift(mut g: Game, id: u64) {
     let wind = (g.tick.to_f32() * 0.017 + id.to_f32() * 1.7).sin() * GUST
     let vx = e.dx + (e.gx - e.x) / d * HELM - e.dy * wind
     let vy = e.dy + (e.gy - e.y) / d * HELM + e.dx * wind
+    let (ox, oy) = g.way_out(id)
+    if ox != 0.0 || oy != 0.0 {
+        vx += ox * FRIGHT
+        vy += oy * FRIGHT
+        if e.rest <= 0 && e.st == IDLE && e.prog >= PARADE {
+            // Seen enough here.
+            g.ents[id].rest = SHAKEN
+            g.lookout(id)
+            g.ents[id].timer = 1
+        }
+        g.ents[id].rest = SHAKEN
+    }
     let l = (vx * vx + vy * vy).sqrt()
     if l > 0.01 {
         vx = vx / l
@@ -1377,6 +1565,14 @@ fn Game.gather(mut g: Game, id: u64) {
     }
     let near = if o.kind == FARM { g.gap(e.x, e.y, e.tgt) < 0.05 && g.paths[id].len() == 0 } else { g.gap(e.x, e.y, e.tgt) <= 0.8 }
     if !near {
+        // No room left round this one: try the next.
+        if e.stuck > 9 && o.kind != FARM && g.gap(e.x, e.y, e.tgt) < 2.5 {
+            let other = g.find_resource(o.kind, e.x, e.y, 9.0, e.owner)
+            if other != 0 && other != e.tgt {
+                g.order_gather(id, other)
+                return
+            }
+        }
         if g.paths[id].len() == 0 {
             g.ents[id].fails += 1
             if g.ents[id].fails > 3 {
@@ -2011,7 +2207,7 @@ fn Game.run_building(mut g: Game, id: u64) {
             oy = e.y + clampf((e.ry - e.y) / l * half * 1.6, -half - 0.5, half + 0.5)
         }
     }
-    let (fx, fy) = g.nearest_free(tile(ox), tile(oy))
+    let (fx, fy) = g.elbow_room(tile(ox), tile(oy))
     let u = g.spawn(kind, e.owner, fx.to_f32() + 0.5, fy.to_f32() + 0.5)
     g.players[e.owner].trained += 1
     g.emit(EV_TRAINED, (kind * 4 + e.owner).to_i32(), e.x, e.y)

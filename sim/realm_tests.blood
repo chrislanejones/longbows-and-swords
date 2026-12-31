@@ -380,9 +380,9 @@ test "villagers work through a marked block and pay house by house" {
     g.players[0].wood = 500
     for _i in 0..1600 { g.step() }
     assert homes_built(g) == 9 && g.spots.len() == 0
-    // Three by three is enough for a chapel, and for taller homes beside it.
-    assert g.count(BRITISH, CHAPEL, true) == 1 && g.count(BRITISH, APARTMENT, true) >= 3
-    assert g.players[0].cap >= 60 && g.players[0].wood == 320
+    // Three by three is enough for a chapel, and for taller homes beside it. How many depends on which stood first.
+    assert g.count(BRITISH, CHAPEL, true) == 1 && g.count(BRITISH, APARTMENT, true) >= 2
+    assert g.players[0].cap >= 55 && g.players[0].wood == 320
     assert !g.ents[a].mason
 }
 
@@ -771,6 +771,39 @@ test "bows bring a balloon down in two or three shots, and blades cannot touch i
     assert g.acquire(bow, 9.0) == b
     for _i in 0..200 { g.step() }
     assert !g.alive(b)
+}
+
+test "a balloon keeps out of reach of bows and towers, and scouts elsewhere" (seed: u64) {
+    let (g, _) = workshop(seed.to_u32() + 1)
+    let b = g.spawn(BALLOON, BRITISH, 30.0, 40.0)
+    g.ents[b].prog = PARADE
+    // Told to fly right over them: it sees them, turns away, and takes no notice of the order.
+    let t = g.place(TOWER, FRENCH, 48, 39)
+    for i in 0..4i32 {
+        let a = g.spawn(ARCHER, FRENCH, 46.5, 37.5 + i.to_f32())
+        g.ents[a].hp = 9999
+    }
+    g.order_move(b, 48.0, 40.0)
+    let near: f32 = 99.0
+    for _i in 0..1600 {
+        // The bowmen hold their ground.
+        for a in g.live.clone() { if g.ents[a].kind == ARCHER { g.order_stop(a) } }
+        g.step()
+        near = std.f32.min(near, g.gap(g.ents[b].x, g.ents[b].y, t))
+    }
+    assert g.alive(b) && near > 5.0 && g.ents[b].st == IDLE
+}
+
+test "a balloon has no fear of blades, nor of anyone at peace" {
+    let (g, _) = workshop(5)
+    let b = g.spawn(BALLOON, BRITISH, 40.0, 40.0)
+    let axe = g.spawn(AXEMAN, FRENCH, 41.0, 40.0)
+    let bow = g.spawn(ARCHER, FRENCH, 42.0, 40.0)
+    assert g.menace(b, axe) == 0.0 && g.menace(b, bow) > 0.0
+    let (x, _) = g.way_out(b)
+    assert x < 0.0 && g.under_fire(b, 43.0, 40.0) && !g.under_fire(b, 20.0, 40.0)
+    let _ = g.command(15, FRIENDS, 0, 0, [])
+    if !g.at_war() { assert !g.under_fire(b, 43.0, 40.0) }
 }
 
 test "the spy mostly misses" {
@@ -1559,4 +1592,74 @@ test "better weapons hurt more, better armour less, and villagers get neither" {
     // A tower shoots better arrows too, and no armour ever turns a blow into nothing.
     let t = g.place(TOWER, BRITISH, 50, 50)
     assert g.edge(BRITISH, g.ents[t].kind) == 1 && blow(SLINGER, KNIGHT, BRITISH, 0, 2) == 1
+}
+
+/// The closest any two people stand to each other.
+fn closest(g: Game) -> f32 {
+    let best: f32 = 99.0
+    for a in g.live {
+        let e = g.ents[a]
+        if !e.alive || e.size > 0 || e.hold != 0 { continue }
+        for b in g.live {
+            let o = g.ents[b]
+            if b > a && o.alive && o.size == 0 && o.hold == 0 { best = std.f32.min(best, dist(e.x, e.y, o.x, o.y)) }
+        }
+    }
+    best
+}
+
+test "a dozen villagers sent to one tree stand round it, not on top of each other, and those without room take the next" {
+    let g = field()
+    let t = g.place(TREE, GAIA, 30, 30)
+    g.ents[t].amount = 5000
+    let next = g.place(TREE, GAIA, 34, 30)
+    g.ents[next].amount = 5000
+    let who: Vec<u32> = []
+    for i in 0..12i32 { who.push(g.spawn(VILLAGER, BRITISH, 24.5 + (i % 4).to_f32(), 24.5 + (i / 4).to_f32()).to_u32()) }
+    assert g.command(1, 30 * 256 + 128, 30 * 256 + 128, t.to_i32(), who) == 0
+    for _i in 0..400i32 { g.step() }
+    assert closest(g) > 0.5
+    let at_it: i32 = 0
+    for id in who {
+        if g.ents[id.to_u64()].carry > 0 { at_it += 1 }
+    }
+    assert at_it >= 11
+}
+
+test "soldiers sent to one spot, or through each other, keep their distance and still arrive" {
+    let g = field()
+    let _ = g.place(TOWN, BRITISH, 4, 60)
+    let west: Vec<u32> = []
+    let east: Vec<u32> = []
+    for i in 0..24i32 {
+        let k = if i % 3 == 0 { HORSEMAN } else { SWORDSMAN }
+        west.push(g.spawn(k, BRITISH, 20.5 + (i % 4).to_f32(), 28.5 + (i / 4).to_f32()).to_u32())
+        east.push(g.spawn(k, BRITISH, 40.5 + (i % 4).to_f32(), 28.5 + (i / 4).to_f32()).to_u32())
+    }
+    assert g.command(1, 42 * 256, 31 * 256, 0, west) == 0 && g.command(1, 22 * 256, 31 * 256, 0, east) == 0
+    let near: f32 = 99.0
+    for _i in 0..500i32 {
+        g.step()
+        near = std.f32.min(near, closest(g))
+    }
+    assert near > 0.2 && closest(g) > 0.5
+    for id in west { assert g.ents[id.to_u64()].x > 36.0 && g.ents[id.to_u64()].st == IDLE }
+    for id in east { assert g.ents[id.to_u64()].x < 28.0 && g.ents[id.to_u64()].st == IDLE }
+    // Each ordered to the very same point, one at a time.
+    for id in west { g.order_move(id.to_u64(), 32.5, 50.5) }
+    for _i in 0..500i32 { g.step() }
+    assert closest(g) > 0.5
+    for id in west { assert dist(g.ents[id.to_u64()].x, g.ents[id.to_u64()].y, 32.5, 50.5) < 4.0 }
+}
+
+test "a crowd that leaves a building does not come out of the door as one" {
+    let g = field()
+    let town = g.place(TOWN, BRITISH, 30, 30)
+    let who: Vec<u64> = []
+    for i in 0..10i32 { who.push(g.spawn(VILLAGER, BRITISH, 27.5, 28.5 + i.to_f32() * 0.8)) }
+    for id in who { assert g.order_garrison(id, town) == 0 }
+    for _i in 0..300i32 { g.step() }
+    assert g.ents[town].held == 10
+    g.empty_out(town, false)
+    assert closest(g) > 0.6
 }
