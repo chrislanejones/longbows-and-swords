@@ -49,6 +49,9 @@ const Snd = (() => {
     cry: [.75, 8, .3, d => shout(d, 0, .5)],
     die: [1.2, 9, .36, d => { const f = between(135, 215), len = between(.45, 1); voice(d, 0, len, [[0, f * 1.2], [.15, f * 1.5], [.5, f], [1, f * .5]], ['a', 'o', 'e'][R() * 3 | 0], 'u', .5, .7, .3); hiss(d, len * .8, .1, 500, 200, 1, .5); thump(d, len * .8, .2, 120, 45, .6); }],
     dieher: [1.1, 5, .3, d => { const f = between(290, 390), len = between(.45, .85); voice(d, 0, len, [[0, f], [.2, f * 1.4], [.6, f * 1.1], [1, f * .6]], 'a', 'e', .5, .4, .25); thump(d, len * .85, .18, 120, 45, .5); }],
+    // A horse screams, or a few of them set off.
+    whinny: [1.3, 5, .3, d => { const f = between(620, 800), len = between(.8, 1.1), run = []; for (let i = 0; i <= 18; i++) { const u = i / 18; run.push([u, f * (1 + .9 * Math.sin(Math.min(1, u * 2.4) * 1.6) - .95 * u) * (i & 1 ? 1.13 : .92)]); } voice(d, 0, len, run, 'i', 'a', .5, .45, .3); hiss(d, len, .16, 900, 420, 1.2, .6, .02); }],
+    hooves: [.95, 5, .5, d => { for (let i = 0; i < 9; i++) { const t = (i / 3 | 0) * .27 + i % 3 * .075 + between(0, .012), v = i % 3 === 2 ? 1 : .65; thump(d, t, .08, between(150, 200), 72, v); hiss(d, t, .025, 1300, 500, 1.2, .5 * v); } }],
     crash: [2.6, 3, 1, d => { hiss(d, 0, 1.6, 340, 90, .8, 1.4, .03, 1.6); thump(d, 0, .7, 95, 30, 1.2); thump(d, .28, .6, 80, 28, 1); for (let i = 0; i < 26; i++) { const t = between(0, 1.7) ** 1.2; hiss(d, t, between(.02, .08), between(500, 2600), 400, 2, between(.2, .7) * (1 - t / 2.6)); if (i % 3 === 0) thump(d, t, .12, between(150, 300), 80, .35); } }],
     heal: [1.8, 3, .22, d => { const f = [392, 440, 523.25][R() * 3 | 0]; [1, 1.5, 2].forEach((m, i) => ring(d, i * .09, f * m, [[1, 1, 1], [2.01, .3, .7], [3.9, .1, .3]], 1.5, .3)); }],
     snare: [.24, 6, .55, d => { thump(d, 0, .12, 290, 185, .7); hiss(d, 0, .17, 2800, 2200, .8, .8, .001, 2.4); }],
@@ -139,12 +142,13 @@ const Snd = (() => {
     drum(where) { if (!ac || !on || where.vol < .02) return; const now = performance.now(); if (now - (last.drum ?? -1e9) < 700) return; last.drum = now; const t = ac.currentTime; for (const [k, v] of [[[0, 1], [.25, .5], [.5, .8], [.75, .5], [.875, .4]], [[0, 1], [.375, .5], [.5, .8], [.75, .7]]][drums++ % 2]) shot('snare', { ...where, vol: where.vol * v, at: t + k }); },
     // Called every frame: lets the battle cool, and writes the music a little ahead. calm: paused, or no match on.
     // match: a battle is on, paused or not. grown: the town has reached the second age, and the band with it.
-    frame(dt, calm, match, grown) {
+    // scene: 'title', 'win' or 'lose' when there is no battle to play for.
+    frame(dt, calm, match, grown, scene = '') {
       heat = Math.max(0, heat - dt / 1000 * (.035 + heat * .09)); if (!ac) return; const t = ac.currentTime, hush = calm || !on;
       if (!beds && banks.roar) { beds = ac.createBufferSource(); beds.buffer = bank('roar')[0]; beds.loop = true; beds.connect(bed); beds.start(); }
       bed.gain.setTargetAtTime(hush ? 0 : Math.min(.3, Math.max(0, heat - .12) * .38) * level.battle ** 2, t, .5); music.gain.setTargetAtTime(hush || !scored ? 0 : 1.12 * level.music ** 2, t, calm ? .12 : .4);
       // Peaceful tunes until the drums start, and while the game is stopped.
-      const calmly = match && on && scored && level.music > 0 && (calm || quiet && heat < .22); peace.gain.setTargetAtTime(calmly ? .8 * level.music ** 2 : 0, t, .3); if (calmly) band.play(t, grown); else band.stop(t);
+      const calmly = (match || scene) && on && scored && level.music > 0 && (calm || quiet && heat < .22); peace.gain.setTargetAtTime(calmly ? .8 * level.music ** 2 : 0, t, .3); if (calmly) band.play(t, grown, scene); else band.stop(t);
       if (hush) { quiet = true; return; } if (quiet) { if (heat < .22) return; quiet = false; step = 0; due = t + .08; } if (heat < .05 && step % 32 === 0) { quiet = true; return; }
       if (due < t - .3) due = t + .05; while (due < t + .15) { compose(due); due += STEP; }
     },

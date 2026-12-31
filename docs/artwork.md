@@ -21,9 +21,11 @@ People, animals, buildings, trees and the land itself are 3D models, defined in 
 | `tools/figures/turntable.py` | Films every model turning once round, about an hour, into `web/art/turn/` |
 | `tools/figures/fire.py` | The looping flames and smoke in `web/art/fire.webp` |
 
-Each person has 5 facings, mirrored to make 8. Deer have all 8, because their long shadows cannot be mirrored. The fall of someone struck down is a sheet of its own (`-fall`): 8 frames, ending with the body on the ground. `pack.py` leaves a sheet alone when its rendered frames are missing, so one animation can be redone without the rest. The goat, beam and stone of the mill are one model in 128 steps of a full circle. The spy balloon, with its villager and gun, is one model in 64 steps.
+Each person has 5 facings, mirrored to make 8. Deer have all 8, because their long shadows cannot be mirrored. Riders (`s24`–`s26`) are a person and a horse posed together by `rider()`; the page draws the shadow under them. The fall of someone struck down is a sheet of its own (`-fall`): 8 frames, ending with the body on the ground. `pack.py` leaves a sheet alone when its rendered frames are missing, so one animation can be redone without the rest. The goat, beam and stone of the mill are one model in 128 steps of a full circle. The spy balloon, with its villager and gun, is one model in 64 steps.
 
 Each building has 7 stages: 10%, 50% and 100% built, 10%, 50% and 100% destroyed, and rubble. `web/buildings.js` also lists where each stage burns, where its flags fly and where its chimneys smoke; the page animates those. Shadows of buildings and trees have sheets of their own, so that they lie on the ground under everything else. The first sheets load before play; the rest follow in the background.
+
+Walls are drawn one tile at a time. `wa0`–`wa15` are the sixteen ways a piece can join its neighbours (1: +x, 2: -x, 4: +y, 8: -y), `wa16` and `wa17` the short pieces that join a wall to a tower, `lad0` and `lad1` the ladder on either visible face. A gate is modelled for a wall running along x and along y, shut and open (`gatex`, `gatexo`, `gatey`, `gateyo`). `wall` is a corner put together for the turntable.
 
 To add a building, write its function in `buildings.cpp`, name it in `main`, then add the name to `build-buildings.sh`, `pack_buildings.py`, `turntable.py`, `NAMES` in `web/art.js` and the list in `web/turn.js`.
 
