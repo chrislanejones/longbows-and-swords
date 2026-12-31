@@ -4,7 +4,7 @@ from multiprocessing import Pool
 from PIL import Image
 raw, web = sys.argv[1:]; SCALE = float(os.environ['SCALE']); out = web + '/art/buildings'; os.makedirs(out, exist_ok=True)
 PAD = 70  # as in buildings.cpp
-NAMES = ['town', 'barr', 'range', 'stable', 'mill', 'lumber', 'mine'] + [f'h{i}' for i in range(7)] + [f'wa{i}' for i in range(18)] + ['lad0', 'lad1', 'gatex', 'gatexo', 'gatey', 'gateyo', 'tower']
+NAMES = ['town', 'barr', 'range', 'stable', 'mill', 'lumber', 'mine'] + [f'h{i}' for i in range(7)] + [f'wa{i}' for i in range(18)] + ['lad0', 'lad1', 'lad2', 'gatex', 'gatexo', 'gatey', 'gateyo', 'tower']
 
 def load(name, civ, st):
     d = open(f'{raw}/{name}.{civ}.{st}.raw', 'rb').read(); w, h, half, above, hh, n = struct.unpack('6i', d[:24]); fires = struct.unpack(f'{n * 2}f', d[24:24 + n * 8]); o = 24 + n * 8; spots = []

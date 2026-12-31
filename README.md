@@ -35,7 +35,7 @@ Open `web/index.html` in a browser. No server needed.
 - The **Stable** trains cavalry: light riders with a spear in the First Age, who become mounted swordsmen in the Second, when horse
   archers join them. All are quick and run archers down, and none is any good against buildings.
 - **Walls**, gates and towers are on their own page of the villager's menu, once the Town Centre stands. Drag to lay a line of wall
-  (5 wood a piece); it turns one corner, fells the trees in its way, and has a ladder halfway along. Any piece can have another for 5 wood.
+  (5 wood a piece); it turns one corner, fells the trees in its way, and has a ladder halfway along. Wherever a wall turns, a round tower stands on the corner. Any piece can have another for 5 wood.
   Right-click a wall to send people up: everyone on foot can climb and walk along the top, archers and slingers shoot further from there,
   and those above are harder to hurt. Horses cannot climb. Whoever stands on a piece that falls comes down with it, and is hurt.
 - A **gate** opens for its own side and nobody else. A **tower** shoots by itself, holds five villagers, slingers or archers, and has stairs

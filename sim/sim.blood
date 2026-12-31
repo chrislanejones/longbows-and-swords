@@ -638,6 +638,16 @@ pub fn Game.found(mut g: Game, kind: u32, owner: u32, tx: i32, ty: i32) -> u64 {
     id
 }
 
+/// A ladder halfway along a stretch of new wall. Never on a corner, which nobody inside could reach.
+fn Game.lean_ladder(mut g: Game, sites: Vec<u64>, first: u64) {
+    if sites.len() < first + 3 { return }
+    let k = (first + sites.len()) / 2
+    let a = g.ents[sites[k - 1]]
+    let b = g.ents[sites[if k + 1 < sites.len() { k + 1 } else { k }]]
+    if a.tx != b.tx && a.ty != b.ty { k -= 1 }
+    g.ents[sites[k]].ladder = true
+}
+
 /// Lay a line of wall from one tile to another: along the longer way first, then round the corner. Takes as many
 /// pieces as there is wood for, puts a ladder halfway along every unbroken stretch, and shares the work out. 0 ok, or why nothing was built.
 pub fn Game.lay_wall(mut g: Game, x0: i32, y0: i32, x1: i32, y1: i32, crew: Vec<u64>) -> i32 {
@@ -658,14 +668,14 @@ pub fn Game.lay_wall(mut g: Game, x0: i32, y0: i32, x1: i32, y1: i32, crew: Vec<
             sites.push(g.found(WALL, owner, x, y))
         } else if !is_rampart(g.ents[g.blocker(x, y)].kind) {
             // Rock, water or a house breaks the line here.
-            if sites.len() >= first + 3 { g.ents[sites[(first + sites.len()) / 2]].ladder = true }
+            g.lean_ladder(sites, first)
             first = sites.len()
         }
         if x == x1 && y == y1 { break }
         if x != x1 && (across || y == y1) { x += (if x1 > x { 1 } else { -1 }) } else { y += (if y1 > y { 1 } else { -1 }) }
     }
     if sites.len() == 0 { return code }
-    if sites.len() >= first + 3 { g.ents[sites[(first + sites.len()) / 2]].ladder = true }
+    g.lean_ladder(sites, first)
     for k in 0..crew.len() { g.order_build(crew[k], sites[k * sites.len() / crew.len()]) }
     0
 }
