@@ -20,8 +20,10 @@ Open `web/index.html` in a browser. No server needed.
 
 - Every battle opens by asking which map and which side you want. The computer takes the other side.
 - **Two Rivers** has open country between the towns and a river across each far corner. **The Great River** runs between
-  the towns, and its three fords are the only way across. Each battle lays the land out afresh.
+  the towns, and its three fords are the only way across. Each battle lays the land out afresh:
+  rivers, fords, lakes, hills, woods, the road, gold and berries all move. **Restart** keeps the same land.
 - Start with five villagers, a slinger to scout with, and no buildings. Build the Town Centre first, then houses for population.
+  Your settlers can see all the land round their camp until the Town Centre stands. It stays on the map after that.
 - Food comes from berries, deer and farms; wood from trees; gold from mines.
 - The land has hills to cross, cliffs that block the way and rivers with fords less than a foot deep.
   Wading is slow. Buildings need nearly level ground.

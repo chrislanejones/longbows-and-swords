@@ -34,6 +34,8 @@ pub struct Game {
     /// The Great River counts along x + y, and has a third ford where the road crosses.
     pub fords: [f32; 2]
     pub lay: u32 = 0
+    /// The player's first Town Centre stands.
+    pub settled: bool = false
     /// House spots the player has marked out.
     pub spots: Vec<Spot>
     pub fells: Vec<Fell>
@@ -150,11 +152,14 @@ pub fn Game.by_ford(g: Game, x: i32, y: i32) -> bool {
     false
 }
 
+/// How far from the map's corner Two Rivers' water runs, as x + y.
+fn Game.shore(g: Game) -> f32 { 14.0 + hash2(7, 11, g.lay) * 13.0 }
+
 /// The Great River's middle, as x - y, at a given x + y. It winds the same way on both sides of the map's centre.
 fn Game.midstream(g: Game, sum: f32) -> f32 {
     let s = sum - (N - 1).to_f32()
     let turn = if hash2(3, 11, g.lay) < 0.5 { -1.0 } else { 1.0 }
-    ((s * (0.09 + hash2(4, 11, g.lay) * 0.04)).sin() * 2.8 + (s * 0.31).sin() * 0.9) * turn
+    ((s * (0.07 + hash2(4, 11, g.lay) * 0.06)).sin() * (1.5 + hash2(6, 11, g.lay) * 4.5) + (s * 0.31).sin() * 0.9) * turn
 }
 
 /// How far out from the Great River's middle, in x - y, a trail turns to face its ford.
@@ -190,7 +195,7 @@ fn Game.on_trail(g: Game, x: i32, y: i32) -> bool {
     let far = x + y > N - 1
     let sum = (if far { 2 * (N - 1) - x - y } else { x + y }).to_f32()
     let run = (if far { y - x } else { x - y }).to_f32()
-    let sway = clampf((sum - 21.0) / 12.0, 0.0, 1.0) * 5.0
+    let sway = clampf((sum - g.shore() - 3.5) / 12.0, 0.0, 1.0) * 5.0
     let apart = ease(((N - 1).to_f32() - sum) / 26.0)
     for k in 0..2u64 {
         let bend = (noise(sum * 0.11, 3.0 + k.to_f32() * 9.0, g.lay) - 0.5) * sway
@@ -261,24 +266,85 @@ fn Game.track(g: Game, cx: i32, cy: i32) -> f32 {
     best
 }
 
+/// Up to two pairs of lakes on Two Rivers, clear of the towns, the roads, the trails and the rivers.
+fn Game.dig_lakes(mut g: Game, lay: u32) {
+    let left = (hash2(11, 11, lay) * 2.99).to_i32()
+    let span = N.to_f32()
+    let home = HOME.to_f32()
+    for i in 0..40i32 {
+        if left <= 0 { break }
+        let x = 8.0 + hash2(i, 31, lay) * (span - 16.0)
+        let y = 8.0 + hash2(i, 32, lay) * (span * 0.5 - 8.0)
+        let r = 3.4 + hash2(i, 33, lay) * 2.6
+        let long = 0.75 + hash2(i, 34, lay) * 0.5
+        if dist(x, y, home, span - home) < 17.0 + r || dist(x, y, span - home, home) < 17.0 + r { continue }
+        if dist(x, y, span - x, span - y) < r * 2.0 + 5.0 { continue }
+        let ri = r.to_i32() + 3
+        let clear = true
+        for ty in tile(y) - ri - 1..tile(y) + ri + 2 {
+            for tx in tile(x) - ri - 1..tile(x) + ri + 2 {
+                if !inside(tx, ty) || g.terrain[at(tx, ty)] >= T_ROAD || g.on_trail(tx, ty) { clear = false }
+            }
+        }
+        if !clear { continue }
+        left -= 1
+        for ty in tile(y) - ri..tile(y) + ri + 1 {
+            for tx in tile(x) - ri..tile(x) + ri + 1 {
+                let dx = (tx.to_f32() + 0.5 - x) * long
+                let dy = (ty.to_f32() + 0.5 - y) / long
+                let d = (dx * dx + dy * dy).sqrt() + (noise(tx.to_f32() * 0.4, ty.to_f32() * 0.4, lay + 9) - 0.5) * 2.0
+                if d > r + 1.2 { continue }
+                for t in [at(tx, ty), at(N - 1 - tx, N - 1 - ty)] {
+                    g.terrain[t] = if d > r { T_BANK } else { T_WATER }
+                    if d <= r {
+                        g.block[t] = WATER_MARK
+                        g.occ[t] = WATER_MARK
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A tile this many steps from the British town, at an angle in tenths of a turn of the clock, 60 to the full round.
+fn beside_home(minute: i32, far: f32) -> (i32, i32) {
+    let a = minute.to_f32() * 0.10472
+    (tile(HOME.to_f32() + a.cos() * far), tile((N - HOME).to_f32() + a.sin() * far))
+}
+
+/// Gold or berries somewhere in a stretch of country, on dry and level ground.
+fn Game.seam(mut g: Game, kind: u32, x: i32, y: i32, w: i32, h: i32, n: i32) {
+    for _i in 0..24 {
+        let cx = x + g.rand(w)
+        let cy = y + g.rand(h)
+        if g.occ[at(cx, cy)] != 0 || g.terrain[at(cx, cy)] >= T_ROAD || g.by_ford(cx, cy) || g.on_trail(cx, cy) || !g.level(cx - 1, cy - 1, 3) { continue }
+        g.clump(kind, cx, cy, n)
+        return
+    }
+    g.clump(kind, x + w / 2, y + h / 2, n)
+}
+
 /// Hills between the towns, in mirrored pairs. Part of each hill's rim breaks off in a cliff that nothing can climb.
 fn Game.raise_hills(mut g: Game, lay: u32) {
     let made: i32 = 0
     let span = N.to_f32()
     let near_side = HOME.to_f32()
     let far_side = span - near_side
-    let hx: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
-    let hy: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
-    for i in 0..60i32 {
-        if made >= 4 { break }
+    let hx: [f32; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let hy: [f32; 6] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    // Some lands are nearly flat, others are all hills.
+    let many = 2 + (hash2(8, 11, lay) * 4.99).to_i32()
+    let keep = g.shore() + 9.5
+    for i in 0..90i32 {
+        if made >= many { break }
         let x = 9.0 + hash2(i, 1, lay) * (span - 18.0)
         let y = 7.0 + hash2(i, 2, lay) * (span * 0.5 - 8.0)
-        let r = 6.4 + hash2(i, 3, lay) * 2.6
+        let r = 5.6 + hash2(i, 3, lay) * 4.2
         let sum = x + y
         // Clear of the rivers, both towns and the hills already made.
         if g.map == GREAT_RIVER {
-            if std.f32.abs(x - y) < 9.0 + r { continue }
-        } else if sum < 27.0 + r || sum > span * 2.0 - 27.0 - r { continue }
+            if std.f32.abs(x - y - g.midstream(sum)) < 8.0 + r { continue }
+        } else if sum < keep + r || sum > span * 2.0 - keep - r { continue }
         if dist(x, y, far_side, near_side) < 12.0 + r || dist(x, y, near_side, far_side) < 12.0 + r { continue }
         if x < r + 2.0 || y < r + 2.0 || x > span - 2.0 - r { continue }
         let near = dist(x, y, span - x, span - y) < r * 2.0 + 1.0
@@ -368,11 +434,15 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
     g.queues.push([])
     let lay = g.rng
 
+    // Every land has its own weather: how dry or lush it is, and how wide its fields and woods are.
+    let patch = 0.07 + hash2(21, 11, lay) * 0.08
+    let parched = 0.5 + hash2(22, 11, lay) * 0.28
+    let lush = 0.18 + hash2(23, 11, lay) * 0.28
     // Ground: 0 grass, 1 dry grass, 2 meadow, 3 road, 4 water, 5 river bank, 6 cliff, 7 shallows.
     for y in 0..N {
         for x in 0..N {
-            let v = noise(x.to_f32() * 0.11, y.to_f32() * 0.11, lay)
-            let t: u8 = if v > 0.66 { 1 } else if v < 0.3 { 2 } else { 0 }
+            let v = noise(x.to_f32() * patch, y.to_f32() * patch, lay)
+            let t: u8 = if v > parched { 1 } else if v < lush { 2 } else { 0 }
             g.terrain[at(x, y)] = t
         }
     }
@@ -380,19 +450,23 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
     // Two Rivers: they cut across the far corners, away from both towns. Each can be waded in two places.
     // The Great River: it runs between the towns, and can be waded where the road meets it and once on either side.
     let phase = g.rand(60).to_f32() * 0.1
-    let ford_a = -9.0 + hash2(1, 11, lay) * 4.0
-    let ford_b = 5.0 + hash2(2, 11, lay) * 4.0
+    let shore = g.shore()
+    let reach = shore * 0.4
+    let ford_a = -4.5 - hash2(1, 11, lay) * reach
+    let ford_b = 4.5 + hash2(2, 11, lay) * reach
+    let wind = 1.4 + hash2(9, 11, lay) * 2.4
+    let wide = hash2(10, 11, lay) * 1.2
     let great = map == GREAT_RIVER
     let centre = (N - 1).to_f32()
-    let apart = 30.0 + hash2(5, 11, lay) * 8.0
+    let apart = 25.0 + hash2(5, 11, lay) * 17.0
     g.fords = if great { [centre - apart, centre + apart] } else { [ford_a, ford_b] }
     for y in 0..N {
         for x in 0..N {
             let run = (x - y).to_f32()
-            let mid = 17.5 + (run * 0.17 + phase).sin() * 2.6 + (run * 0.41).sin() * 1.1
+            let mid = shore + (run * 0.17 + phase).sin() * wind + (run * 0.41).sin() * 1.1
             let sum = (x + y).to_f32()
             let off = if great { std.f32.abs(run - g.midstream(sum)) } else { std.f32.abs(sum - mid) }
-            let half: f32 = if great { 3.8 } else { 2.6 }
+            let half: f32 = if great { 3.4 + wide } else { 2.2 + wide }
             if off > half + 1.3 { continue }
             let shoal = if great {
                 std.f32.abs(sum - centre) < 5.0 || std.f32.abs(sum - g.fords[0]) < 3.2 || std.f32.abs(sum - g.fords[1]) < 3.2
@@ -416,7 +490,9 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
         }
     }
     // A winding road joins the two towns and always stays clear of trees.
-    let bend = 5.0 + g.rand(5).to_f32()
+    let bend = 2.0 + g.rand(10).to_f32()
+    let waves: f32 = if g.rand(3) == 0 && !great { 2.0 } else { 1.0 }
+    if waves > 1.0 { bend = bend * 0.55 }
     if g.rand(2) == 0 { bend = -bend }
     // It takes the ford nearly straight on.
     if great { bend = bend * 0.35 }
@@ -424,7 +500,7 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
     let far_side = (N - HOME).to_f32()
     for i in 0..400 {
         let t = i.to_f32() / 399.0
-        let wob = (t * 6.2832).sin() * bend
+        let wob = (t * 6.2832 * waves).sin() * bend
         let cx = near_side + (far_side - near_side) * t + wob * 0.7
         let cy = far_side - (far_side - near_side) * t + wob * 0.7
         for oy in -1i32..2i32 {
@@ -436,6 +512,7 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
         }
     }
 
+    if !great { g.dig_lakes(lay) }
     g.raise_hills(lay)
     // Feet have worn the trails to the fords thin.
     for y in 0..N {
@@ -463,38 +540,48 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
     }
 
     // Starting resources around the British town; twin() mirrors them for the French.
-    let flip = g.rand(2) == 0
+    // The road leaves town towards the upper right, at minute 52. Berries, gold and deer lie anywhere else round the town.
     let s = N - HOME
-    if flip { g.clump(BERRIES, 9, s - 3, 7) } else { g.clump(BERRIES, 17, s + 7, 7) }
-    if flip { g.clump(GOLD, 20, s + 8, 7) } else { g.clump(GOLD, 8, s - 7, 7) }
-    g.clump(GOLD, 28 + g.rand(4), s + 4 + g.rand(4), 5)
-    g.clump(GOLD, 24 + g.rand(5), s - 26 + g.rand(5), 6)
-    g.clump(BERRIES, 30 + g.rand(5), s - 6 + g.rand(4), 6)
-    g.clump(TREE, 24, s - 8, 38)
-    g.clump(TREE, 5, s + 6, 42)
-    g.clump(TREE, 12, s - 13, 42)
-    g.clump(TREE, 20, s + 13, 26)
+    let turn = if g.rand(2) == 0 { 1 } else { -1 }
+    let first = 52 + turn * (13 + g.rand(6))
+    let second = first + turn * (11 + g.rand(6))
+    let third = second + turn * (9 + g.rand(4))
+    let (bx, by) = beside_home(first, 7.6)
+    let (ox, oy) = beside_home(second, 9.4)
+    g.clump(BERRIES, bx, by, 7)
+    g.clump(GOLD, ox, oy, 7)
+    g.seam(GOLD, 26, s - 2, 8, 11, 5)
+    g.seam(GOLD, 14, s - 34, 16, 14, 6)
+    g.seam(BERRIES, 28, s - 12, 8, 14, 6)
+    let (wx1, wy1) = beside_home(third, 11.5)
+    g.clump(TREE, wx1, wy1, 38)
+    for _i in 0..3 {
+        let (tx, ty) = beside_home(g.rand(60), 12.0 + g.rand(4).to_f32())
+        g.clump(TREE, std.num.clamp(tx, 3, N - 4), std.num.clamp(ty, 3, N - 4), 24 + g.rand(20))
+    }
     for _i in 0..16 {
         let x = 8 + g.rand(18)
         let y = s - 8 + g.rand(16)
         if dist(x.to_f32(), y.to_f32(), near_side, far_side) > 7.0 { g.twin(TREE, x, y) }
     }
     // Deer: a small herd by each town and a few more out in the wild.
-    let (dx, dy): (i32, i32) = if flip { (8, s + 4) } else { (21, s + 7) }
+    let (dx, dy) = beside_home(third + turn * 6, 8.0)
     for k in 0..3i32 { g.twin(DEER, dx + k % 2 * 2, dy + k) }
     let wx = 28 + g.rand(6)
     let wy = s - 12 + g.rand(6)
     for k in 0..4i32 { g.twin(DEER, wx + k % 2 * 2, wy + k) }
-    // Forests.
+    // Forests: thick and wide on some lands, scattered copses on others.
+    let grain = 0.12 + hash2(24, 11, lay) * 0.11
+    let bare = 0.49 + hash2(25, 11, lay) * 0.1
     for y in 0..N {
         for x in 0..N {
             if x + y * N >= N * N / 2 { continue }
             let fx = x.to_f32()
             let fy = y.to_f32()
             if dist(fx, fy, near_side, far_side) < 11.5 || dist(fx, fy, far_side, near_side) < 11.5 { continue }
-            let v = noise(fx * 0.17 + 40.0, fy * 0.17 + 9.0, lay ^ 0x55AA)
+            let v = noise(fx * grain + 40.0, fy * grain + 9.0, lay ^ 0x55AA)
             let edge = if x < 2 || y < 2 || x > N - 3 || y > N - 3 { 0.25 } else { 0.0 }
-            if v + edge > (if g.land[corner(x, y)] > 12 { 0.61 } else { 0.53 }) && g.rand(100) < 90 { g.twin(TREE, x, y) }
+            if v + edge > (if g.land[corner(x, y)] > 12 { bare + 0.08 } else { bare }) && g.rand(100) < 90 { g.twin(TREE, x, y) }
         }
     }
     g.update_fog()
@@ -781,6 +868,7 @@ pub fn Game.update_fog(mut g: Game) {
         let e = g.ents[g.live[k]]
         k += 1
         if !e.alive || e.owner != g.me { continue }
+        if e.kind == TOWN && e.built { g.settled = true }
         let r = if e.built { stats(e.kind).los } else { 2.0 }
         let ri = r.to_i32() + 1
         let cx = tile(e.x)
@@ -789,6 +877,18 @@ pub fn Game.update_fog(mut g: Game) {
             for ox in -ri..ri + 1 {
                 if (ox * ox + oy * oy).to_f32() > r * r + 1.0 { continue }
                 if inside(cx + ox, cy + oy) { g.fog[at(cx + ox, cy + oy)] = 2 }
+            }
+        }
+    }
+    // The settlers know the land they came to: what grows there, where the gold is, where a town would fit.
+    if !g.settled {
+        let hx = if g.me == BRITISH { HOME } else { N - HOME }
+        let hy = N - hx
+        let ri = CAMP_SIGHT.to_i32()
+        for oy in -ri..ri + 1 {
+            for ox in -ri..ri + 1 {
+                if (ox * ox + oy * oy).to_f32() > CAMP_SIGHT * CAMP_SIGHT { continue }
+                if inside(hx + ox, hy + oy) { g.fog[at(hx + ox, hy + oy)] = 2 }
             }
         }
     }
