@@ -62,6 +62,7 @@ pub fn Game.go_near(mut g: Game, id: u64, t: u64) {
     let o = g.ents[t]
     g.ents[id].gx = o.x
     g.ents[id].gy = o.y
+    g.ents[id].gtop = o.size == 0 && o.up && o.owner == e.owner
     let grow: i32 = if o.size == 0 { 0 } else { 1 }
     let x0 = if o.size == 0 { tile(o.x) } else { o.tx }
     let y0 = if o.size == 0 { tile(o.y) } else { o.ty }
@@ -76,9 +77,12 @@ pub fn Game.go_near(mut g: Game, id: u64, t: u64) {
 /// String-pull: skip waypoints the unit can already walk straight past.
 fn Game.trim_path(mut g: Game, id: u64) {
     let e = g.ents[id]
+    if e.up { return }
     let hops: i32 = 0
     while g.paths[id].len() >= 2 && hops < 12 {
         let n = g.paths[id][g.paths[id].len() - 2].to_i32()
+        // Every step of a climb counts.
+        if n >= CELLS.to_i32() || g.paths[id][g.paths[id].len() - 1] >= CELLS.to_u32() { break }
         if !g.clear_line(e.x, e.y, (n % N).to_f32() + 0.5, (n / N).to_f32() + 0.5) { break }
         let keep = g.paths[id].len() - 1
         g.paths[id].truncate(keep)
@@ -91,7 +95,9 @@ fn Game.walk(mut g: Game, id: u64) -> bool {
     let e = g.ents[id]
     let n = g.paths[id].len()
     if n == 0 { return true }
-    let w = g.paths[id][n - 1].to_i32()
+    let raw = g.paths[id][n - 1].to_i32()
+    let high = raw >= CELLS.to_i32()
+    let w = raw % CELLS.to_i32()
     let wx = (w % N).to_f32() + 0.5
     let wy = (w / N).to_f32() + 0.5
     // The last leg goes to the exact spot asked for, when it lies on the final tile.
@@ -102,10 +108,21 @@ fn Game.walk(mut g: Game, id: u64) -> bool {
     let step = stats(e.kind).speed / TPS.to_f32()
     if g.terrain[at(tile(e.x), tile(e.y))] == T_FORD { step = step * WADE }
     let d = dist(e.x, e.y, wx, wy)
+    if high != e.up {
+        // On a ladder.
+        step = step * 0.45
+        let far = if d > 1.0 { 1.0 } else { d }
+        g.ents[id].lift = if high { 1.0 - far } else { far }
+    }
+    if high && !g.topped(w % N, w / N, e.owner) {
+        // The wall is gone.
+        g.paths[id].clear()
+        return true
+    }
     // A building went up across the route: find another way round from here.
-    if !e.cuts && g.free(tile(e.x), tile(e.y)) {
+    if !e.cuts && !high && !e.up && g.opens(tile(e.x), tile(e.y), e.owner) {
         let k = if d <= step { 1.0 } else { step / d }
-        if !g.free(w % N, w / N) || !g.free(tile(e.x + (wx - e.x) * k), tile(e.y + (wy - e.y) * k)) {
+        if !g.opens(w % N, w / N, e.owner) || !g.opens(tile(e.x + (wx - e.x) * k), tile(e.y + (wy - e.y) * k), e.owner) {
             let gx = e.gx
             let gy = e.gy
             g.go_to(id, gx, gy)
@@ -121,6 +138,8 @@ fn Game.walk(mut g: Game, id: u64) -> bool {
         g.ents[id].x = wx
         g.ents[id].y = wy
         g.paths[id].truncate(n - 1)
+        g.ents[id].up = high
+        g.ents[id].lift = if high { 1.0 } else { 0.0 }
         g.trim_path(id)
         return n == 1
     }
@@ -130,7 +149,8 @@ fn Game.walk(mut g: Game, id: u64) -> bool {
     if dist(e.x, e.y, e.px, e.py) < step * 0.35 { g.ents[id].stuck += 1 } else { g.ents[id].stuck = 0 }
     if g.ents[id].stuck > 14 {
         g.ents[id].stuck = 0
-        if dist(e.x, e.y, e.gx, e.gy) < 1.8 {
+        // Near is near enough, but not from the foot of a ladder.
+        if e.gtop == e.up && dist(e.x, e.y, e.gx, e.gy) < 1.8 {
             g.paths[id].clear()
             return true
         }
@@ -149,13 +169,13 @@ fn Game.separate(mut g: Game) {
         let a = g.live[i]
         i += 1
         let ea = g.ents[a]
-        if !ea.alive || ea.size != 0 || ea.kind == BALLOON { continue }
+        if !ea.alive || ea.size != 0 || ea.kind == BALLOON || ea.lift > 0.0 { continue }
         let j = i
         while j < n {
             let b = g.live[j]
             j += 1
             let eb = g.ents[b]
-            if eb.size != 0 || !eb.alive || eb.kind == BALLOON { continue }
+            if eb.size != 0 || !eb.alive || eb.kind == BALLOON || eb.lift > 0.0 { continue }
             let dx = eb.x - ea.x
             let dy = eb.y - ea.y
             if dx > 0.5 || dx < -0.5 || dy > 0.5 || dy < -0.5 { continue }
@@ -180,7 +200,7 @@ fn Game.separate(mut g: Game) {
 
 fn Game.nudge(mut g: Game, id: u64, dx: f32, dy: f32) {
     let e = g.ents[id]
-    if g.free(tile(e.x + dx), tile(e.y + dy)) {
+    if g.opens(tile(e.x + dx), tile(e.y + dy), e.owner) {
         g.ents[id].x = e.x + dx
         g.ents[id].y = e.y + dy
     }
@@ -193,6 +213,7 @@ fn Game.reset_order(mut g: Game, id: u64, st: u32) {
     // A villager leaving its farm frees it for someone else.
     let w = g.ents[id].work
     if g.alive(w) && g.ents[w].kind == FARM && g.ents[w].tgt == id { g.ents[w].tgt = 0 }
+    if is_army(g.ents[id].kind) { g.ents[id].work = 0 }
     g.ents[id].st = st
     g.ents[id].tgt = 0
     g.ents[id].mason = false
@@ -200,6 +221,7 @@ fn Game.reset_order(mut g: Game, id: u64, st: u32) {
     g.ents[id].back_mason = false
     g.ents[id].guard = 0
     g.ents[id].amove = false
+    g.ents[id].gtop = false
     g.ents[id].stuck = 0
     g.ents[id].fails = 0
     g.ents[id].timer = 0
@@ -221,6 +243,40 @@ pub fn Game.order_move(mut g: Game, id: u64, x: f32, y: f32) {
     g.go_to(id, if same { x } else { fx.to_f32() + 0.5 }, if same { y } else { fy.to_f32() + 0.5 })
 }
 
+/// Take a place on top of a wall. Whoever cannot climb waits below.
+pub fn Game.order_post(mut g: Game, id: u64, x: i32, y: i32) {
+    if !can_climb(g.ents[id].kind) || !g.topped(x, y, g.ents[id].owner) {
+        g.order_move(id, x.to_f32() + 0.5, y.to_f32() + 0.5)
+        return
+    }
+    g.reset_order(id, MOVE)
+    g.ents[id].gtop = true
+    g.go_to(id, x.to_f32() + 0.5, y.to_f32() + 0.5)
+}
+
+/// Places to stand along a wall, nearest first. Gates and towers are for passing through.
+pub fn Game.posts(g: Game, x: i32, y: i32, who: u32, n: u64) -> Vec<(i32, i32)> {
+    let seen: Vec<(i32, i32)> = [(x, y)]
+    let out: Vec<(i32, i32)> = []
+    let k: u64 = 0
+    while k < seen.len() && out.len() < n && k < 200 {
+        let (cx, cy) = seen[k]
+        k += 1
+        if g.ents[g.blocker(cx, cy)].kind == WALL { out.push((cx, cy)) }
+        for d in 0..4i32 {
+            let nx = cx + (if d == 0 { 1 } else if d == 1 { -1 } else { 0 })
+            let ny = cy + (if d == 2 { 1 } else if d == 3 { -1 } else { 0 })
+            if !g.topped(nx, ny, who) { continue }
+            let known = false
+            for (a, b) in seen {
+                if a == nx && b == ny { known = true }
+            }
+            if !known { seen.push((nx, ny)) }
+        }
+    }
+    out
+}
+
 pub fn Game.order_attack_move(mut g: Game, id: u64, x: f32, y: f32) {
     g.order_move(id, x, y)
     g.ents[id].amove = true
@@ -235,7 +291,7 @@ pub fn Game.order_attack(mut g: Game, id: u64, t: u64) {
         g.order_move(id, o.x, o.y)
         return
     }
-    if !can_hit(g.ents[id].kind, o.kind) { return }
+    if !g.touches(id, t) { return }
     g.reset_order(id, ATTACK)
     g.ents[id].tgt = t
 }
@@ -320,7 +376,7 @@ pub fn Game.send_home(mut g: Game, id: u64) {
 
 /// Send a villager into a building: 0 ok, 5 no shelter there, 10 full.
 pub fn Game.order_garrison(mut g: Game, id: u64, b: u64) -> i32 {
-    if !g.alive(b) || g.ents[id].kind != VILLAGER { return 5 }
+    if !g.alive(b) || !may_enter(g.ents[id].kind, g.ents[b].kind) { return 5 }
     let o = g.ents[b]
     if o.owner != g.ents[id].owner || !o.built || room_in(o.kind) == 0 { return 5 }
     if o.held >= room_in(o.kind) { return 10 }
@@ -340,6 +396,12 @@ fn Game.shelter(mut g: Game, id: u64) {
         if !g.at_war() || e.cd > 0 || (g.tick + id.to_i32()) % 4 != 0 { return }
         let feudal = g.players[e.owner].feudal
         let (reach, dmg) = shelter_shot(feudal)
+        // Slingers and archers shoot as they do outside, only further.
+        let bow = is_bow(e.kind)
+        if bow {
+            reach = reach_of(e.kind, e.owner) + 1.5
+            dmg = stats(e.kind).atk + (if e.kind == ARCHER && e.owner == FRENCH { 1 } else { 0 })
+        }
         let best: u64 = 0
         let bd = reach
         for t in g.live {
@@ -353,14 +415,15 @@ fn Game.shelter(mut g: Game, id: u64) {
         }
         if best == 0 { return }
         let o = g.ents[best]
-        g.ents[id].cd = SHELTER_CD
+        g.ents[id].cd = if bow { stats(e.kind).cd + 6 } else { SHELTER_CD }
+        let stone = if bow { e.kind == SLINGER } else { !feudal }
         let hit = std.num.max(dmg - stats(o.kind).pierce, 1)
         // Each villager has a window of their own.
         let sx = e.x + (id % 5).to_f32() * 0.4 - 0.8
         let sy = e.y + (id % 3).to_f32() * 0.5 - 0.5
         let dur = std.num.max((dist(sx, sy, o.x, o.y) * 1.7).to_i32(), 3)
-        g.shots.push(Shot { sx, sy, tx: o.x, ty: o.y, tgt: best, src: e.hold, dmg: hit, dur, rock: !feudal })
-        g.emit(EV_ARROW, dur + (if feudal { 0 } else { STONE }), e.x, e.y)
+        g.shots.push(Shot { sx, sy, tx: o.x, ty: o.y, tgt: best, src: e.hold, dmg: hit, dur, rock: stone })
+        g.emit(EV_ARROW, dur + (if stone { STONE } else { 0 }), e.x, e.y)
         return
     }
     if !g.alive(e.tgt) || g.ents[e.tgt].held >= room_in(g.ents[e.tgt].kind) {
@@ -381,6 +444,8 @@ fn Game.shelter(mut g: Game, id: u64) {
     }
     g.paths[id].clear()
     g.ents[id].hold = e.tgt
+    g.ents[id].up = false
+    g.ents[id].lift = 0.0
     g.ents[id].x = g.ents[e.tgt].x
     g.ents[id].y = g.ents[e.tgt].y
     g.ents[e.tgt].held += 1
@@ -543,6 +608,20 @@ fn Game.next_work(mut g: Game, id: u64) {
 /// Lay a foundation, paying for it. Units standing on the site step off it.
 pub fn Game.found(mut g: Game, kind: u32, owner: u32, tx: i32, ty: i32) -> u64 {
     g.pay(owner, kind, -1)
+    if is_rampart(kind) {
+        let n = stats(kind).size
+        for y in ty..ty + n {
+            for x in tx..tx + n {
+                let o = g.occ[at(x, y)]
+                if o == 0 || o == WATER_MARK { continue }
+                if g.ents[o.to_u64()].kind == TREE { g.kill(o.to_u64()) }
+                if g.ents[o.to_u64()].kind != WALL { continue }
+                g.tumble(o.to_u64())
+                g.ents[o.to_u64()].alive = false
+                g.stamp_tiles(o.to_u64(), 0)
+            }
+        }
+    }
     let id = g.place(kind, owner, tx, ty)
     g.ents[id].built = false
     g.ents[id].hp = 1
@@ -559,6 +638,84 @@ pub fn Game.found(mut g: Game, kind: u32, owner: u32, tx: i32, ty: i32) -> u64 {
     id
 }
 
+/// Lay a line of wall from one tile to another: along the longer way first, then round the corner. Takes as many
+/// pieces as there is wood for, puts a ladder halfway along every unbroken stretch, and shares the work out. 0 ok, or why nothing was built.
+pub fn Game.lay_wall(mut g: Game, x0: i32, y0: i32, x1: i32, y1: i32, crew: Vec<u64>) -> i32 {
+    let owner = g.ents[crew[0]].owner
+    let sites: Vec<u64> = []
+    let code: i32 = 5
+    let across = iabs(x1 - x0) >= iabs(y1 - y0)
+    let x = x0
+    let y = y0
+    let first: u64 = 0
+    for _i in 0..LINE_MAX {
+        if g.can_place(WALL, x, y, owner) {
+            let s = g.short_of(owner, WALL)
+            if s != 0 {
+                if sites.len() == 0 { code = s }
+                break
+            }
+            sites.push(g.found(WALL, owner, x, y))
+        } else if !is_rampart(g.ents[g.blocker(x, y)].kind) {
+            // Rock, water or a house breaks the line here.
+            if sites.len() >= first + 3 { g.ents[sites[(first + sites.len()) / 2]].ladder = true }
+            first = sites.len()
+        }
+        if x == x1 && y == y1 { break }
+        if x != x1 && (across || y == y1) { x += (if x1 > x { 1 } else { -1 }) } else { y += (if y1 > y { 1 } else { -1 }) }
+    }
+    if sites.len() == 0 { return code }
+    if sites.len() >= first + 3 { g.ents[sites[(first + sites.len()) / 2]].ladder = true }
+    for k in 0..crew.len() { g.order_build(crew[k], sites[k * sites.len() / crew.len()]) }
+    0
+}
+
+/// Everyone standing on this piece comes down with it.
+fn Game.tumble(mut g: Game, b: u64) {
+    let o = g.ents[b]
+    if !is_rampart(o.kind) { return }
+    for id in g.live.clone() {
+        let e = g.ents[id]
+        if !e.alive || !e.up || tile(e.x) < o.tx || tile(e.y) < o.ty || tile(e.x) >= o.tx + o.size || tile(e.y) >= o.ty + o.size { continue }
+        g.ents[id].up = false
+        g.ents[id].gtop = false
+        g.ents[id].lift = 0.0
+        g.ents[id].hp = std.num.max(e.hp - WALL_FALL, 1)
+        g.paths[id].clear()
+    }
+}
+
+/// An enemy wall, gate or tower right in front of someone who can get no further.
+fn Game.barrier(g: Game, id: u64) -> u64 {
+    let e = g.ents[id]
+    let best: u64 = 0
+    let bd: f32 = 2.5
+    for t in g.live {
+        let o = g.ents[t]
+        if !o.alive || o.owner != 1 - e.owner || !is_rampart(o.kind) { continue }
+        let d = g.gap(e.x, e.y, t)
+        if d < bd {
+            bd = d
+            best = t
+        }
+    }
+    best
+}
+
+/// Whether one can strike the other at all: nobody reaches up a wall, or down from one, with a sword.
+pub fn Game.touches(g: Game, id: u64, t: u64) -> bool {
+    let e = g.ents[id]
+    let o = g.ents[t]
+    can_hit(e.kind, o.kind) && (stats(e.kind).range > 0.0 || !o.up || e.up)
+}
+
+/// How far someone shoots from where they stand.
+fn Game.reach_from(g: Game, id: u64) -> f32 {
+    let e = g.ents[id]
+    let r = reach_of(e.kind, e.owner)
+    if r > 0.0 && e.up { r + WALL_REACH } else { r }
+}
+
 // ---- combat --------------------------------------------------------------------------------
 
 /// Nearest enemy in sight. Fighters come first, then villagers, then buildings.
@@ -573,13 +730,13 @@ pub fn Game.acquire(g: Game, id: u64, r: f32) -> u64 {
         let o = g.ents[t]
         if o.owner == e.owner || !o.alive || o.hold != 0 { continue }
         if scouting && !is_army(o.kind) && o.kind != BALLOON { continue }
-        if !can_hit(e.kind, o.kind) { continue }
+        if !g.touches(id, t) { continue }
         let d = g.gap(e.x, e.y, t)
         if d > r { continue }
         let score = d
         if o.kind == VILLAGER || o.kind == BALLOON { score += 3.0 }
         if is_building(o.kind) { score += 20.0 }
-        if o.kind == FARM { score += 20.0 }
+        if o.kind == FARM || o.kind == WALL || o.kind == GATE { score += 20.0 }
         if score < bd {
             bd = score
             best = t
@@ -595,6 +752,7 @@ pub fn Game.kill(mut g: Game, id: u64) {
     g.ents[id].hp = 0
     g.paths[id].clear()
     if e.size > 0 { g.stamp_tiles(id, 0) }
+    g.tumble(id)
     if is_resource(e.kind) {
         g.res_ver += 1
         if e.kind == TREE { g.emit(EV_FELL, id.to_i32(), e.x, e.y) }
@@ -630,7 +788,7 @@ fn Game.hurt(mut g: Game, id: u64, dmg: i32, src: u64) {
         if is_unit(e.kind) {
             g.players[so].kills += 1
             g.players[e.owner].lost += 1
-        } else if e.kind != FARM {
+        } else if e.kind != FARM && e.kind != WALL {
             g.players[so].razed += 1
         }
         return
@@ -706,10 +864,11 @@ fn Game.strike(mut g: Game, id: u64, t: u64) {
     let e = g.ents[id]
     let o = g.ents[t]
     let dmg = damage(e.kind, o.kind, e.owner) + (if e.fork && e.kind == VILLAGER { FORK_HIT } else { 0 })
+    if o.up { dmg = std.num.max(dmg - WALL_COVER, 1) }
     if stats(e.kind).range > 0.0 {
         let d = dist(e.x, e.y, o.x, o.y)
         let dur = std.num.max((d * 1.7).to_i32(), 3)
-        let rock = e.kind == SLINGER || (e.kind == TOWN && !g.players[e.owner].feudal)
+        let rock = e.kind == SLINGER || ((e.kind == TOWN || e.kind == TOWER) && !g.players[e.owner].feudal)
         g.shots.push(Shot { sx: e.x, sy: e.y, tx: o.x, ty: o.y, tgt: t, src: id, dmg, dur, rock })
         g.emit(EV_ARROW, dur + (if rock { STONE } else { 0 }), e.x, e.y)
     } else {
@@ -721,13 +880,22 @@ fn Game.strike(mut g: Game, id: u64, t: u64) {
 fn Game.fight(mut g: Game, id: u64) {
     let e = g.ents[id]
     let army = is_army(e.kind)
-    if e.guard != 0 && (!g.alive(e.tgt) || g.ents[e.tgt].hold != 0 || g.gap(e.x, e.y, e.tgt) > 2.5) {
+    // Someone posted on a wall stays there.
+    if e.guard == 3 && g.alive(e.tgt) && g.gap(e.x, e.y, e.tgt) > g.reach_from(id) {
+        g.reset_order(id, IDLE)
+        return
+    }
+    if e.guard != 0 && e.guard != 3 && (!g.alive(e.tgt) || g.ents[e.tgt].hold != 0 || g.gap(e.x, e.y, e.tgt) > 2.5) {
         g.stand_down(id)
         return
     }
-    if !g.alive(e.tgt) || g.ents[e.tgt].hold != 0 {
+    if !g.alive(e.tgt) || g.ents[e.tgt].hold != 0 || !g.touches(id, e.tgt) {
         let next: u64 = 0
-        if army { next = g.acquire(id, stats(e.kind).los) }
+        if army && g.alive(e.work) && g.ents[e.work].owner == 1 - e.owner && g.ents[e.work].hold == 0 {
+            next = e.work
+            g.ents[id].work = 0
+        }
+        if army && next == 0 && e.guard != 3 { next = g.acquire(id, stats(e.kind).los) }
         if next != 0 {
             g.ents[id].tgt = next
             g.ents[id].fails = 0
@@ -740,10 +908,10 @@ fn Game.fight(mut g: Game, id: u64) {
         return
     }
     let o = g.ents[e.tgt]
-    let r = reach_of(e.kind, e.owner)
+    let r = g.reach_from(id)
     let need: f32 = if r > 0.0 { r } else if e.fork && e.kind == VILLAGER { FORK_REACH } else if o.size > 0 { 0.85 } else { 0.8 }
     let d = g.gap(e.x, e.y, e.tgt)
-    if d <= need {
+    if d <= need && (r > 0.0 || e.up == o.up) {
         g.paths[id].clear()
         g.ents[id].fails = 0
         let l = dist(e.x, e.y, o.x, o.y)
@@ -771,6 +939,19 @@ fn Game.fight(mut g: Game, id: u64) {
         let t = g.ents[id].tgt
         if g.paths[id].len() == 0 { g.ents[id].fails += 1 }
         g.go_near(id, t)
+        // Shut out: whatever stands in the way comes down first.
+        // With no way on, the path is empty, or only the tile underfoot.
+        let n = g.paths[id].len()
+        let stuck = n == 0 || (n == 1 && d > 1.6 && g.paths[id][0] == at(tile(e.x), tile(e.y)).to_u32())
+        if army && stuck && !is_rampart(o.kind) {
+            let b = g.barrier(id)
+            if b != 0 {
+                // And then on to what they came for.
+                g.ents[id].work = t
+                g.ents[id].tgt = b
+                g.ents[id].fails = 0
+            }
+        }
     }
     if g.ents[id].fails > 24 {
         g.ents[id].tgt = 0
@@ -1184,7 +1365,8 @@ fn beside(x: f32, y: f32, x0: i32, y0: i32, size: i32) -> bool {
 fn Game.can_reach(mut g: Game, id: u64, x0: i32, y0: i32, size: i32) -> bool {
     let e = g.ents[id]
     if beside(e.x, e.y, x0, y0, size) { return true }
-    let p = g.find_path(tile(e.x), tile(e.y), x0 - 1, y0 - 1, x0 + size, y0 + size)
+    let w = g.walker(id)
+    let (p, _, _) = g.search(tile(e.x), tile(e.y), x0 - 1, y0 - 1, x0 + size, y0 + size, w)
     if p.len() == 0 { return beside(tile(e.x).to_f32() + 0.5, tile(e.y).to_f32() + 0.5, x0, y0, size) }
     let end = p[0].to_i32()
     beside((end % N).to_f32() + 0.5, (end / N).to_f32() + 0.5, x0, y0, size)
@@ -1193,7 +1375,8 @@ fn Game.can_reach(mut g: Game, id: u64, x0: i32, y0: i32, size: i32) -> bool {
 /// Woods in the way of a place that cannot be walked to: the tree to fell next, or 0.
 fn Game.way_in(mut g: Game, id: u64, x: i32, y: i32) -> u64 {
     let e = g.ents[id]
-    let p = g.find_path(tile(e.x), tile(e.y), x, y, x, y)
+    let w = g.walker(id)
+    let (p, _, _) = g.search(tile(e.x), tile(e.y), x, y, x, y, w)
     let cx = tile(e.x)
     let cy = tile(e.y)
     if p.len() > 0 {
@@ -1454,12 +1637,12 @@ pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
 fn Game.run_building(mut g: Game, id: u64) {
     let e = g.ents[id]
     if !e.built { return }
-    if e.kind == TOWN {
+    if e.kind == TOWN || e.kind == TOWER {
         if e.cd > 0 {
             g.ents[id].cd -= 1
         } else if g.at_war() && (g.tick + id.to_i32()) % 5 == 0 {
             let best: u64 = 0
-            let bd = stats(TOWN).range + 2.0
+            let bd = stats(e.kind).range + e.size.to_f32() * 0.5
             for t in g.live {
                 let o = g.ents[t]
                 if o.owner == e.owner || !o.alive || o.size > 0 || o.hold != 0 { continue }
@@ -1470,7 +1653,7 @@ fn Game.run_building(mut g: Game, id: u64) {
                 }
             }
             if best != 0 {
-                g.ents[id].cd = stats(TOWN).cd
+                g.ents[id].cd = stats(e.kind).cd
                 g.strike(id, best)
             }
         }
@@ -1569,8 +1752,8 @@ fn Game.census(mut g: Game) {
             if is_unit(e.kind) { pop += 1 }
             if e.kind == VILLAGER { hands[o] += 1 }
             if e.built { cap += beds(e.kind) }
-            if is_unit(e.kind) || (e.built && e.kind != FARM) { left[o] += worth(e.kind) }
-            if is_building(e.kind) && e.kind != FARM { standing[o] += 1 }
+            if is_unit(e.kind) || (e.built && e.kind != FARM && e.kind != GATE) { left[o] += worth(e.kind) }
+            if is_building(e.kind) && e.kind != FARM && e.kind != WALL && e.kind != GATE { standing[o] += 1 }
             if g.queues[id].len() > 0 && e.prog > 0 && e.built && g.queues[id][0] != AGE_UP { pop += 1 }
         }
         g.players[o].pop = pop
@@ -1633,7 +1816,7 @@ pub fn Game.step(mut g: Game) {
             continue
         }
         // Caught where a building now stands: step out of it before anything else.
-        if e.hold == 0 && g.paths[id].len() == 0 && !g.free(tile(e.x), tile(e.y)) {
+        if e.hold == 0 && !e.up && g.paths[id].len() == 0 && !g.free(tile(e.x), tile(e.y)) {
             let gx = e.gx
             let gy = e.gy
             g.go_to(id, e.x, e.y)
@@ -1649,8 +1832,11 @@ pub fn Game.step(mut g: Game) {
             if g.paths[id].len() > 0 { let _ = g.walk(id) }
             if e.mason && (g.tick + id.to_i32()) % 20 == 0 { g.mason_next(id) }
             if is_army(e.kind) && (g.tick + (id % 8).to_i32()) % 8 == 0 {
-                let t = g.acquire(id, stats(e.kind).los)
-                if t != 0 && !(is_building(g.ents[t].kind) && e.owner == g.me) { g.order_attack(id, t) }
+                let t = g.acquire(id, if e.up { g.reach_from(id) } else { stats(e.kind).los })
+                if t != 0 && !(is_building(g.ents[t].kind) && e.owner == g.me) && !(e.up && stats(e.kind).range <= 0.0) {
+                    g.order_attack(id, t)
+                    if e.up { g.ents[id].guard = 3 }
+                }
             }
         } else if e.st == MOVE {
             if e.amove && (g.tick + (id % 8).to_i32()) % 8 == 0 {

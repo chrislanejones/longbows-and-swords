@@ -356,9 +356,9 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
         fords: [0.0, 0.0]
         players: [], ais: [], shots: [], events: [], spots: [], fells: []
         heap: []
-        cost: Vec.filled<u32>(cells, 0)
-        came: Vec.filled<u32>(cells, 0)
-        mark: Vec.filled<u32>(cells, 0)
+        cost: Vec.filled<u32>(cells * 2, 0)
+        came: Vec.filled<u32>(cells * 2, 0)
+        mark: Vec.filled<u32>(cells * 2, 0)
     }
     if g.rng == 0 { g.rng = 77 }
     for _i in 0..6 { let _ = g.rand(9) }
@@ -536,7 +536,8 @@ pub fn Game.nearest_free(g: Game, x: i32, y: i32) -> (i32, i32) {
     (cx, cy)
 }
 
-pub fn Game.can_place(g: Game, kind: u32, tx: i32, ty: i32, owner: u32) -> bool { g.fits(kind, tx, ty, owner, false) }
+/// Trees do not stop a wall, a gate or a tower: they are felled where the stones go.
+pub fn Game.can_place(g: Game, kind: u32, tx: i32, ty: i32, owner: u32) -> bool { g.fits(kind, tx, ty, owner, is_rampart(kind)) }
 
 /// With `clearing`, trees in the way do not count.
 pub fn Game.fits(g: Game, kind: u32, tx: i32, ty: i32, owner: u32, clearing: bool) -> bool {
@@ -546,7 +547,9 @@ pub fn Game.fits(g: Game, kind: u32, tx: i32, ty: i32, owner: u32, clearing: boo
             if !inside(x, y) { return false }
             let o = g.occ[at(x, y)]
             if o == WATER_MARK { return false }
-            if o != 0 && !(clearing && g.ents[o.to_u64()].kind == TREE) { return false }
+            // A gate or tower can take the place of a piece of wall.
+            let over = o != 0 && (kind == GATE || kind == TOWER) && g.ents[o.to_u64()].kind == WALL && g.ents[o.to_u64()].owner == owner
+            if o != 0 && !over && !(clearing && g.ents[o.to_u64()].kind == TREE) { return false }
             if owner == g.me && !g.ais[g.me].on && g.fog[at(x, y)] == 0 { return false }
         }
     }
@@ -597,17 +600,36 @@ fn guess(x: i32, y: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> i32 {
 
 /// A* to any tile of the rectangle, or to the closest tile it can reach. Next waypoint is last.
 pub fn Game.find_path(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<u32> {
-    let (p, _, _) = g.search(sx, sy, x0, y0, x1, y1, GAIA)
+    let (p, _, _) = g.search(sx, sy, x0, y0, x1, y1, Walker {})
     p
+}
+
+/// Who is looking for a way. `side`: whose buildings may be cut through, at a price. `who`: whose gates open.
+/// `up` starts on a wall, `top` ends on one, `climb` can use ladders.
+@derive(Copy)
+pub struct Walker {
+    pub side: u32 = 2
+    pub who: u32 = 2
+    pub up: bool = false
+    pub top: bool = false
+    pub climb: bool = false
+}
+
+pub fn Game.walker(g: Game, id: u64) -> Walker {
+    let e = g.ents[id]
+    Walker { who: e.owner, up: e.up, climb: can_climb(e.kind) }
 }
 
 /// The same for one unit. Shut in by its own side's buildings, it slips out through one rather than stay stuck.
 pub fn Game.find_way(mut g: Game, id: u64, x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<u32> {
     let e = g.ents[id]
-    let (p, left, walls) = g.search(tile(e.x), tile(e.y), x0, y0, x1, y1, GAIA)
+    let w = g.walker(id)
+    w.top = e.gtop
+    let (p, left, walls) = g.search(tile(e.x), tile(e.y), x0, y0, x1, y1, w)
     g.ents[id].cuts = false
-    if left == 0 || !walls || g.tick < e.shut { return p }
-    let (q, short, _) = g.search(tile(e.x), tile(e.y), x0, y0, x1, y1, e.owner)
+    if left == 0 || !walls || g.tick < e.shut || e.up || e.gtop { return p }
+    w.side = e.owner
+    let (q, short, _) = g.search(tile(e.x), tile(e.y), x0, y0, x1, y1, w)
     if short != 0 && short + 30 > left {
         g.ents[id].shut = g.tick + 60
         return p
@@ -616,73 +638,104 @@ pub fn Game.find_way(mut g: Game, id: u64, x0: i32, y0: i32, x1: i32, y1: i32) -
     q
 }
 
-/// Whether one side's people may cut through this tile: open ground, or a building of theirs.
-fn Game.lets_by(g: Game, x: i32, y: i32, side: u32) -> bool {
-    if !inside(x, y) { return false }
+/// The entity that blocks a tile, or 0 for open ground, water and the edge of the map.
+fn Game.blocker(g: Game, x: i32, y: i32) -> u64 {
+    if !inside(x, y) { return 0 }
     let b = g.block[at(x, y)]
-    if b == 0 { return true }
-    if b == WATER_MARK || side == GAIA { return false }
-    let o = g.ents[b.to_u64()]
-    o.owner == side && is_building(o.kind)
+    if b == WATER_MARK { 0 } else { b.to_u64() }
 }
 
+/// Whether one side's people may cut through this tile: open ground, or a building of theirs. Walls stay shut.
+fn Game.lets_by(g: Game, x: i32, y: i32, side: u32) -> bool {
+    if g.free(x, y) { return true }
+    let b = g.blocker(x, y)
+    b != 0 && side != GAIA && g.ents[b].owner == side && is_building(g.ents[b].kind) && !is_rampart(g.ents[b].kind)
+}
+
+/// Open ground, or a gate that opens for this side.
+pub fn Game.opens(g: Game, x: i32, y: i32, who: u32) -> bool {
+    if g.free(x, y) { return true }
+    let b = g.blocker(x, y)
+    b != 0 && g.ents[b].kind == GATE && g.ents[b].owner == who
+}
+
+/// Whether this side can stand on top of what is built here.
+pub fn Game.topped(g: Game, x: i32, y: i32, who: u32) -> bool {
+    let b = g.blocker(x, y)
+    b != 0 && is_rampart(g.ents[b].kind) && g.ents[b].owner == who && g.ents[b].built
+}
+
+/// Whether there is a way up here: a ladder, or the stairs of a gate or tower.
+pub fn Game.scales(g: Game, x: i32, y: i32, who: u32) -> bool {
+    g.topped(x, y, who) && (g.ents[g.blocker(x, y)].ladder || g.ents[g.blocker(x, y)].kind != WALL)
+}
+
+/// Places on top of walls follow the ground tiles in every list of tiles.
+pub const CELLS: u64 = 7744
+
 /// The path, how far its end is from the goal, and whether a building stood in the way.
-/// With a `side`, that side's buildings can be walked through, at a price.
-fn Game.search(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, y1: i32, side: u32) -> (Vec<u32>, i32, bool) {
+fn Game.search(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, y1: i32, w: Walker) -> (Vec<u32>, i32, bool) {
     let walls = false
     let out: Vec<u32> = []
     if !inside(sx, sy) { return (out, 0, false) }
     g.stamp += 1
     let st = g.stamp
     g.heap.clear()
-    let start = at(sx, sy)
+    let start = at(sx, sy) + (if w.up { CELLS } else { 0 })
     g.cost[start] = 0
     g.came[start] = start.to_u32()
     g.mark[start] = st
     let best = start
-    let first = guess(sx, sy, x0, y0, x1, y1)
+    // The wrong level counts as a step away.
+    let first = guess(sx, sy, x0, y0, x1, y1) + (if w.up != w.top { 10 } else { 0 })
     // A path may start inside a building, but never ends in one.
-    let best_h: i32 = if g.block[start] == 0 { first } else { 9999 }
+    let best_h: i32 = if (w.up && w.top) || (!w.up && g.block[start] == 0) { first } else { 9999 }
     heap_push(mut g.heap, first.to_u64() * 65536 + start)
     while g.heap.len() > 0 {
         let top = heap_pop(mut g.heap)
         let node = top % 65536
         let f = (top / 65536).to_i32()
-        let x = (node % N.to_u64()).to_i32()
-        let y = (node / N.to_u64()).to_i32()
-        let h = guess(x, y, x0, y0, x1, y1)
+        let high = node >= CELLS
+        let x = (node % CELLS % N.to_u64()).to_i32()
+        let y = (node % CELLS / N.to_u64()).to_i32()
+        let h = guess(x, y, x0, y0, x1, y1) + (if high != w.top { 10 } else { 0 })
         let c = g.cost[node].to_i32()
         if f > c + h { continue }
-        let under = g.block[node]
-        if h < best_h && under == 0 {
+        let under = g.block[node % CELLS]
+        let rest = if high { w.top } else { under == 0 }
+        if h < best_h && rest {
             best_h = h
             best = node
         }
-        if h == 0 && under == 0 { break }
+        if h == 0 && rest { break }
+        let gate = under != 0 && g.opens(x, y, w.who)
         for oy in -1i32..2i32 {
             for ox in -1i32..2i32 {
                 if ox == 0 && oy == 0 { continue }
                 let nx = x + ox
                 let ny = y + oy
+                let diag = ox != 0 && oy != 0
+                if w.climb && !diag {
+                    // Along the wall, up a ladder, or down again. Without a ladder it takes a rope, and time.
+                    if high && g.topped(nx, ny, w.who) { g.reach(at(nx, ny) + CELLS, node, c + 10, guess(nx, ny, x0, y0, x1, y1) + (if w.top { 0 } else { 10 })) }
+                    if !high && under == 0 && g.scales(nx, ny, w.who) { g.reach(at(nx, ny) + CELLS, node, c + 30, guess(nx, ny, x0, y0, x1, y1) + (if w.top { 0 } else { 10 })) }
+                    if high && g.free(nx, ny) { g.reach(at(nx, ny), node, c + (if g.scales(x, y, w.who) { 30 } else { 150 }), guess(nx, ny, x0, y0, x1, y1) + (if w.top { 10 } else { 0 })) }
+                }
+                if high { continue }
                 // A unit caught inside a new building may walk out through it.
                 let trapped = under != 0 && inside(nx, ny) && g.block[at(nx, ny)] == under
                 let open = g.free(nx, ny)
-                if !open && !trapped && !g.lets_by(nx, ny, side) {
-                    if inside(nx, ny) && g.block[at(nx, ny)] != WATER_MARK && is_building(g.ents[g.block[at(nx, ny)].to_u64()].kind) { walls = true }
+                let pass = open || g.opens(nx, ny, w.who)
+                if !pass && !trapped && !g.lets_by(nx, ny, w.side) {
+                    let b = g.blocker(nx, ny)
+                    if b != 0 && is_building(g.ents[b].kind) { walls = true }
                     continue
                 }
-                let diag = ox != 0 && oy != 0
-                if diag && under == 0 && (!g.free(nx, y) || !g.free(x, ny)) { continue }
+                if diag && (under == 0 || gate) && (!g.opens(nx, y, w.who) || !g.opens(x, ny, w.who)) { continue }
                 let nc = c + (if diag { 14 } else { 10 })
-                if !open { nc += 40 }
+                if !pass { nc += 40 }
                 if g.terrain[at(nx, ny)] == T_FORD { nc += 7 }
-                let ni = at(nx, ny)
-                if g.mark[ni] == st && g.cost[ni].to_i32() <= nc { continue }
-                g.mark[ni] = st
-                g.cost[ni] = nc.to_u32()
-                g.came[ni] = node.to_u32()
-                let nh = guess(nx, ny, x0, y0, x1, y1)
-                heap_push(mut g.heap, (nc + nh).to_u64() * 65536 + ni)
+                g.reach(at(nx, ny), node, nc, guess(nx, ny, x0, y0, x1, y1) + (if w.top { 10 } else { 0 }))
             }
         }
     }
@@ -692,6 +745,15 @@ fn Game.search(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, y1: i32
         n = g.came[n].to_u64()
     }
     (out, best_h, walls)
+}
+
+/// Note a way to a tile, if it is the first or a cheaper one.
+fn Game.reach(mut g: Game, ni: u64, from: u64, nc: i32, h: i32) {
+    if g.mark[ni] == g.stamp && g.cost[ni].to_i32() <= nc { return }
+    g.mark[ni] = g.stamp
+    g.cost[ni] = nc.to_u32()
+    g.came[ni] = from.to_u32()
+    heap_push(mut g.heap, (nc + h).to_u64() * 65536 + ni)
 }
 
 /// Whether a unit can walk straight between two points.

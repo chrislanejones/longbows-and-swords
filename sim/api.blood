@@ -1,7 +1,7 @@
 /// The wasm surface. The page holds an opaque handle, sends commands and copies out flat integer tables.
 namespace realm
 
-pub const ENT_STRIDE: u64 = 21
+pub const ENT_STRIDE: u64 = 23
 
 /// A new match. `side` is who the player leads: 0 the British, 1 the French. `map` is 0 for Two Rivers, 1 for the Great River.
 @export("game_new")
@@ -40,7 +40,7 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
     for id in g.live {
         let e = g.ents[id]
         if !e.alive { continue }
-        if e.owner == 1 - g.me && is_building(e.kind) && e.kind != FARM { foes += 1 }
+        if e.owner == 1 - g.me && is_building(e.kind) && e.kind != FARM && e.kind != WALL && e.kind != GATE { foes += 1 }
         if e.owner != g.me { continue }
         if e.kind == VILLAGER && e.st == IDLE && !e.mason { idle += 1 }
         if is_army(e.kind) || is_support(e.kind) { army += 1 }
@@ -68,12 +68,13 @@ fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
     let e = g.ents[id]
     let q = g.queues[id].len()
     let need: i32 = if !e.built { stats(e.kind).time } else if q > 0 { stats(g.queues[id][0]).time } else { 1 }
-    let row: [i32; 21] = [
+    let row: [i32; 23] = [
         id.to_i32(), e.kind.to_i32(), e.owner.to_i32(), (e.x * 256.0).to_i32(), (e.y * 256.0).to_i32(),
         e.hp, e.maxhp, e.st.to_i32(), (e.dx * 100.0).to_i32(), (e.dy * 100.0).to_i32(),
         if e.size > 0 { if e.owner == g.me { e.held } else { 0 } } else { e.carry }, e.ckind.to_i32(), if e.size > 0 && (q > 0 || !e.built) { e.prog * 1000 / need } else { 0 },
         if e.built { 1 } else { 0 }, e.amount, e.size, q.to_i32(),
         if e.moving { 1 } else { 0 }, e.cd, if e.rally { 1 } else { 0 }, if e.fork { 1 } else { 0 },
+        (e.lift * 100.0).to_i32(), if e.ladder { 1 } else { 0 },
     ]
     for i in 0..ENT_STRIDE { out[at0 + i] = row[i] }
 }
@@ -261,7 +262,8 @@ pub fn game_stats(kind: u32, owner: u32, mut out: [i32]) -> u32 {
 /// 11 mark a block of houses (a = houses per side, tile b,c) and build it, 12 clear the block marked at tile b,c,
 /// 13 ring the town bell (everyone in, or back to work), 14 forfeit the match,
 /// 15 ask the rival for terms (a = 0 war, 1 truce, 2 friends), 16 trade (a = resource given, b = wanted, c = hundreds),
-/// 17 send 100 of resource a as a gift.
+/// 17 send 100 of resource a as a gift, 18 lay a wall from tile a to tile b (y * map size + x),
+/// 19 put a ladder on a piece of wall.
 @export("game_command")
 pub fn game_command(h: u64, op: u32, a: i32, b: i32, c: i32, ids: [u32]) -> i32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return -1 }
@@ -325,7 +327,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
     if op == 9 {
         let code: i32 = 5
         for id in mine {
-            if g.ents[id].kind != VILLAGER || c <= 0 { continue }
+            if c <= 0 || !g.alive(c.to_u64()) || !may_enter(g.ents[id].kind, g.ents[c.to_u64()].kind) { continue }
             let r = g.order_garrison(id, c.to_u64())
             if code != 0 { code = r }
         }
@@ -359,11 +361,35 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         g.fells = move left
         return 0
     }
+    if op == 18 {
+        let crew: Vec<u64> = []
+        for id in mine {
+            if g.ents[id].kind == VILLAGER { crew.push(id) }
+        }
+        if crew.len() == 0 || a < 0 || b < 0 || a >= N * N || b >= N * N { return 5 }
+        return g.lay_wall(a % N, a / N, b % N, b / N, crew)
+    }
+    if op == 19 {
+        let code: i32 = 9
+        for id in mine {
+            if g.ents[id].kind != WALL || g.ents[id].ladder { continue }
+            if g.players[g.me].wood < LADDER_WOOD { return 2 }
+            g.players[g.me].wood -= LADDER_WOOD
+            g.ents[id].ladder = true
+            code = 0
+        }
+        return code
+    }
     let limit = N.to_f32() - 0.1
     let x = clampf(a.to_f32() / 256.0, 0.1, limit)
     let y = clampf(b.to_f32() / 256.0, 0.1, limit)
     let t: u64 = if c > 0 && g.alive(c.to_u64()) { c.to_u64() } else { 0 }
     if op == 1 && t != 0 && g.ents[t].owner == 1 - g.me && !g.at_war() { return 12 }
+    // Sent to a wall of our own: one to each piece, spreading out from there.
+    let posts: Vec<(i32, i32)> = []
+    if op == 1 && t != 0 && g.ents[t].owner == g.me && g.ents[t].built && (g.ents[t].kind == WALL || g.ents[t].kind == GATE) {
+        posts = g.posts(g.ents[t].tx, g.ents[t].ty, g.me, mine.len())
+    }
     let side: i32 = 1
     while side * side < mine.len().to_i32() { side += 1 }
     let k: i32 = 0
@@ -398,6 +424,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
                 g.order_attack(id, t)
                 continue
             }
+            if o.kind == TOWER && o.owner == g.me && e.kind != VILLAGER && g.order_garrison(id, t) == 0 { continue }
             if e.kind == VILLAGER {
                 if is_resource(o.kind) {
                     g.order_gather(id, t)
@@ -417,6 +444,11 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
                 }
                 if g.order_garrison(id, t) == 0 { continue }
             }
+        }
+        if posts.len() > 0 && can_climb(e.kind) {
+            let (wx, wy) = posts[(k - 1).to_u64() % posts.len()]
+            g.order_post(id, wx, wy)
+            continue
         }
         // Back to a block that was marked out earlier.
         if op == 1 && t == 0 && e.kind == VILLAGER && g.plan_at(tile(x), tile(y)) != 0 {

@@ -75,7 +75,7 @@ Open `web/index.html` in a browser. No server needed.
 | `web/pets.js` | The town's dog and hens |
 | `web/wild.js` | Wild animals, and where each kind lives |
 | `web/cursor.js` | The pointers and their pictures |
-| `web/music.js` | The soundtrack: five tunes and the band that plays them |
+| `web/music.js` | The soundtrack: ten tunes and the band that plays them |
 | `web/sound.js` | Battle sounds, voices and drums, all computed in the browser |
 | `web/turn.js` | The turntable |
 | `web/art/` | People, buildings, land, trees and fire. See [artwork notes](docs/artwork.md) |

@@ -103,7 +103,7 @@ const Art = (() => {
 
   // ---- buildings: rendered from 3D models by tools/figures, one sheet for each side and stage ----
   // stage: 0 a tenth built, 1 half built, 2 finished, 3 a tenth destroyed, 4 half destroyed, 5 burnt out, 6 rubble.
-  const NAMES = { 10: 'town', 12: 'mill', 13: 'lumber', 14: 'mine', 16: 'barr', 17: 'range', 19: 'stable' }, stages = new Map();
+  const NAMES = { 10: 'town', 12: 'mill', 13: 'lumber', 14: 'mine', 16: 'barr', 17: 'range', 19: 'stable', 27: 'wa3', 28: 'gatex', 29: 'tower' }, stages = new Map();
   function structure(name, civ, stage) {
     const key = name + '.' + (civ ? 'f' : 'b') + '.' + stage; let f = stages.get(key); if (f) return f;
     const [file, x, y, w, h, ox, oy, sx, sy, sw, sh, sox, soy, fires, flags, flues] = BUILDINGS.at[key], k = BUILDINGS.scale;
@@ -114,6 +114,7 @@ const Art = (() => {
   const settled = (name, civ, stage) => { const f = structure(name, civ, stage); return here(f) ? f : structure(name, civ, 2); };
   const building = (kind, civ, stage = 2) => settled(NAMES[kind], civ, stage);
   const house = (v, civ, stage = 2) => settled(v === 'tall' ? 'h6' : 'h' + v % 6, civ, stage);
+  const fort = (name, civ, stage = 2) => settled(name, Math.min(1, civ), stage);
   const farm = stage => settled('farm', 0, stage);
   const HEIGHT = { 15: 4, 18: 0 }; for (const k in NAMES) HEIGHT[k] = structure(NAMES[k], 0, 2).oy;
   const houseTop = (v, civ = 0) => house(v, civ).oy; HEIGHT[11] = houseTop(0); HEIGHT[18] = houseTop('tall');
@@ -196,5 +197,5 @@ const Art = (() => {
   }
   const goatMill = f => beast('goatmill', f & 127); // once round in 128 steps
 
-  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n of ['dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat', 'balloonb', 'balloonf']) need('nature/' + n); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, flight, portrait, building, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, pet, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n of ['dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat', 'balloonb', 'balloonf']) need('nature/' + n); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, flight, portrait, building, fort, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, pet, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();

@@ -142,12 +142,13 @@ const Snd = (() => {
     drum(where) { if (!ac || !on || where.vol < .02) return; const now = performance.now(); if (now - (last.drum ?? -1e9) < 700) return; last.drum = now; const t = ac.currentTime; for (const [k, v] of [[[0, 1], [.25, .5], [.5, .8], [.75, .5], [.875, .4]], [[0, 1], [.375, .5], [.5, .8], [.75, .7]]][drums++ % 2]) shot('snare', { ...where, vol: where.vol * v, at: t + k }); },
     // Called every frame: lets the battle cool, and writes the music a little ahead. calm: paused, or no match on.
     // match: a battle is on, paused or not. grown: the town has reached the second age, and the band with it.
-    frame(dt, calm, match, grown) {
+    // scene: 'title', 'win' or 'lose' when there is no battle to play for.
+    frame(dt, calm, match, grown, scene = '') {
       heat = Math.max(0, heat - dt / 1000 * (.035 + heat * .09)); if (!ac) return; const t = ac.currentTime, hush = calm || !on;
       if (!beds && banks.roar) { beds = ac.createBufferSource(); beds.buffer = bank('roar')[0]; beds.loop = true; beds.connect(bed); beds.start(); }
       bed.gain.setTargetAtTime(hush ? 0 : Math.min(.3, Math.max(0, heat - .12) * .38) * level.battle ** 2, t, .5); music.gain.setTargetAtTime(hush || !scored ? 0 : 1.12 * level.music ** 2, t, calm ? .12 : .4);
       // Peaceful tunes until the drums start, and while the game is stopped.
-      const calmly = match && on && scored && level.music > 0 && (calm || quiet && heat < .22); peace.gain.setTargetAtTime(calmly ? .8 * level.music ** 2 : 0, t, .3); if (calmly) band.play(t, grown); else band.stop(t);
+      const calmly = (match || scene) && on && scored && level.music > 0 && (calm || quiet && heat < .22); peace.gain.setTargetAtTime(calmly ? .8 * level.music ** 2 : 0, t, .3); if (calmly) band.play(t, grown, scene); else band.stop(t);
       if (hush) { quiet = true; return; } if (quiet) { if (heat < .22) return; quiet = false; step = 0; due = t + .08; } if (heat < .05 && step % 32 === 0) { quiet = true; return; }
       if (due < t - .3) due = t + .05; while (due < t + .15) { compose(due); due += STEP; }
     },

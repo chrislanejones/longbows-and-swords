@@ -942,3 +942,171 @@ test "a rider leaves everyone on foot behind" {
     for _i in 0..90 { g.step() }
     assert g.ents[a].x - 40.0 > (g.ents[b].x - 40.0) * 1.3
 }
+
+/// Workshop with an open field in the middle.
+fn meadow() -> (Game, u64) {
+    let (g, town) = workshop(5)
+    for id in g.res.clone() {
+        let e = g.ents[id]
+        if e.alive && e.tx > 26 && e.ty > 26 && e.tx < 60 && e.ty < 60 { g.kill(id) }
+    }
+    for y in 28..58i32 {
+        for x in 28..58i32 {
+            g.occ[at(x, y)] = 0
+            g.block[at(x, y)] = 0
+            g.terrain[at(x, y)] = 0
+            g.fog[at(x, y)] = 2
+        }
+    }
+    for y in 28..59i32 {
+        for x in 28..59i32 { g.land[corner(x, y)] = 0 }
+    }
+    // The French need something of their own, or the match is over.
+    let _ = g.place(HOUSE, FRENCH, 57, 29)
+    (g, town)
+}
+
+fn rampart(mut g: Game, x0: i32, x1: i32, y: i32) {
+    for x in x0..x1 + 1 {
+        let w = g.place(WALL, BRITISH, x, y)
+        g.ents[w].ladder = x == x0
+    }
+}
+
+test "archers climb a ladder, walk along the wall and shoot further from it" {
+    assert CELLS == (N * N).to_u64()
+    let (g, _) = meadow()
+    rampart(mut g, 38, 48, 40)
+    let a = g.spawn(ARCHER, BRITISH, 45.5, 42.5)
+    let far = g.ents[g.occ[at(46, 40)].to_u64()]
+    assert g.command(1, (far.x * 256.0).to_i32(), (far.y * 256.0).to_i32(), g.occ[at(46, 40)].to_i32(), [a.to_u32()]) == 0
+    let top = false
+    let low = false
+    for _i in 0..500 {
+        g.step()
+        if g.ents[a].up && tile(g.ents[a].x) < 40 { low = true }
+    }
+    assert low && g.ents[a].up && tile(g.ents[a].x) == 46 && tile(g.ents[a].y) == 40
+    // A swordsman below cannot touch him, and is shot from further off than on the ground.
+    let foe = g.spawn(SWORDSMAN, FRENCH, 46.5, 40.5 - reach_of(ARCHER, BRITISH) - 0.8)
+    assert !g.touches(foe, a) && g.touches(a, foe)
+    for _i in 0..60 { g.step() }
+    assert g.ents[foe].hp < g.ents[foe].maxhp && g.ents[a].up && g.ents[a].hp == g.ents[a].maxhp
+    // Down again on the far side.
+    g.order_move(a, 45.5, 43.5)
+    for _i in 0..500 { g.step() }
+    assert !g.ents[a].up && dist(g.ents[a].x, g.ents[a].y, 45.5, 43.5) < 1.0
+}
+
+test "whoever stands on a wall comes down with it" {
+    let (g, _) = meadow()
+    rampart(mut g, 38, 44, 40)
+    let a = g.spawn(ARCHER, BRITISH, 42.5, 40.5)
+    g.ents[a].up = true
+    g.ents[a].gtop = true
+    g.kill(g.occ[at(42, 40)].to_u64())
+    assert !g.ents[a].up && g.alive(a) && g.ents[a].hp == g.ents[a].maxhp - WALL_FALL
+    let r = g.spawn(HORSEMAN, BRITISH, 40.5, 43.5)
+    g.order_post(r, 40, 40)
+    for _i in 0..200 { g.step() }
+    assert !g.ents[r].up
+}
+
+test "a gate opens for its own side only, and the shut out break in" {
+    let (g, _) = meadow()
+    // A closed yard with one gate, and a hut in it.
+    for k in 0..12i32 {
+        if k > 0 && k < 11 {
+            let _ = g.place(WALL, BRITISH, 36, 36 + k)
+            let _ = g.place(WALL, BRITISH, 47, 36 + k)
+        }
+        let _ = g.place(WALL, BRITISH, 36 + k, 36)
+        let _ = g.place(WALL, BRITISH, 36 + k, 47)
+    }
+    let hut = g.place(HOUSE, BRITISH, 41, 41)
+    let v = g.spawn(VILLAGER, BRITISH, 42.5, 50.5)
+    assert g.can_place(GATE, 41, 47, BRITISH) && !g.can_place(GATE, 41, 47, FRENCH) && !g.can_place(HOUSE, 41, 47, BRITISH)
+    let q = g.found(GATE, BRITISH, 41, 47)
+    g.ents[q].built = true
+    g.ents[q].hp = 1000
+    let foe = g.spawn(SWORDSMAN, FRENCH, 44.5, 52.5)
+    g.order_move(foe, 44.5, 44.5)
+    g.order_move(v, 39.5, 44.5)
+    for _i in 0..260 { g.step() }
+    assert dist(g.ents[v].x, g.ents[v].y, 39.5, 44.5) < 1.0
+    assert g.ents[foe].y > 48.0
+    g.kill(v)
+    g.order_attack(foe, hut)
+    let hurt = false
+    for _i in 0..5200 {
+        g.step()
+        if !g.alive(hut) { hurt = true }
+    }
+    assert hurt
+}
+
+test "a line of wall costs what it holds, turns the corner and has a ladder" {
+    let (g, _) = meadow()
+    g.players[0].wood = 62
+    let v = g.spawn(VILLAGER, BRITISH, 40.5, 44.5)
+    let b = g.spawn(VILLAGER, BRITISH, 41.5, 44.5)
+    assert g.command(18, 38 + 40 * N, 45 + 43 * N, 0, [v.to_u32(), b.to_u32()]) == 0
+    let n: i32 = 0
+    let rungs: i32 = 0
+    for id in g.live {
+        if g.ents[id].kind == WALL {
+            n += 1
+            if g.ents[id].ladder { rungs += 1 }
+        }
+    }
+    assert n == 11 && rungs == 1 && g.players[0].wood == 7
+    assert g.occ[at(45, 40)] != 0 && g.occ[at(45, 43)] != 0
+    for _i in 0..1800 { g.step() }
+    let up = true
+    for id in g.live {
+        if g.ents[id].kind == WALL && !g.ents[id].built { up = false }
+    }
+    assert up
+    let one = g.occ[at(39, 40)]
+    assert g.command(19, 0, 0, 0, [one]) == 0 && g.players[0].wood == 2 && g.ents[one.to_u64()].ladder
+    assert g.command(19, 0, 0, 0, [one]) == 9
+}
+
+test "a line of wall fells the trees in its way, and each stretch gets a ladder" {
+    let (g, _) = meadow()
+    g.players[0].wood = 200
+    let tree = g.place(TREE, GAIA, 34, 40)
+    let rock = g.place(HOUSE, BRITISH, 40, 40)
+    let v = g.spawn(VILLAGER, BRITISH, 40.5, 44.5)
+    assert g.command(18, 31 + 40 * N, 50 + 40 * N, 0, [v.to_u32()]) == 0
+    assert !g.alive(tree) && g.alive(rock)
+    let left: i32 = 0
+    let right: i32 = 0
+    for id in g.live {
+        let e = g.ents[id]
+        if e.alive && e.kind == WALL && e.ladder {
+            if e.tx < 40 { left += 1 } else { right += 1 }
+        }
+    }
+    assert left == 1 && right == 1 && g.players[0].wood == 200 - 18 * 5
+}
+
+test "archers in a tower shoot from it, and walls alone do not keep a side in the match" {
+    let (g, _) = meadow()
+    let t = g.place(TOWER, BRITISH, 40, 40)
+    let a = g.spawn(ARCHER, BRITISH, 43.5, 43.5)
+    let s = g.spawn(SWORDSMAN, BRITISH, 44.5, 43.5)
+    assert g.order_garrison(s, t) == 5 && g.order_garrison(a, t) == 0
+    for _i in 0..100 { g.step() }
+    assert g.ents[a].hold == t && g.ents[t].held == 1
+    g.kill(s)
+    let foe = g.spawn(KNIGHT, FRENCH, 41.0, 47.0)
+    for _i in 0..70 { g.step() }
+    assert g.ents[foe].hp < 105 - 5
+    let (h, town) = meadow()
+    rampart(mut h, 38, 44, 40)
+    h.players[0].settled = true
+    h.kill(town)
+    for _i in 0..5 { h.step() }
+    assert h.over == 2
+}

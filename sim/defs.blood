@@ -52,6 +52,12 @@ pub const RIDER: u32 = 24
 pub const HORSE_ARCHER: u32 = 25
 /// Second Age: mail, shield and sword on a covered horse.
 pub const HORSEMAN: u32 = 26
+/// One tile of wall. Whoever holds it can stand on top, once up a ladder.
+pub const WALL: u32 = 27
+/// Opens for its own side and for nobody else. Joins the walks of the walls on either side.
+pub const GATE: u32 = 28
+/// Shoots by itself, and better with people inside. Has stairs up to the walls that meet it.
+pub const TOWER: u32 = 29
 /// Queue entry for the one upgrade in the game: axemen become swordsmen, slingers archers, riders mounted swordsmen.
 pub const AGE_UP: u32 = 100
 
@@ -149,6 +155,9 @@ pub fn stats(kind: u32) -> Stats {
         24 => Stats { hp: 50, atk: 5, pierce: 1, speed: 2.3, cd: 36, los: 9.0, food: 70, wood: 20, time: 300 },
         25 => Stats { hp: 46, atk: 5, pierce: 1, range: 3.6, speed: 2.05, cd: 40, los: 8.0, wood: 50, gold: 55, time: 380 },
         26 => Stats { hp: 85, atk: 10, melee: 1, pierce: 2, speed: 2.1, cd: 34, los: 8.0, food: 80, gold: 45, time: 400 },
+        27 => Stats { hp: 600, los: 3.0, size: 1, wood: 5, time: 90 },
+        28 => Stats { hp: 1000, los: 5.0, size: 2, wood: 40, time: 300 },
+        29 => Stats { hp: 800, atk: 5, range: 6.5, cd: 40, los: 9.0, size: 2, wood: 100, gold: 25, time: 420 },
         100 => Stats { hp: 0, food: 500, time: 900 },
         _ => Stats { hp: 1 },
     }
@@ -159,7 +168,18 @@ pub fn is_unit(k: u32) -> bool { (k >= 1 && k <= 9) || is_mounted(k) }
 pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT || is_mounted(k) }
 /// Marches with the army but never strikes a blow.
 pub fn is_support(k: u32) -> bool { k == DRUMMER || k == FRIAR }
-pub fn is_building(k: u32) -> bool { k >= 10 && k <= 19 }
+pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) }
+/// What a side can walk along the top of.
+pub fn is_rampart(k: u32) -> bool { k >= WALL && k <= TOWER }
+/// People on foot, who can use a ladder.
+pub fn can_climb(k: u32) -> bool { k >= 1 && k <= 9 && k != BALLOON }
+/// Pieces of wall laid out with one order, and what another ladder costs in wood.
+pub const LINE_MAX: i32 = 60
+pub const LADDER_WOOD: i32 = 5
+/// What standing on a wall is worth: extra reach for a bow, and arrows taken off by the parapet. Falling with it hurts.
+pub const WALL_REACH: f32 = 1.0
+pub const WALL_COVER: i32 = 2
+pub const WALL_FALL: i32 = 12
 pub fn is_resource(k: u32) -> bool { k >= 20 && k <= 23 }
 pub fn is_blade(k: u32) -> bool { k == SWORDSMAN || k == AXEMAN || k == KNIGHT }
 pub fn is_bow(k: u32) -> bool { k == SLINGER || k == ARCHER || k == HORSE_ARCHER }
@@ -225,8 +245,11 @@ pub const CLEAR_WOOD: i32 = 4
 
 /// How many villagers can shelter in a building and fight from it.
 pub fn room_in(k: u32) -> i32 {
-    if k == TOWN { 15 } else if k == BARRACKS || k == RANGE || k == STABLE { 10 } else { 0 }
+    if k == TOWN { 15 } else if k == BARRACKS || k == RANGE || k == STABLE { 10 } else if k == TOWER { 5 } else { 0 }
 }
+
+/// Villagers shelter anywhere with room. Towers take slingers and archers as well.
+pub fn may_enter(k: u32, b: u32) -> bool { room_in(b) > 0 && (k == VILLAGER || (b == TOWER && is_bow(k) && !is_mounted(k))) }
 
 /// Villagers inside throw rocks in the first age and shoot arrows in the second: (reach from the walls, damage).
 pub const SHELTER_CD: i32 = 55
@@ -357,6 +380,12 @@ pub struct Ent {
     pub cuts: bool = false
     /// No use looking for such a way out again before this tick.
     pub shut: i32 = 0
+    /// Standing on a wall; on the way to a place on one; and how far up a ladder, 0 to 1.
+    pub up: bool = false
+    pub gtop: bool = false
+    pub lift: f32 = 0.0
+    /// This piece of wall has a ladder.
+    pub ladder: bool = false
 }
 
 @derive(Copy)

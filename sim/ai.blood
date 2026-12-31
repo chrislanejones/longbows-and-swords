@@ -243,6 +243,10 @@ pub fn Game.think(mut g: Game, o: u32) {
         if !done && feudal && vills >= 26 && p.wood > 300 && g.count(o, BARRACKS, false) < 2 {
             done = g.ai_build(o, BARRACKS, hx * 0.8 + N.to_f32() * 0.1, hy * 0.8 + N.to_f32() * 0.1, 1, 14, 1)
         }
+        // A watchtower on the side the enemy comes from, then a second.
+        if !done && feudal && vills >= 22 && p.wood > 220 && g.count(o, TOWER, false) < 2 {
+            done = g.ai_build(o, TOWER, hx * 0.8 + N.to_f32() * 0.1, hy * 0.8 + N.to_f32() * 0.1, 1, 12, 1)
+        }
         // Farms once the berries thin out: as many as there should be farmers.
         let berries = g.find_resource(BERRIES, hx, hy, 14.0, o)
         let farms = g.count(o, FARM, false)
