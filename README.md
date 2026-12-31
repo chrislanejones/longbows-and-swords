@@ -34,6 +34,13 @@ Open `web/index.html` in a browser. No server needed.
 - Knights join the barracks in the Second Age: plate armour and a two-handed sword, slow and dear, but the best fighter there is.
 - The **Stable** trains cavalry: light riders with a spear in the First Age, who become mounted swordsmen in the Second, when horse
   archers join them. All are quick and run archers down, and none is any good against buildings.
+- **Walls**, gates and towers are on their own page of the villager's menu, once the Town Centre stands. Drag to lay a line of wall
+  (5 wood a piece); it turns one corner, fells the trees in its way, and has a ladder halfway along. Any piece can have another for 5 wood.
+  Right-click a wall to send people up: everyone on foot can climb and walk along the top, archers and slingers shoot further from there,
+  and those above are harder to hurt. Horses cannot climb. Whoever stands on a piece that falls comes down with it, and is hurt.
+- A **gate** opens for its own side and nobody else. A **tower** shoots by itself, holds five villagers, slingers or archers, and has stairs
+  to the walls that meet it. Both can be set into a wall that is already there. Soldiers shut out by a wall break through it.
+  The computer builds towers, but no walls.
 - Drummers (barracks) and friars (Town Centre) march with the army but strike nobody. Soldiers near a drummer strike a quarter
   faster in battle. Friars heal whoever is hurt nearby. On attack-move both stop by the fight instead of walking through it.
 - Every Town Centre has a dog, which barks at strangers, and hens, which run from everyone. They are for looks only.
@@ -42,7 +49,7 @@ Open `web/index.html` in a browser. No server needed.
 - The pointer shows what the right button will do, and lights up and names what it will do it to. A near miss still counts.
 - With nobody selected, right-click to go to that spot, or hold the right button and drag to pull the map along.
 - Whoever stands behind a tree or a building shows through it, outlined in their side's colour.
-- Villagers can garrison the Town Centre (15), barracks, archery range and stable (10 each). From inside they throw rocks,
+- Villagers can garrison the Town Centre (15), barracks, archery range and stable (10 each), and towers (5). From inside they throw rocks,
   or shoot arrows in the Second Age. The computer does the same when raided.
 - Houses hold 5. Mark out a block from 3 × 3 up to 9 × 9 and villagers build it house by house, with cobbled alleys
   between. Trees in the way are cleared first. Roads run from each block and building to the Town Centre.

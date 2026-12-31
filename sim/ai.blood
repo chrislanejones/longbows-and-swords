@@ -79,6 +79,14 @@ fn Game.ai_build(mut g: Game, o: u32, kind: u32, cx: f32, cy: f32, r0: i32, r1: 
     true
 }
 
+/// A building for the army: on the side the enemy comes from, or, where the hills leave no room there, anywhere in town.
+fn Game.ai_muster(mut g: Game, o: u32, kind: u32, r: i32) -> bool {
+    let hx = g.ais[o].hx
+    let hy = g.ais[o].hy
+    let out = N.to_f32() * 0.1
+    g.ai_build(o, kind, hx * 0.8 + out, hy * 0.8 + out, 1, r, 1) || g.ai_build(o, kind, hx, hy, 5, 20, 1) || g.ai_build(o, kind, hx, hy, 5, 20, 0)
+}
+
 /// Distance from a spot to the nearest place that takes this resource, finished or not.
 fn Game.drop_distance(g: Game, o: u32, res: u32, x: f32, y: f32) -> f32 {
     let bd: f32 = 9999.0
@@ -224,7 +232,7 @@ pub fn Game.think(mut g: Game, o: u32) {
             }
         }
         if !done && vills >= 10 && g.count(o, BARRACKS, false) == 0 {
-            done = g.ai_build(o, BARRACKS, hx * 0.8 + N.to_f32() * 0.1, hy * 0.8 + N.to_f32() * 0.1, 1, 12, 1)
+            done = g.ai_muster(o, BARRACKS, 12)
         }
         if !done && barracks > 0 && g.count(o, MINING, false) < 2 {
             let t = g.find_resource(GOLD, hx, hy, 34.0, o)
@@ -235,17 +243,17 @@ pub fn Game.think(mut g: Game, o: u32) {
             }
         }
         if !done && vills >= 14 && barracks > 0 && (g.ais[o].easy || g.count(o, RANGE, false) > 0) && g.count(o, STABLE, false) == 0 {
-            done = g.ai_build(o, STABLE, hx * 0.8 + N.to_f32() * 0.1, hy * 0.8 + N.to_f32() * 0.1, 1, 14, 1)
+            done = g.ai_muster(o, STABLE, 14)
         }
         if !done && vills >= 15 && barracks > 0 && g.count(o, RANGE, false) < 1 + (vills / 28) {
-            done = g.ai_build(o, RANGE, hx * 0.8 + N.to_f32() * 0.1, hy * 0.8 + N.to_f32() * 0.1, 1, 14, 1)
+            done = g.ai_muster(o, RANGE, 14)
         }
         if !done && feudal && vills >= 26 && p.wood > 300 && g.count(o, BARRACKS, false) < 2 {
-            done = g.ai_build(o, BARRACKS, hx * 0.8 + N.to_f32() * 0.1, hy * 0.8 + N.to_f32() * 0.1, 1, 14, 1)
+            done = g.ai_muster(o, BARRACKS, 14)
         }
         // A watchtower on the side the enemy comes from, then a second.
-        if !done && feudal && vills >= 22 && p.wood > 220 && g.count(o, TOWER, false) < 2 {
-            done = g.ai_build(o, TOWER, hx * 0.8 + N.to_f32() * 0.1, hy * 0.8 + N.to_f32() * 0.1, 1, 12, 1)
+        if !done && feudal && vills >= 22 && p.wood > 220 && g.count(o, STABLE, false) > 0 && g.count(o, TOWER, false) < 2 {
+            done = g.ai_muster(o, TOWER, 12)
         }
         // Farms once the berries thin out: as many as there should be farmers.
         let berries = g.find_resource(BERRIES, hx, hy, 14.0, o)

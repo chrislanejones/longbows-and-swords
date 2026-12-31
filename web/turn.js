@@ -3,7 +3,7 @@
 const Turn = (() => {
   const $ = id => document.getElementById(id), LIST = [], add = (film, name, note) => LIST.push([film, name, note]);
   for (const [c, who] of [['b', 'British'], ['f', 'French']]) {
-    for (const [k, name] of [['town', 'Town Centre'], ['barr', 'Barracks'], ['range', 'Archery Range'], ['stable', 'Stable'], ['mill', 'Mill'], ['lumber', 'Lumber Yard'], ['mine', 'Mining Camp']]) add(k + c, name, who);
+    for (const [k, name] of [['town', 'Town Centre'], ['barr', 'Barracks'], ['range', 'Archery Range'], ['stable', 'Stable'], ['wall', 'Wall'], ['gatex', 'Gate'], ['tower', 'Tower'], ['mill', 'Mill'], ['lumber', 'Lumber Yard'], ['mine', 'Mining Camp']]) add(k + c, name, who);
     for (let i = 0; i < 6; i++) add('h' + i + c, 'House', `${who}, ${i + 1} of 6`); add('h6' + c, 'Apartments', who);
     for (const [k, name] of [[3, 'Axeman'], [4, 'Slinger'], [2, 'Swordsman'], [5, c === 'b' ? 'Longbowman' : 'Crossbowman'], [7, 'Knight'], [8, 'Drummer'], [9, 'Friar'], [24, 'Light Rider'], [25, 'Horse Archer'], [26, 'Mounted Swordsman']]) add('s' + k + c, name, who);
     const looks = c === 'b' ? [0, 1, 2, 3, 4, 5] : [4, 5, 6, 7]; looks.forEach((v, i) => add('v' + v + c, 'Villager', `${who}, ${i + 1} of ${looks.length}`));
