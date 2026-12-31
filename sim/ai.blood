@@ -176,16 +176,24 @@ pub fn Game.think(mut g: Game, o: u32) {
 
     // Villagers, then the Feudal Age, then soldiers.
     let easy = g.ais[o].easy
-    let want: i32 = if easy { if feudal { 24 } else { 17 } } else if feudal { 34 } else { 22 }
+    let mood = temper(g.ais[o].level)
+    let want: i32 = if easy { if feudal { mood.crowd } else { mood.vills } } else if feudal { 34 } else { 22 }
     // A gentle opponent keeps only a little more than the next raid needs.
-    let enough = easy && army >= g.ais[o].wave + 3
+    let coming: i32 = 0
+    if easy {
+        for b in g.live {
+            if g.ents[b].owner != o { continue }
+            for k in g.queues[b] { if is_army(k) { coming += 1 } }
+        }
+    }
+    let enough = easy && army + coming >= g.ais[o].wave + 3
     if town != 0 && vills < want && g.queues[town].len() < 1 { let _ = g.enqueue(town, VILLAGER) }
-    if town != 0 && !feudal && !ageing && vills >= 15 && barracks > 0 && g.players[o].food >= 500 && (!easy || g.tick > 10800) {
+    if town != 0 && !feudal && !ageing && vills >= 15 && barracks > 0 && g.players[o].food >= 500 && (!easy || g.tick > mood.second) {
         let _ = g.enqueue(town, AGE_UP)
     }
     // The Third Age, for a town that is well on its feet: put a little gold by for it.
     let third = g.players[o].third
-    let ripe = feudal && !third && !ageing && vills >= 20 && army >= 12 && g.tick > (if easy { 17000 } else { 13000 })
+    let ripe = feudal && !third && !ageing && vills >= 20 && army >= 12 && g.tick > (if easy { mood.third } else { 13000 })
     if town != 0 && ripe { let _ = g.enqueue(town, THIRD_AGE) }
     // Then the monastery comes before more soldiers, and gold is put by for the first monk, though never for long.
     let abbeys = g.count(o, MONASTERY, false)
@@ -202,7 +210,8 @@ pub fn Game.think(mut g: Game, o: u32) {
     }
     // Gold is short while other goods pile up, whether the mines are empty, too far off or across the water: sell what there
     // is too much of to passing merchants, at a poor price, so that the war can go on.
-    if feudal && g.players[o].gold < 60 && g.players[o].food + g.players[o].wood > 900 && g.tick % 100 < 20 {
+    // A gentler rival does so more slowly.
+    if feudal && g.players[o].gold < 60 && g.players[o].food + g.players[o].wood > 900 && g.tick % (if easy && g.ais[o].level < HARD { 400 } else { 100 }) < 20 {
         if g.players[o].food > g.players[o].wood { g.players[o].food -= 200 } else { g.players[o].wood -= 200 }
         g.players[o].gold += 40
     }
@@ -287,6 +296,10 @@ pub fn Game.think(mut g: Game, o: u32) {
         if !done && feudal && vills >= 22 && p.wood > 150 && p.stone >= stats(TOWER).stone && g.count(o, STABLE, false) > 0 && g.count(o, TOWER, false) < AI_TOWERS {
             done = g.ai_muster(o, TOWER, 12)
         }
+        // Only a hard rival raises a castle of its own.
+        if !done && third && (!g.ais[o].easy || g.ais[o].level >= HARD) && p.stone >= stats(CASTLE).stone && g.count(o, CASTLE, false) == 0 {
+            done = g.ai_muster(o, CASTLE, 16)
+        }
         // Farms once the berries thin out: as many as there should be farmers.
         let berries = g.find_resource(BERRIES, hx, hy, 14.0, o)
         let farms = g.count(o, FARM, false)
@@ -367,6 +380,26 @@ pub fn Game.think(mut g: Game, o: u32) {
     g.command_army(o, army)
 }
 
+/// The player picks how strong the rival is, before the match or in the middle of it.
+pub fn Game.set_level(mut g: Game, a: i32) -> i32 {
+    if a < 0 || a > HARD.to_i32() { return 5 }
+    let foe = 1 - g.me
+    let was = g.ais[foe].level
+    let level = a.to_u32()
+    if level == was { return 0 }
+    let mood = temper(level)
+    g.ais[foe].level = level
+    if g.tick < mood.first {
+        g.ais[foe].wave = mood.start
+        g.ais[foe].next_wave = mood.first
+    } else {
+        g.ais[foe].wave = std.num.min(g.ais[foe].wave, mood.most)
+        // Made gentler: a breather first.
+        if level < was { g.ais[foe].next_wave = std.num.max(g.ais[foe].next_wave, g.tick + mood.gap / 2) }
+    }
+    0
+}
+
 fn Game.command_army(mut g: Game, o: u32, army: i32) {
     let hx = g.ais[o].hx
     let hy = g.ais[o].hy
@@ -385,10 +418,15 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
         }
     }
     let launch = front != 0 && army >= g.ais[o].wave && g.tick >= g.ais[o].next_wave && !under_attack
+    // Unless it plays hard, only as many march as the raid calls for. The rest stay to guard the town.
+    let party = if g.ais[o].easy && g.ais[o].level < HARD { g.ais[o].wave } else { 9999 }
+    let sent: i32 = 0
     if launch {
         let easy = g.ais[o].easy
-        g.ais[o].wave = std.num.min(g.ais[o].wave + (if easy { 2 } else { 4 }), if easy { 18 } else { 26 })
-        g.ais[o].next_wave = g.tick + (if easy { 3600 } else { 2400 })
+        let mood = temper(g.ais[o].level)
+        g.ais[o].wave = std.num.min(g.ais[o].wave + (if easy { mood.more } else { 4 }), if easy { mood.most } else { 26 })
+        g.ais[o].next_wave = g.tick + (if easy { mood.gap } else { 2400 })
+        g.ais[o].recall = g.tick + RAID_TIME
     }
     let mid = N.to_f32() * 0.5
     let mx = hx * 0.76 + mid * 0.24
@@ -411,7 +449,13 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
         let ox = (k % 5).to_f32() * 0.8 - 1.6
         let oy = ((k / 5) % 5).to_f32() * 0.8 - 1.6
         let home = dist(e.x, e.y, hx, hy)
-        if launch {
+        // The raid is over: whoever is still out there goes home and leaves the player in peace.
+        if party < 9999 && home > 26.0 && g.tick >= g.ais[o].recall {
+            if e.amove || e.st != MOVE { g.order_move(u, mx + ox, my + oy) }
+            continue
+        }
+        if launch && sent < party {
+            sent += 1
             g.order_attack_move(u, g.ents[front].x + ox, g.ents[front].y + oy)
         } else if e.st != IDLE {
             continue

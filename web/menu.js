@@ -4,7 +4,7 @@
 const Menu = (() => {
   const $ = id => document.getElementById(id), box = $('gamemenu'), all = (s, el = box) => [...el.querySelectorAll(s)], M = { shown: false };
   const KEYS = { pause: 'p', sound: 'm', scores: 'F4', town: 'h', bell: 'b', idle: '.', army: ',', alarm: ' ' };
-  const KEEP = 'longbows.settings', set = { volume: 100, music: 70, battle: 100, work: 100, calls: 100, sound: true, tunes: true, stereo: true, hush: true, speed: 1, scroll: 1, edges: true, scores: false, auto: true, keys: { ...KEYS } };
+  const KEEP = 'longbows.settings', set = { volume: 100, music: 70, battle: 100, work: 100, calls: 100, sound: true, tunes: true, stereo: true, hush: true, speed: 1, scroll: 1, edges: true, scores: false, auto: true, level: 1, keys: { ...KEYS } };
   try { const old = JSON.parse(localStorage.getItem(KEEP)) || {}; for (const k in set) if (k !== 'keys' && typeof old[k] === typeof set[k]) set[k] = old[k]; for (const k in KEYS) if (typeof old.keys?.[k] === 'string') set.keys[k] = old.keys[k]; } catch {}
   const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(set)); } catch {} };
   const RES = ['food', 'wood', 'gold', 'stone'], ours = k => match.info[k > 2 ? 39 : 1 + k], theirs = k => match.info[k > 2 ? 40 : 32 + k], pic = r => $(r).previousElementSibling.outerHTML, foe = () => match.foe;
@@ -55,7 +55,7 @@ const Menu = (() => {
     try { const game = match.save(); if (leaving) await Saves.put(0, game, true); await Saves.put(0, game); if (ended === mine) await Saves.drop(0); if (battle === mine) lastTick = tick; trouble = false; } catch (e) { console.error(e); trouble = true; }
     lastAt = Date.now(); putting = false; if (M.shown) tellAuto();
   }
-  M.began = () => { battle++; lastAt = Date.now(); lastTick = 0; };
+  M.began = old => { if (old) { set.level = match.info[41]; levels(); } else match.order(21, set.level); battle++; lastAt = Date.now(); lastTick = 0; };
   M.ended = () => { ended = battle; Saves.drop(0).catch(() => {}); };
   setInterval(() => { if (!document.hidden && Date.now() - lastAt > EVERY) autosave(false); }, 5000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(true); }); addEventListener('pagehide', () => autosave(true));
@@ -71,9 +71,25 @@ const Menu = (() => {
   for (const host of all('[data-dials]')) host.dataset.dials.split(' ').forEach(k => dial(k, host));
   for (const host of all('[data-switches]')) host.dataset.switches.split(' ').forEach(k => lever(k, host));
 
+  // ---- how strong the computer plays: asked before a battle, and open to change in the middle of one ----
+  const LEVELS = [['Easy', 'Small raids, far apart. Time to build in peace.'], ['Medium', 'A raid every five minutes, and never the whole army.'], ['Hard', 'Raids every three minutes, with everyone it has.']];
+  function levels() {
+    all('[data-levels]', document).forEach(host => { host.querySelector('p').textContent = LEVELS[set.level][1]; all('button', host).forEach((b, k) => { b.setAttribute('aria-checked', k === set.level); b.classList.toggle('on', k === set.level); b.tabIndex = k === set.level ? 0 : -1; }); });
+  }
+  if (!LEVELS[set.level]) set.level = 1;
+  all('[data-levels]', document).forEach(host => {
+    host.innerHTML = `<b>The computer plays</b><div class="pick" role="radiogroup" aria-label="The computer plays">${LEVELS.map(l => `<button role="radio" class="bevel">${l[0]}</button>`).join('')}</div><p aria-live="polite"></p>`;
+    all('button', host).forEach((b, k, row) => {
+      b.onclick = () => { set.level = k; keep(); levels(); if (match.info && host.closest('#gamemenu')) match.order(21, k); };
+      b.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); const to = row[(k + d + 3) % 3]; to.focus(); to.click(); } };
+    });
+  });
+  M.level = k => { set.level = k; keep(); levels(); };
+  levels();
+
   // ---- keys ----
   const DOES = { pause: 'Pause', sound: 'Sound on or off', scores: 'Show scores', town: 'Go to your Town Centre', bell: 'Ring the town bell', idle: 'Next idle villager', army: 'Select the whole army', alarm: 'Go to the last alarm' };
-  const TAKEN = /^([qwertyasdfg\d]|arrow.*|escape|delete|tab|enter|shift|control|alt|meta|capslock|dead|unidentified|process)$/i, norm = k => k.length === 1 ? k.toLowerCase() : k;
+  const TAKEN = /^([qwertyuasdfg\d]|arrow.*|escape|delete|tab|enter|shift|control|alt|meta|capslock|dead|unidentified|process)$/i, norm = k => k.length === 1 ? k.toLowerCase() : k;
   M.label = a => { const k = set.keys[a]; return k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k; };
   M.action = k => Object.keys(KEYS).find(a => set.keys[a] === norm(k));
   let asking = null;

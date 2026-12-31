@@ -67,6 +67,9 @@ pub const CHAPEL: u32 = 30
 pub const SCHOOL: u32 = 31
 /// The first building of the Third Age. Trains monks.
 pub const MONASTERY: u32 = 32
+/// Third Age. Stone from top to bottom, and it looses three arrows at a time at three different enemies.
+pub const CASTLE: u32 = 34
+pub const VOLLEY: i32 = 3
 /// Queue entry for the one upgrade in the game: axemen become swordsmen, slingers archers, riders mounted swordsmen.
 pub const AGE_UP: u32 = 100
 /// What a Town Centre can work out for its villagers: faster chopping, faster harvests, faster mining, bigger loads.
@@ -190,6 +193,7 @@ pub fn stats(kind: u32) -> Stats {
         31 => Stats { hp: 560, los: 5.0, size: 2, wood: 30, time: 300 },
         32 => Stats { hp: 1500, los: 7.0, size: 3, wood: 175, time: 700 },
         33 => Stats { hp: 350, size: 1 },
+        34 => Stats { hp: 3600, atk: 7, range: 8.5, cd: 24, los: 12.0, size: 4, wood: 100, stone: 250, time: 1100 },
         100 => Stats { hp: 0, food: 500, time: 900 },
         105 => Stats { hp: 0, food: 800, gold: 150, time: 1200 },
         101 => Stats { hp: 0, food: 100, wood: 50, time: 400 },
@@ -205,7 +209,7 @@ pub fn is_unit(k: u32) -> bool { (k >= 1 && k <= 9) || is_mounted(k) }
 pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT || is_mounted(k) }
 /// Marches with the army but never strikes a blow.
 pub fn is_support(k: u32) -> bool { k == DRUMMER || k == MONK }
-pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) || is_public(k) || k == MONASTERY }
+pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) || is_public(k) || k == MONASTERY || k == CASTLE }
 pub fn is_public(k: u32) -> bool { k == CHAPEL || k == SCHOOL }
 /// Whatever stands on a house's plot.
 pub fn is_home(k: u32) -> bool { k == HOUSE || k == APARTMENT || is_public(k) }
@@ -297,11 +301,11 @@ pub const CLEAR_WOOD: i32 = 4
 
 /// How many villagers can shelter in a building and fight from it.
 pub fn room_in(k: u32) -> i32 {
-    if k == TOWN { 15 } else if k == BARRACKS || k == RANGE || k == STABLE || k == MONASTERY { 10 } else if k == TOWER { 5 } else { 0 }
+    if k == CASTLE { 20 } else if k == TOWN { 15 } else if k == BARRACKS || k == RANGE || k == STABLE || k == MONASTERY { 10 } else if k == TOWER { 5 } else { 0 }
 }
 
-/// Villagers shelter anywhere with room. Towers take slingers and archers as well.
-pub fn may_enter(k: u32, b: u32) -> bool { room_in(b) > 0 && (k == VILLAGER || (b == TOWER && is_bow(k) && !is_mounted(k))) }
+/// Villagers shelter anywhere with room. Towers and castles take slingers and archers as well.
+pub fn may_enter(k: u32, b: u32) -> bool { room_in(b) > 0 && (k == VILLAGER || ((b == TOWER || b == CASTLE) && is_bow(k) && !is_mounted(k))) }
 
 /// Villagers inside throw rocks in the first age and shoot arrows in the second: (reach from the walls, damage).
 pub const SHELTER_CD: i32 = 55
@@ -311,6 +315,33 @@ pub fn shelter_shot(feudal: bool) -> (f32, i32) { if feudal { (6.0, 5) } else { 
 
 /// Before this a gentle opponent only scouts: away from home its soldiers leave villagers and buildings alone.
 pub const FIRST_RAID: i32 = 9000
+
+/// How hard the computer presses the player: 0 easy, 1 normal, 2 hard.
+pub const HARD: u32 = 2
+/// How long a gentler rival's raid lasts, the march included: about a minute of fighting.
+pub const RAID_TIME: i32 = 2400
+@derive(Copy)
+pub struct Temper {
+    /// Ticks until the first raid, and between one raid and the next.
+    pub first: i32
+    pub gap: i32
+    /// Soldiers in the first raid, how many more come each time, and the most there will ever be.
+    pub start: i32
+    pub more: i32
+    pub most: i32
+    /// Villagers it wants in the First Age and after, and when it may go on to the next ages.
+    pub vills: i32
+    pub crowd: i32
+    pub second: i32
+    pub third: i32
+}
+pub fn temper(level: u32) -> Temper {
+    match level {
+        0 => Temper { first: 14400, gap: 7200, start: 3, more: 1, most: 8, vills: 15, crowd: 18, second: 16800, third: 32000 },
+        1 => Temper { first: 12000, gap: 6000, start: 4, more: 1, most: 12, vills: 17, crowd: 24, second: 13200, third: 24000 },
+        _ => Temper { first: FIRST_RAID, gap: 3600, start: 4, more: 2, most: 18, vills: 17, crowd: 24, second: 10800, third: 17000 },
+    }
+}
 
 /// What a soldier turns into when its side reaches the second age.
 pub fn upgraded(k: u32) -> u32 {
@@ -499,6 +530,10 @@ pub struct Ai {
     pub next_wave: i32 = 5600
     /// The French play a gentler game: later and smaller raids, a slower town, a later second age.
     pub easy: bool = false
+    /// How gentle, for the player's rival: see temper().
+    pub level: u32 = HARD
+    /// When the raiders of a gentler rival turn for home.
+    pub recall: i32 = 0
     pub hx: f32 = 0.0
     pub hy: f32 = 0.0
 }

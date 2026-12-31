@@ -1440,3 +1440,69 @@ test "both towns have stone nearby on every land" (seed: u64) {
         assert near >= 4
     }
 }
+
+test "a gentler rival raids later, less often and with fewer, and keeps the rest at home" {
+    for level in 0..2u32 {
+        let soft = temper(level)
+        let hard = temper(level + 1)
+        assert soft.first > hard.first && soft.gap > hard.gap && soft.most < hard.most
+    }
+    let g = Game.new(8, false)
+    assert g.set_level(3) == 5 && g.set_level(1) == 0
+    assert g.ais[FRENCH].next_wave == temper(1).first
+    let hx = g.ais[1].hx
+    let hy = g.ais[1].hy
+    let _ = g.place(HOUSE, BRITISH, 20, N - 24)
+    let (tx, ty) = g.find_site(FRENCH, TOWN, tile(hx), tile(hy), 0, 9, 0)
+    let _ = g.place(TOWN, FRENCH, tx, ty)
+    g.tick = temper(1).first
+    for i in 0..12i32 {
+        let (x, y) = g.nearest_free(tile(hx) - 5, tile(hy) + i)
+        let _ = g.spawn(AXEMAN, FRENCH, x.to_f32() + 0.5, y.to_f32() + 0.5)
+    }
+    g.think(FRENCH)
+    let away: i32 = 0
+    for id in g.live {
+        let e = g.ents[id]
+        if e.owner == FRENCH && e.kind == AXEMAN && e.amove && dist(e.gx, e.gy, hx, hy) > 40.0 { away += 1 }
+    }
+    assert away >= 3 && away <= 4
+    // Once the raid is over, whoever is still out there turns round.
+    let late = g.spawn(AXEMAN, FRENCH, 24.5, N.to_f32() - 24.5)
+    g.order_attack_move(late, 21.0, N.to_f32() - 23.0)
+    g.think(FRENCH)
+    assert dist(g.ents[late].gx, g.ents[late].gy, hx, hy) > 40.0
+    g.tick += RAID_TIME
+    g.think(FRENCH)
+    assert !g.ents[late].amove && dist(g.ents[late].gx, g.ents[late].gy, hx, hy) < 26.0
+    // Turned down in the middle of a war: a breather, and smaller raids from then on.
+    g.ais[FRENCH].wave = 12
+    let due = g.ais[FRENCH].next_wave
+    assert g.set_level(0) == 0
+    assert g.ais[FRENCH].wave == 8 && g.ais[FRENCH].next_wave >= due
+}
+
+test "a castle needs the Third Age and stone, and shoots three raiders at once" {
+    let g = field()
+    let v = g.spawn(VILLAGER, BRITISH, 16.5, N.to_f32() - 15.5)
+    let who: Vec<u32> = [v.to_u32()]
+    g.players[0].wood = 500
+    g.players[0].stone = 500
+    assert g.command(4, CASTLE.to_i32(), 20, N - 30, who) == 6
+    g.players[0].third = true
+    g.players[0].stone = 100
+    assert g.command(4, CASTLE.to_i32(), 20, N - 30, who) == 4
+    g.players[0].stone = 500
+    assert g.command(4, CASTLE.to_i32(), 20, N - 30, who) == 0
+    assert g.players[0].stone == 500 - stats(CASTLE).stone
+    let c = g.place(CASTLE, BRITISH, 40, 40)
+    for i in 0..5i32 { let _ = g.spawn(AXEMAN, FRENCH, 46.5 + i.to_f32() * 0.7, 42.5) }
+    let aimed: Vec<u64> = []
+    for _i in 0..8 {
+        g.step()
+        for s in g.shots { if s.src == c && !aimed.contains(s.tgt) { aimed.push(s.tgt) } }
+        if aimed.len() > 0 { break }
+    }
+    assert aimed.len() == 3
+    assert may_enter(ARCHER, CASTLE) && may_enter(VILLAGER, CASTLE) && !may_enter(SWORDSMAN, CASTLE)
+}

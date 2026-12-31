@@ -18,7 +18,9 @@ Open `web/index.html` in a browser. No server needed.
 
 ## Rules
 
-- Every battle opens by asking which map and which side you want. The computer takes the other side.
+- Every battle opens by asking which map and which side you want, then how hard the computer should play. It takes the other side.
+  Easy: a handful of raiders about every six minutes. Medium: small raids every five, and they go home again. Hard: everyone it has, every three.
+  You can change this in the menu in the middle of a battle.
 - **Two Rivers** has open country between the towns and a river across each far corner. **The Great River** runs between
   the towns, and its three fords are the only way across. Each battle lays the land out afresh:
   rivers, fords, lakes, hills, woods, the road, gold, stone and berries all move. **Restart** keeps the same land.
@@ -46,7 +48,9 @@ Open `web/index.html` in a browser. No server needed.
   The computer builds towers, but no walls.
 - Drummers (barracks) and monks march with the army but strike nobody. Soldiers near a drummer strike a quarter faster in battle.
 - A tree comes down after five strokes of the axe. Its wood is then cut from the trunk where it lies.
-- The Third Age (800 food, 150 gold) has one building so far, the **Monastery**. Its monks heal whoever is hurt nearby, and convert
+- The Third Age (800 food, 150 gold) brings the **Castle** (250 stone, 100 wood). It shoots three arrows at a time at three different enemies,
+  further than any archer, and shelters twenty villagers, slingers or archers, who shoot too. Only a hard rival builds one.
+- The Third Age also brings the **Monastery**. Its monks heal whoever is hurt nearby, and convert
   enemies: right-click one, or let a monk see to those who come close. It takes 5 seconds of preaching, longer for knights and
   riders, and he then rests for half a minute. Buildings, balloons, other monks and people on a wall cannot be converted.
 - Every Town Centre has a dog, which barks at strangers, and hens, which run from everyone. They are for looks only.
