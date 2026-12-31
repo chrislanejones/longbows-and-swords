@@ -35,6 +35,11 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
     let army: i32 = 0
     let foes: i32 = 0
     let ageing: i32 = 0
+    let study: i32 = 0
+    let known: i32 = 0
+    for i in 0..4u64 {
+        if p.techs[i] { known += [1i32, 2, 4, 8][i] }
+    }
     let mill: i32 = 0
     let town: i32 = 0
     for id in g.live {
@@ -46,10 +51,13 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         if is_army(e.kind) || is_support(e.kind) { army += 1 }
         if e.kind == MILL && e.built { mill = 1 }
         if e.kind == TOWN { town = 1 }
-        if e.era > 0 { ageing = 1 }
+        if e.era > 0 {
+            study = e.study.to_i32()
+            if e.study == AGE_UP { ageing = 1 }
+        }
     }
     let calm = !g.at_war()
-    let row: [i32; 37] = [
+    let row: [i32; 39] = [
         g.tick, p.food, p.wood, p.gold, p.pop, p.cap, if p.feudal { 1 } else { 0 }, g.over,
         idle, g.res_ver, if f.feudal { 1 } else { 0 }, p.kills, p.lost, foes, army, ageing,
         p.razed, p.trained, p.gathered, f.razed, f.trained, f.gathered, mill, f.pop, town, if g.rung { 1 } else { 0 },
@@ -57,11 +65,11 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         BALLOONS - p.balloons,
         g.stance, if calm { g.peace_end - g.tick } else { 0 }, g.goodwill,
         if calm { f.food } else { -1 }, if calm { f.wood } else { -1 }, if calm { f.gold } else { -1 },
-        g.terms(), g.price(),
+        g.terms(), g.price(), known, study,
     ]
-    for i in 0..std.num.min(37u64, out.len()) { out[i] = row[i] }
+    for i in 0..std.num.min(39u64, out.len()) { out[i] = row[i] }
     std.hot.box_put<Game>(h, move g)
-    37
+    39
 }
 
 fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
@@ -75,7 +83,7 @@ fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
         if e.built { 1 } else { 0 }, e.amount, e.size, q.to_i32(),
         if e.moving { 1 } else { 0 }, e.cd, if e.rally { 1 } else { 0 }, if e.fork { 1 } else { 0 },
         (e.lift * 100.0).to_i32(), if e.ladder { 1 } else { 0 },
-        if e.era > 0 { e.era * 1000 / (stats(AGE_UP).time + 1) } else { 0 },
+        if e.era > 0 { e.era * 1000 / (stats(e.study).time + 1) } else { 0 },
     ]
     for i in 0..ENT_STRIDE { out[at0 + i] = row[i] }
 }
@@ -171,7 +179,7 @@ pub fn game_map(h: u64, which: u32, mut out: [u8]) -> u32 {
     n.to_u32()
 }
 
-/// What a building is training, in order. An advance to the next age comes last.
+/// What a building is training, in order. The age or tech it is working on comes last.
 @export("game_queue")
 pub fn game_queue(h: u64, id: u32, mut out: [i32]) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
@@ -184,7 +192,7 @@ pub fn game_queue(h: u64, id: u32, mut out: [i32]) -> u32 {
             }
         }
         if g.ents[id.to_u64()].era > 0 && n < out.len() {
-            out[n] = AGE_UP.to_i32()
+            out[n] = g.ents[id.to_u64()].study.to_i32()
             n += 1
         }
     }

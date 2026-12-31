@@ -125,7 +125,7 @@ pub fn Game.think(mut g: Game, o: u32) {
     let army = riders + g.count(o, KNIGHT, false) + g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false)
     let barracks = g.count(o, BARRACKS, true)
     let town = g.first(o, TOWN)
-    let ageing = town != 0 && g.ents[town].era > 0
+    let ageing = town != 0 && g.ents[town].era > 0 && g.ents[town].study == AGE_UP
 
     // First things first: everyone raises the Town Centre.
     if g.count(o, TOWN, false) == 0 && g.short_of(o, TOWN) == 0 {
@@ -178,6 +178,20 @@ pub fn Game.think(mut g: Game, o: u32) {
     if town != 0 && vills < want && g.queues[town].len() < 1 { let _ = g.enqueue(town, VILLAGER) }
     if town != 0 && !feudal && !ageing && vills >= 15 && barracks > 0 && g.players[o].food >= 500 && (!easy || g.tick > 10800) {
         let _ = g.enqueue(town, AGE_UP)
+    }
+    // Better tools, early on or once the next age is reached, so that they never hold it up.
+    if town != 0 && g.ents[town].era == 0 && vills >= 8 && (feudal || vills < 14 || (easy && g.tick < 9500)) {
+        for tech in [AXES, SICKLES, BARROW, PICKS] {
+            if !g.knows(o, tech) {
+                if g.players[o].food >= stats(tech).food + 60 && g.players[o].wood >= stats(tech).wood + 60 { let _ = g.enqueue(town, tech) }
+                break
+            }
+        }
+    }
+    // Every mine is empty: sell what there is too much of to passing merchants, at a poor price, so that the war can go on.
+    if feudal && g.players[o].gold < 60 && g.players[o].food + g.players[o].wood > 1600 && g.tick % 100 < 20 && g.find_resource(GOLD, hx, hy, 60.0, o) == 0 {
+        if g.players[o].food > g.players[o].wood { g.players[o].food -= 200 } else { g.players[o].wood -= 200 }
+        g.players[o].gold += 40
     }
     // A spy goes up once the town can spare the cloth. The second is kept for later.
     let sent = g.players[o].balloons
