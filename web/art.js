@@ -103,7 +103,7 @@ const Art = (() => {
 
   // ---- buildings: rendered from 3D models by tools/figures, one sheet for each side and stage ----
   // stage: 0 a tenth built, 1 half built, 2 finished, 3 a tenth destroyed, 4 half destroyed, 5 burnt out, 6 rubble.
-  const NAMES = { 10: 'town', 12: 'mill', 13: 'lumber', 14: 'mine', 16: 'barr', 17: 'range', 19: 'stable', 27: 'wa3', 28: 'gatex', 29: 'tower' }, stages = new Map();
+  const NAMES = { 10: 'town', 12: 'mill', 13: 'lumber', 14: 'mine', 16: 'barr', 17: 'range', 19: 'stable', 27: 'wa3', 28: 'gatex', 29: 'tower', 32: 'monast' }, stages = new Map();
   function structure(name, civ, stage) {
     const key = name + '.' + (civ ? 'f' : 'b') + '.' + stage; let f = stages.get(key); if (f) return f;
     const [file, x, y, w, h, ox, oy, sx, sy, sw, sh, sox, soy, fires, flags, flues] = BUILDINGS.at[key], k = BUILDINGS.scale;
@@ -138,9 +138,11 @@ const Art = (() => {
   const OAK = 0, SPRUCE = 1, BEECH = 2, BIRCH = 3, ELM = 4, PINE = 5, WILLOW = 6, POPLAR = 7, COPPER = 8, APPLE = 9, DEAD = 10, ROWAN = 11, MAPLE = 12, HAZEL = 13, woods = new Map();
   function wood(key) {
     let f = woods.get(key); if (f) return f; const [x, y, w, h, ox, oy, sx, sy, sw, sh, sox, soy] = TREES.at[key], k = TREES.scale;
-    f = { img: need('nature/trees'), x, y, pw: w, ph: h, w: w / k, h: h / k, ox: ox / k, oy: oy / k, bare: true, shadow: { img: need('nature/shadows'), x: sx, y: sy, pw: sw, ph: sh, w: sw * 2, h: sh * 2, ox: sox, oy: soy, bare: true } }; woods.set(key, f); return f;
+    f = { img: need(key[0] === 'l' ? 'nature/logs' : 'nature/trees'), x, y, pw: w, ph: h, w: w / k, h: h / k, ox: ox / k, oy: oy / k, bare: true, shadow: { img: need(key[0] === 'l' ? 'nature/logshadows' : 'nature/shadows'), x: sx, y: sy, pw: sw, ph: sh, w: sw * 2, h: sh * 2, ox: sox, oy: soy, bare: true } }; woods.set(key, f); return f;
   }
   const tree = v => wood((v / 3 | 0) + '.' + v % 3), treeHeight = v => tree(v).oy;
+  // A felled tree: 1 as it came down, 2 with the branches off, 3 the last of the trunk. left: it fell to the left.
+  const log = (v, down, left) => wood(`log${v / 3 | 0}.${(down - 1) * 2 + left}`);
   const stump = v => { const k = v / 3 | 0; return wood((k === SPRUCE || k === PINE ? 'stump1' : k === BIRCH ? 'stump2' : 'stump0') + '.0'); };
   // Which tree grows on a tile: groves of a kind, willows and poplars by the water, and now and then something rare.
   const GROVES = [[SPRUCE, SPRUCE, PINE, SPRUCE, PINE, BIRCH], [PINE, PINE, BIRCH, SPRUCE, HAZEL, PINE], [BIRCH, BIRCH, BIRCH, HAZEL, ROWAN, OAK], [OAK, OAK, HAZEL, BEECH, ELM, OAK], [BEECH, BEECH, MAPLE, OAK, BEECH, HAZEL], [ELM, OAK, MAPLE, BIRCH, ELM, SPRUCE]], WET = [WILLOW, WILLOW, POPLAR, HAZEL, POPLAR, BIRCH], RARE = [COPPER, APPLE, DEAD, ROWAN, MAPLE, APPLE, COPPER, DEAD];
@@ -189,13 +191,14 @@ const Art = (() => {
   }
   const deer = (stag, anim, f, dir) => beast(stag ? 'stag' : 'doe', FROM[anim] + f % PACES[anim] * 8 + dir);
   const pet = (kind, anim, f, dir) => beast(kind, FROM[anim] + f % PACES[anim] * 8 + dir); // tame and wild animals, as the deer but never dead
-  // The spy balloon, once round in 64 steps, and flying: one step melts into the next, over a fire of its own.
-  const balloon = (o, f) => beast('balloon' + 'bf'[o], (f | 0) & 63, 2.5);
+  // The spy balloon, once round in 128 steps, and flying, over a fire of its own. Each picture stands clear and
+  // gives way to the next only in the last fifth of its time: two half-seen at once look blurred.
+  const balloon = (o, f) => beast('balloon' + 'bf'[o], (f | 0) & 127, 2.5);
   function flight(g, o, f, clock) {
-    const a = balloon(o, f), b = balloon(o, f + 1), was = g.globalAlpha; put(g, a, 0, 0); if (here(a) && here(b)) { g.globalAlpha = was * (f % 1); put(g, b, 0, 0); g.globalAlpha = was; }
+    const a = balloon(o, f), b = balloon(o, f + 1), was = g.globalAlpha; put(g, a, 0, 0); if (here(a) && here(b)) { g.globalAlpha = was * Math.max(0, (f % 1 - .8) / .2); if (g.globalAlpha) put(g, b, 0, 0); g.globalAlpha = was; }
     if (here(a)) fire(g, 0, -45, 9, clock, 0);
   }
   const goatMill = f => beast('goatmill', f & 127); // once round in 128 steps
 
-  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n of ['dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat', 'balloonb', 'balloonf']) need('nature/' + n); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, flight, portrait, building, fort, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, pet, goatMill, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n of ['logs', 'logshadows', 'dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat', 'balloonb', 'balloonf']) need('nature/' + n); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, flight, portrait, building, fort, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, bush, thing, bird, deer, pet, goatMill, log, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();

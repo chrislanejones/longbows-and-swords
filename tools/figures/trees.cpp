@@ -1,6 +1,6 @@
 // Grows the game's trees and stumps and renders them. Branches reach for points scattered through a crown, thicken towards
 // the trunk like real ones, and carry thousands of separate leaves or needles.
-// Usage: trees <species 0..13 | stump0..2> <individual> <out.raw> [scale] [turn in degrees]
+// Usage: trees <species 0..13 | stump0..2 | log0..13> <individual, or for a felled tree its state * 2 + which way it fell> <out.raw> [scale] [turn in degrees]
 #include "plants.h"
 
 // Spruce and fir: a straight stem with rings of boughs, each a spray of needled twigs.
@@ -40,9 +40,22 @@ static void stump(int bark) { // the cut face, its rim, and roots
   for (int i = 0; i < 26; i++) { F a = rnd(0, 6.28f), q = rnd(r, r * 3.2f); V d = norm(v(rnd(-1, 1), rnd(-1, 1), .15f)); leaf(v(cosf(a) * q, sinf(a) * q, .3f), d * rnd(1, 2.2f), norm(cross(d, v(0, 0, 1))) * .5f, rgb(0xcfa869) * rnd(.7f, 1.1f), v(0, 0, 1)); }
 }
 
+// A felled tree beside its stump, along the screen: 0 as it came down, 1 with the branches off, 2 the last of the trunk.
+static void lay(int kind, int stage, F way) {
+  static const F KEEP[3] = {200, 62, 27}; const F cut = 6, across = .7071f; const V along = v(across * way, -across * way, 0), side = v(across, across, 0), wood = rgb(0xd9b27a);
+  vector<Shape> was; was.swap(S); F thick = 0; int stem = OAKBARK; auto to = [&](V p) { const F l = (p.z - cut) * .84f, h = p.x * across - p.y * across, w = p.x * across + p.y * across; V q = along * (l + 9) + side * (w * .8f) + v(0, 0, h * way * .7f + 2.6f + l * (stage ? .01f : .13f)); if (q.z < .8f) q.z = .8f + fmodf(fabsf(q.z) * .37f, 1.6f); return q; };
+  auto dir = [&](V d) { return along * (d.z * .84f) + side * (d.x * across + d.y * across) + v(0, 0, (d.x - d.y) * across * way); };
+  F cutAt = 0; for (Shape& s : was) { const F lo = min(s.a.z, s.t == LIMB ? s.b.z : s.a.z); if (lo < cut || lo > KEEP[stage]) continue; if (stage && (s.t != LIMB || s.r0 < (kind == 13 ? .5f : 1.25f))) continue;
+    if (s.t == LIMB) { if (s.r0 > thick) thick = s.r0, stem = s.bark; if (s.r0 > thick * .8f) cutAt = max(cutAt, s.b.z); s.a = to(s.a); s.b = to(s.b); if (stage && s.r0 < 2.2f && len(s.b - along * dot(s.b, along)) > 9) continue; } else if (s.t == LEAF) { s.a = to(s.a); s.b = dir(s.b); s.s = dir(s.s); s.n = norm(dir(s.n) + v(0, 0, .8f)); if (s.a.z + s.b.z < .4f) s.b.z = .4f - s.a.z; } else s.a = to(s.a); S.push_back(s); }
+  if (stage && kind != 13 && cutAt < KEEP[stage] - 4) { const F r = max(thick, 2.4f); thick = r; limb(to(v(0, 0, cut)) + v(0, 0, r - 2.4f), to(v(0, 0, KEEP[stage])) + v(0, 0, r - 2.4f), r, r * .8f, stem, was[0].c); }
+  const V f = along * 9 + v(0, 0, 2.8f); limb(f - along * 1.1f, f + along * 2, thick * .84f, thick * .84f, SMOOTH, wood);
+  for (int i = 0; i < (stage ? 70 : 26); i++) { const F l = rnd(2, stage ? 60 : 20); const V d = norm(v(rnd(-1, 1), rnd(-1, 1), .15f)); leaf(along * l + side * rnd(-9, 9) + v(0, 0, .3f), d * rnd(1, 2.4f), norm(cross(d, v(0, 0, 1))) * .5f, rgb(0xcfa869) * rnd(.7f, 1.1f), v(0, 0, 1)); }
+  if (stage) for (int i = 0; i < (stage > 1 ? 3 : 2); i++) { const V p = along * (stage > 1 ? 40 + i * 5.f : 62 + i * 6.f) + side * (i % 2 ? 4.f : -4.f) + v(0, 0, 2.4f), d = norm(side + along * rnd(-.3f, .3f)) * 6; limb(p - d, p + d, 2.4f, 2.3f, stem == BIRCH ? SMOOTH : stem, was[0].c); limb(p + d, p + d * 1.12f, 2, 2, SMOOTH, wood); } // billets already split off
+}
+
 int main(int argc, char** argv) {
   const string name = argv[1]; const int one = atoi(argv[2]); const F scale = argc > 4 ? atof(argv[4]) : 3, turn = argc > 5 ? atof(argv[5]) * 3.14159265f / 180 : 0; const bool shown = argc > 5;
   seed = 9001 + one * 7717; for (char c : name) seed = seed * 31 + c; for (int i = 0; i < 9; i++) rnd(); static const F SIZE[3] = {1, .84f, 1.12f};
-  if (name[0] == 's') { static const int B[3] = {OAKBARK, PINE, BIRCH}; stump(B[name.back() - '0']); } else tree(atoi(name.c_str()), SIZE[one]);
+  if (name[0] == 's') { static const int B[3] = {OAKBARK, PINE, BIRCH}; stump(B[name.back() - '0']); } else if (name[0] == 'l') { const int k = atoi(name.c_str() + 3); tree(k, .9f); lay(k, one / 2, one % 2 ? -1 : 1); shoot(argv[3], scale, turn, shown, 132, 60, 60); return 0; } else tree(atoi(name.c_str()), SIZE[one]);
   shoot(argv[3], scale, turn, shown);
 }

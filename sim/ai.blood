@@ -125,7 +125,7 @@ pub fn Game.think(mut g: Game, o: u32) {
     let army = riders + g.count(o, KNIGHT, false) + g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false)
     let barracks = g.count(o, BARRACKS, true)
     let town = g.first(o, TOWN)
-    let ageing = town != 0 && g.ents[town].era > 0 && g.ents[town].study == AGE_UP
+    let ageing = town != 0 && g.ents[town].era > 0 && is_age(g.ents[town].study)
 
     // First things first: everyone raises the Town Centre.
     if g.count(o, TOWN, false) == 0 && g.short_of(o, TOWN) == 0 {
@@ -179,6 +179,14 @@ pub fn Game.think(mut g: Game, o: u32) {
     if town != 0 && !feudal && !ageing && vills >= 15 && barracks > 0 && g.players[o].food >= 500 && (!easy || g.tick > 10800) {
         let _ = g.enqueue(town, AGE_UP)
     }
+    // The Third Age, for a town that is well on its feet: put a little gold by for it.
+    let third = g.players[o].third
+    let ripe = feudal && !third && !ageing && vills >= 20 && army >= 12 && g.tick > (if easy { 17000 } else { 13000 })
+    if town != 0 && ripe { let _ = g.enqueue(town, THIRD_AGE) }
+    // Then the monastery comes before more soldiers, and gold is put by for the first monk, though never for long.
+    let abbeys = g.count(o, MONASTERY, false)
+    let abbey = third && ((abbeys == 0 && g.players[o].wood < 175) || (abbeys > 0 && g.count(o, MONK, false) == 0 && g.players[o].gold < 50 && g.tick % 2400 < 1200))
+    let thrift = abbey || (ripe && g.players[o].food >= 500 && g.players[o].gold < 190)
     // Better tools, early on or once the next age is reached, so that they never hold it up.
     if town != 0 && g.ents[town].era == 0 && vills >= 8 && (feudal || vills < 14 || (easy && g.tick < 9500)) {
         for tech in [AXES, SICKLES, BARROW, PICKS] {
@@ -199,14 +207,15 @@ pub fn Game.think(mut g: Game, o: u32) {
         let _ = g.enqueue(town, BALLOON)
     }
     let saving = !feudal && !ageing && vills >= 15 && army >= 5
-    // An army of some size gets a drummer, and in the second age friars to patch it up.
+    // An army of some size gets a drummer, and in the Third Age monks from the monastery.
     let band = army >= 6 && !saving
-    if town != 0 && feudal && band && g.count(o, FRIAR, false) < 1 + army / 16 && g.queues[town].len() < 2 && !g.queues[town].contains(FRIAR) { let _ = g.enqueue(town, FRIAR) }
     let drums = g.count(o, DRUMMER, false)
     let knights = g.count(o, KNIGHT, false)
     for b in g.live.clone() {
         let e = g.ents[b]
         if e.owner != o || !e.alive || !e.built || g.queues[b].len() > 1 { continue }
+        if e.kind == MONASTERY && g.count(o, MONK, false) < 2 + army / 12 { let _ = g.enqueue(b, MONK) }
+        if thrift { continue }
         if e.kind == BARRACKS && !saving && !enough {
             let kind = if band && drums < 1 && !g.queues[b].contains(DRUMMER) { DRUMMER } else if feudal && knights * 4 < army { KNIGHT } else if feudal { SWORDSMAN } else { AXEMAN }
             // Too dear just now? The usual soldier will do, unless the gold for a knight is nearly there.
@@ -238,6 +247,7 @@ pub fn Game.think(mut g: Game, o: u32) {
                 if g.drop_distance(o, R_WOOD, tx, ty) > 5.0 { done = g.ai_build(o, LUMBER, tx, ty, 1, 5, 0) }
             }
         }
+        if !done && third && g.count(o, MONASTERY, false) == 0 { done = g.ai_muster(o, MONASTERY, 14) }
         if !done && vills >= 7 && g.count(o, MILL, false) == 0 {
             let t = g.find_resource(BERRIES, hx, hy, 16.0, o)
             if t != 0 {

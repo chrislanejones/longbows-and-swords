@@ -4,7 +4,7 @@
 const Menu = (() => {
   const $ = id => document.getElementById(id), box = $('gamemenu'), all = (s, el = box) => [...el.querySelectorAll(s)], M = { shown: false };
   const KEYS = { pause: 'p', sound: 'm', scores: 'F4', town: 'h', bell: 'b', idle: '.', army: ',', alarm: ' ' };
-  const KEEP = 'longbows.settings', set = { volume: 100, music: 70, battle: 100, work: 100, calls: 100, sound: true, tunes: true, stereo: true, hush: true, speed: 1, scroll: 1, edges: true, scores: false, keys: { ...KEYS } };
+  const KEEP = 'longbows.settings', set = { volume: 100, music: 70, battle: 100, work: 100, calls: 100, sound: true, tunes: true, stereo: true, hush: true, speed: 1, scroll: 1, edges: true, scores: false, auto: true, keys: { ...KEYS } };
   try { const old = JSON.parse(localStorage.getItem(KEEP)) || {}; for (const k in set) if (k !== 'keys' && typeof old[k] === typeof set[k]) set[k] = old[k]; for (const k in KEYS) if (typeof old.keys?.[k] === 'string') set.keys[k] = old.keys[k]; } catch {}
   const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(set)); } catch {} };
   const RES = ['food', 'wood', 'gold'], pic = r => $(r).previousElementSibling.outerHTML, foe = () => match.foe;
@@ -40,8 +40,25 @@ const Menu = (() => {
   const SWITCHES = {
     sound: ['Sound', v => Snd.sound(v)], tunes: ['Music', v => Snd.music(v)], edges: ['Scroll at the screen edge', v => match.edges(v)],
     stereo: ['Hear where it comes from, left or right', v => Snd.stereo(v)], hush: ['Go quiet when I leave this browser tab', () => hush()],
+    auto: ['Save my battle by itself', () => tellAuto()],
     scores: ['Show scores on the battlefield', v => { Scores.show(v); $('scores').setAttribute('aria-pressed', v); }],
   };
+  // ---- the game's own save: every two minutes, and whenever the page is left ----
+  const EVERY = 120000; let lastAt = 0, lastTick = 0, putting = false, trouble = false, battle = 0, ended = 0;
+  function tellAuto() {
+    const ago = Math.floor((Date.now() - lastAt) / 60000);
+    $('autonote').textContent = !set.auto ? 'Off. Closing the tab loses the battle unless you press Save.' : trouble ? 'The last try did not work. The browser may be out of space, or this is a private window.' : lastTick ? `Last saved ${ago ? `${ago} minute${ago > 1 ? 's' : ''} ago` : 'just now'}.` : 'Nothing saved yet in this battle.';
+  }
+  // As the page goes, the battle is first put away as it is, which is quick, and then packed if there is still time.
+  async function autosave(leaving) {
+    const tick = match.on ? match.info[0] : 0, mine = battle; if (!set.auto || putting || tick < 600 || Math.abs(tick - lastTick) < 100) return; putting = true;
+    try { const game = match.save(); if (leaving) await Saves.put(0, game, true); await Saves.put(0, game); if (ended === mine) await Saves.drop(0); if (battle === mine) lastTick = tick; trouble = false; } catch (e) { console.error(e); trouble = true; }
+    lastAt = Date.now(); putting = false; if (M.shown) tellAuto();
+  }
+  M.began = () => { battle++; lastAt = Date.now(); lastTick = 0; };
+  M.ended = () => { ended = battle; Saves.drop(0).catch(() => {}); };
+  setInterval(() => { if (!document.hidden && Date.now() - lastAt > EVERY) autosave(false); }, 5000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(true); }); addEventListener('pagehide', () => autosave(true));
   const hush = () => Snd.hush(document.hidden && set.hush); document.addEventListener('visibilitychange', hush);
   function lever(key, host) {
     if (key === 'edges' && matchMedia('(pointer:coarse)').matches) return;
@@ -56,7 +73,7 @@ const Menu = (() => {
 
   // ---- keys ----
   const DOES = { pause: 'Pause', sound: 'Sound on or off', scores: 'Show scores', town: 'Go to your Town Centre', bell: 'Ring the town bell', idle: 'Next idle villager', army: 'Select the whole army', alarm: 'Go to the last alarm' };
-  const TAKEN = /^([qwertasdfg\d]|arrow.*|escape|delete|tab|enter|shift|control|alt|meta|capslock|dead|unidentified|process)$/i, norm = k => k.length === 1 ? k.toLowerCase() : k;
+  const TAKEN = /^([qwertyasdfg\d]|arrow.*|escape|delete|tab|enter|shift|control|alt|meta|capslock|dead|unidentified|process)$/i, norm = k => k.length === 1 ? k.toLowerCase() : k;
   M.label = a => { const k = set.keys[a]; return k === ' ' ? 'Space' : k.length === 1 ? k.toUpperCase() : k; };
   M.action = k => Object.keys(KEYS).find(a => set.keys[a] === norm(k));
   let asking = null;
@@ -94,9 +111,9 @@ const Menu = (() => {
   let busy = false;
   async function slots(word = '') {
     const saving = page === 'save'; $('savesh').textContent = saving ? 'Save this battle' : 'Load a battle'; $('savesnote').textContent = word || 'Saves are kept in this browser, on this device.';
-    let list; try { list = await Saves.list(); } catch { $('slots').replaceChildren(); $('savesnote').textContent = 'This browser will not let the game keep saves. A private window can be the cause.'; return; }
+    let list; try { list = (await Saves.list()).filter(s => s.slot || !saving && s.line); } catch { $('slots').replaceChildren(); $('savesnote').textContent = 'This browser will not let the game keep saves. A private window can be the cause.'; return; }
     $('slots').replaceChildren(...list.map(s => {
-      const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'); t.innerHTML = '<b></b><small></small>'; t.firstChild.textContent = s.line || 'Empty'; t.lastChild.textContent = !s.line ? `Slot ${s.slot}` : s.stale ? 'From an older version of the game: cannot be opened' : day(s.when);
+      const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'); t.innerHTML = '<b></b><small></small>'; t.firstChild.textContent = s.line || 'Empty'; t.lastChild.textContent = !s.line ? `Slot ${s.slot}` : s.stale ? 'From an older version of the game: cannot be opened' : (s.slot ? '' : 'Saved by itself, ') + day(s.when);
       b.className = 'bevel'; b.textContent = saving ? 'Save' : 'Load'; b.disabled = !saving && (!s.line || s.stale); let sure = !saving || !s.line;
       b.onclick = async () => { if (busy) return; if (!sure) { sure = true; b.textContent = 'Replace?'; return; } busy = true; try { if (saving) { await Saves.put(s.slot, match.save()); await slots('Saved.'); $('slots').children[s.slot - 1].querySelector('button').focus(); } else { const old = await Saves.get(s.slot); M.close(); match.load(old); } } catch (e) { console.error(e); $('savesnote').textContent = saving ? 'That did not work. The browser may be out of space.' : 'That save could not be opened.'; } busy = false; };
       li.append(t, b); return li;
@@ -105,7 +122,7 @@ const Menu = (() => {
   // The start screen offers what was saved, so that a battle can be taken up after closing the page.
   async function carry() {
     let list = []; try { list = (await Saves.list()).filter(s => s.line && !s.stale); } catch {} $('carry').hidden = !list.length;
-    $('carryrow').replaceChildren(...list.map(s => { const b = document.createElement('button'); b.className = 'quiet bevel'; b.textContent = s.line; b.title = day(s.when); b.onclick = async () => { if (busy) return; busy = true; try { match.load(await Saves.get(s.slot)); } catch (e) { console.error(e); b.textContent = 'Could not be opened'; b.disabled = true; } busy = false; }; return b; }));
+    $('carryrow').replaceChildren(...list.map(s => { const b = document.createElement('button'); b.className = 'quiet bevel'; b.innerHTML = '<b></b><small></small>'; b.firstChild.textContent = s.line; b.lastChild.textContent = (s.slot ? '' : 'Saved by itself, ') + day(s.when); b.onclick = async () => { if (busy) return; busy = true; try { match.load(await Saves.get(s.slot)); } catch (e) { console.error(e); b.textContent = 'Could not be opened'; b.disabled = true; } busy = false; }; return b; }));
   }
   M.carry = carry;
 
@@ -152,7 +169,7 @@ const Menu = (() => {
   function go(name) { tab = name; answer = bargain = ''; if (page !== 'settings') turnTo('settings'); tabs.forEach(b => { const on = b.dataset.tab === name; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; $('tab-' + b.dataset.tab).classList.toggle('away', !on); }); if (DRAW[name]) DRAW[name](); box.scrollTop = 0; }
   tabs.forEach((b, k) => { b.onclick = () => go(b.dataset.tab); b.onkeydown = e => { const to = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: tabs.length - 1 }[e.key]; if (to === undefined) return; e.preventDefault(); const n = tabs[(to + tabs.length) % tabs.length]; go(n.dataset.tab); n.focus(); }; });
 
-  M.open = () => { if (M.shown || !match.on) return; from = document.activeElement; M.shown = true; $('menuline').textContent = match.line; match.hold(true); note(''); turnTo('settings'); go('game'); box.hidden = false; $('resume').focus({ focusVisible: false }); };
+  M.open = () => { if (M.shown || !match.on) return; from = document.activeElement; M.shown = true; $('menuline').textContent = match.line; match.hold(true); note(''); tellAuto(); turnTo('settings'); go('game'); box.hidden = false; $('resume').focus({ focusVisible: false }); };
   M.close = () => { if (!M.shown) return; M.shown = false; asking = null; labels(); box.hidden = true; match.hold(false); if (from && from !== $('menubtn') && from !== document.body) from.focus(); else $('view').focus(); };
   $('resume').onclick = M.close; $('menubtn').onclick = M.open; $('halt').onclick = e => { e.currentTarget.blur(); match.pause(); }; $('scores').onclick = e => { M.flip('scores'); e.currentTarget.blur(); };
   let down = null; box.onpointerdown = e => { down = e.target; }; box.onclick = e => { if (e.target === box && down === box) M.close(); };

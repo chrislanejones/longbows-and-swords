@@ -31,6 +31,8 @@ To add a building, write its function in `buildings.cpp`, name it in `main`, the
 
 ### Trees
 
+Every kind is also rendered felled (`log0`–`log13`), fallen to the left and to the right: with its crown, stripped to the trunk, and as the last short log.
+
 There are 14 kinds, each grown three times: oak, spruce, beech, silver birch, elm, Scots pine, weeping willow, poplar, copper beech, apple in blossom, dead oak, rowan, field maple and hazel. The simulation only knows that wood stands on a tile. `grows` in `web/art.js` picks the kind from the map seed and the position, so that forests form groves and willows stand by the rivers. A stump matches the bark of its tree.
 
 ### Land

@@ -35,6 +35,6 @@ const Scores = (() => {
   return {
     show(v) { on = v; paint(); },
     // Both sides for the menu: the player first.
-    both() { const { info } = window.scoreState(), age = v => v ? 'Second' : 'First'; return [{ score: score(info[18], info[11], info[16], info[17], info[6]), age: age(info[6]) }, { score: score(info[21], info[12], info[19], info[20], info[10]), age: age(info[10]) }]; },
+    both() { const { info } = window.scoreState(), age = v => ['First', 'Second', 'Third'][v]; return [{ score: score(info[18], info[11], info[16], info[17], info[6]), age: age(info[6]) }, { score: score(info[21], info[12], info[19], info[20], info[10]), age: age(info[10]) }]; },
   };
 })();

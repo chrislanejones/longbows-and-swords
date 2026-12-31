@@ -35,7 +35,7 @@ def one(s):
         items = [((a, f, d), im) for a in anims for _, f, d, im in frames(f'{raw}/{s}.{a}.raw')]
         out[f'{s}-{group}'] = sheet(f'{s}-{group}', items, 2048 if s[0] == 'v' else 1536, SCALE)
     return out
-def beasts(s): # stag and doe in eight facings, with their own shadows; the goat's mill in 128 steps, the balloon in 64
+def beasts(s): # stag and doe in eight facings, with their own shadows; the goat's mill and the balloon in 128 steps
     if s in ('goatmill', 'balloonb', 'balloonf'): return {s: sheet(s, [((f,), im) for _, f, _, im in frames(f'{raw}/{s}.0.raw')], 2048, SCALE, 'nature')}
     return {s: sheet(s, [((a, f, d), im) for a in range(4) if os.path.exists(f'{raw}/{s}.{a}.raw') for _, f, d, im in frames(f'{raw}/{s}.{a}.raw')], 2048, SCALE, 'nature')}
 if __name__ == '__main__':

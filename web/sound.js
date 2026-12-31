@@ -54,6 +54,8 @@ const Snd = (() => {
     hooves: [.95, 5, .5, d => { for (let i = 0; i < 9; i++) { const t = (i / 3 | 0) * .27 + i % 3 * .075 + between(0, .012), v = i % 3 === 2 ? 1 : .65; thump(d, t, .08, between(150, 200), 72, v); hiss(d, t, .025, 1300, 500, 1.2, .5 * v); } }],
     crash: [2.6, 3, 1, d => { hiss(d, 0, 1.6, 340, 90, .8, 1.4, .03, 1.6); thump(d, 0, .7, 95, 30, 1.2); thump(d, .28, .6, 80, 28, 1); for (let i = 0; i < 26; i++) { const t = between(0, 1.7) ** 1.2; hiss(d, t, between(.02, .08), between(500, 2600), 400, 2, between(.2, .7) * (1 - t / 2.6)); if (i % 3 === 0) thump(d, t, .12, between(150, 300), 80, .35); } }],
     heal: [1.8, 3, .22, d => { const f = [392, 440, 523.25][R() * 3 | 0]; [1, 1.5, 2].forEach((m, i) => ring(d, i * .09, f * m, [[1, 1, 1], [2.01, .3, .7], [3.9, .1, .3]], 1.5, .3)); }],
+    // A line of plainsong, low and far off.
+    chant: [1.9, 4, .2, d => { const f = [130.8, 146.8, 164.8, 174.6][R() * 4 | 0]; for (const m of [1, 1.5]) voice(d, 0, 1.6, [[0, f * m], [.35, f * m], [.45, f * m * 1.122], [.75, f * m], [1, f * m]], 'o', 'a', .5 / m, .12, .1); }],
     snare: [.24, 6, .55, d => { thump(d, 0, .12, 290, 185, .7); hiss(d, 0, .17, 2800, 2200, .8, .8, .001, 2.4); }],
     tom: [1.1, 4, 1, d => { thump(d, 0, 1, between(118, 126), 54, 1.1); hiss(d, 0, .03, 900, 400, 1, .8); hiss(d, 0, .4, 160, 90, 1, .8); }],
     tap: [.4, 4, .55, d => { thump(d, 0, .3, 210, 112, .8); hiss(d, 0, .02, 1800, 900, 1, .6); }],
@@ -130,7 +132,7 @@ const Snd = (() => {
     step++;
   }
 
-  const GAP = { clash: 45, hack: 45, wall: 60, bow: 35, crossbow: 35, sling: 40, thud: 45, stone: 45, cry: 330, die: 90, dieher: 120, heal: 260, snare: 0 }, HOT = { clash: .035, hack: .03, cleave: .05, wall: .02, bow: .018, crossbow: .018, sling: .014, die: .09, dieher: .05, crash: .12 };
+  const GAP = { clash: 45, hack: 45, wall: 60, bow: 35, crossbow: 35, sling: 40, thud: 45, stone: 45, cry: 330, die: 90, dieher: 120, heal: 260, chant: 1500, snare: 0 }, HOT = { clash: .035, hack: .03, cleave: .05, wall: .02, bow: .018, crossbow: .018, sling: .014, die: .09, dieher: .05, crash: .12 };
   return {
     start() { try { if (!ac) setup(new AudioContext()); ac.resume(); for (const n in CUES) setTimeout(() => { if (ac) bank(n); }, 200 + 60 * Object.keys(CUES).indexOf(n)); } catch { ac = null; } },
     // where: { vol, pan, far } from the page, or nothing for signals that come from no place.
