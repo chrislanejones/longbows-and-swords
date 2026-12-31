@@ -30,7 +30,7 @@ if os.path.exists(web + '/people.js'): meta = json.loads(open(web + '/people.js'
 sets = sorted({f.split('.')[0] for f in os.listdir(raw) if f[0] in 'vs' and f[1].isdigit() and f.endswith('.raw') and '.p.' not in f})
 def one(s):
     out = {}
-    for group, anims in ({'base': [0, 1], 'work': [*range(2, 9), 15, 16], 'load': range(9, 14), 'fall': [17]} if s[0] == 'v' else {'base': [0, 1, 14], 'fall': [17]}).items():
+    for group, anims in ({'base': [0, 1], 'work': [*range(2, 9), 15, 16], 'load': range(9, 14), 'stone': [18], 'fall': [17]} if s[0] == 'v' else {'base': [0, 1, 14], 'fall': [17]}).items():
         if not all(os.path.exists(f'{raw}/{s}.{a}.raw') for a in anims): continue  # not rendered this time: the sheet stays as it is
         items = [((a, f, d), im) for a in anims for _, f, d, im in frames(f'{raw}/{s}.{a}.raw')]
         out[f'{s}-{group}'] = sheet(f'{s}-{group}', items, 2048 if s[0] == 'v' else 1536, SCALE)

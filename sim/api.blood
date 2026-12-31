@@ -25,7 +25,7 @@ pub fn game_step(h: u64, n: u32) -> i32 {
 
 /// The player's resources, population and age, the result (1 the British won, 2 the French), and the rival's tallies, plus the end-of-game tallies.
 /// From 29: terms with the rival, ticks of peace left, goodwill, their food, wood and gold (-1 in war: nobody tells an enemy),
-/// the best terms they would agree to, and what they give for 100.
+/// the best terms they would agree to, and what they give for 100. From 37: techs, what is being studied, stone, and their stone.
 @export("game_info")
 pub fn game_info(h: u64, mut out: [i32]) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
@@ -57,7 +57,7 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         }
     }
     let calm = !g.at_war()
-    let row: [i32; 39] = [
+    let row: [i32; 41] = [
         g.tick, p.food, p.wood, p.gold, p.pop, p.cap, if p.third { 2 } else if p.feudal { 1 } else { 0 }, g.over,
         idle, g.res_ver, if f.third { 2 } else if f.feudal { 1 } else { 0 }, p.kills, p.lost, foes, army, ageing,
         p.razed, p.trained, p.gathered, f.razed, f.trained, f.gathered, mill, f.pop, town, if g.rung { 1 } else { 0 },
@@ -65,11 +65,11 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         BALLOONS - p.balloons,
         g.stance, if calm { g.peace_end - g.tick } else { 0 }, g.goodwill,
         if calm { f.food } else { -1 }, if calm { f.wood } else { -1 }, if calm { f.gold } else { -1 },
-        g.terms(), g.price(), known, study,
+        g.terms(), g.price(), known, study, p.stone, if calm { f.stone } else { -1 },
     ]
-    for i in 0..std.num.min(39u64, out.len()) { out[i] = row[i] }
+    for i in 0..std.num.min(41u64, out.len()) { out[i] = row[i] }
     std.hot.box_put<Game>(h, move g)
-    39
+    41
 }
 
 fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
@@ -120,7 +120,7 @@ pub fn game_ent(h: u64, id: u32, mut out: [i32]) -> u32 {
     if ok { 1 } else { 0 }
 }
 
-/// Living trees, gold and berries as (id, kind, x, y).
+/// Living trees, gold, stone and berries as (id, kind, x, y).
 @export("game_resources")
 pub fn game_resources(h: u64, mut out: [i32]) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
@@ -281,12 +281,12 @@ pub fn game_rows(h: u64, cols: i32, rows: i32, x: i32, y: i32, block: i32, mut o
 @export("game_stats")
 pub fn game_stats(kind: u32, owner: u32, mut out: [i32]) -> u32 {
     let s = stats(kind)
-    let row: [i32; 13] = [
+    let row: [i32; 14] = [
         s.hp, s.atk, s.melee, s.pierce, (reach_of(kind, owner) * 10.0).to_i32(), (s.speed * 100.0).to_i32(),
-        s.food, s.wood, s.gold, s.time, s.size, room_in(kind), beds(kind),
+        s.food, s.wood, s.gold, s.time, s.size, room_in(kind), beds(kind), s.stone,
     ]
-    for i in 0..13u64 { out[i] = row[i] }
-    13
+    for i in 0..14u64 { out[i] = row[i] }
+    14
 }
 
 /// Orders for the player's units. Positions are tiles * 256.

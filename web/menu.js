@@ -7,7 +7,7 @@ const Menu = (() => {
   const KEEP = 'longbows.settings', set = { volume: 100, music: 70, battle: 100, work: 100, calls: 100, sound: true, tunes: true, stereo: true, hush: true, speed: 1, scroll: 1, edges: true, scores: false, auto: true, keys: { ...KEYS } };
   try { const old = JSON.parse(localStorage.getItem(KEEP)) || {}; for (const k in set) if (k !== 'keys' && typeof old[k] === typeof set[k]) set[k] = old[k]; for (const k in KEYS) if (typeof old.keys?.[k] === 'string') set.keys[k] = old.keys[k]; } catch {}
   const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(set)); } catch {} };
-  const RES = ['food', 'wood', 'gold'], pic = r => $(r).previousElementSibling.outerHTML, foe = () => match.foe;
+  const RES = ['food', 'wood', 'gold', 'stone'], ours = k => match.info[k > 2 ? 39 : 1 + k], theirs = k => match.info[k > 2 ? 40 : 32 + k], pic = r => $(r).previousElementSibling.outerHTML, foe = () => match.foe;
 
   // ---- dials: a round knob over an ordinary range input, so that keys and screen readers work too ----
   const SWEEP = 135, percent = v => v + '%', times = v => v + '×', DIALS = {
@@ -134,7 +134,7 @@ const Menu = (() => {
     all('.standing').forEach(e => { e.textContent = STAND[now]; e.dataset.now = now; }); $('peaceleft').textContent = now ? `Peace holds for ${clockOf(i[30])}` : 'You are at war';
     all('#stances button').forEach((b, k) => { b.setAttribute('aria-checked', k === now); b.classList.toggle('on', k === now); b.tabIndex = k === now ? 0 : -1; });
     $('answer').textContent = answer || (now === 2 ? 'Friends renew the peace by themselves as long as goodwill stays above half.' : will === 2 ? 'They think well of you, and would be your friends.' : now === 1 ? 'Gifts and trade build goodwill. At half they would be your friends.' : will ? 'They would agree to a truce.' : 'They think they can beat you, and would refuse a truce. Gifts may change their mind.');
-    $('goodwill').value = i[31]; $('goodwill').textContent = i[31] + '%'; all('#gifts button').forEach((b, r) => { b.disabled = i[r + 1] < 100; });
+    $('goodwill').value = i[31]; $('goodwill').textContent = i[31] + '%'; all('#gifts button').forEach((b, r) => { b.disabled = ours(r) < 100; });
   }
   all('#stances button').forEach((b, k) => {
     b.onclick = () => { if (k === match.info[29]) return; const c = match.order(15, k); answer = c ? `They refuse. ${k === 2 ? 'You need more goodwill to be friends.' : match.info[31] ? 'They need more goodwill, or time to forget.' : 'Gifts may change their mind.'}` : k === 0 ? 'War! They will need time to gather their army, and will not forget this soon.' : k === 1 ? 'Agreed: five minutes of truce. Nobody attacks.' : 'Agreed: friends for ten minutes, and better prices.'; Snd.play(c ? 'no' : k ? 'built' : 'horn'); talks(); };
@@ -148,10 +148,10 @@ const Menu = (() => {
   for (const side of ['give', 'get']) $(side).innerHTML = RES.map(r => `<button class="bevel" aria-label="${r}">${pic(r)}<span>${r[0].toUpperCase() + r.slice(1)}</span></button>`).join('');
   $('lots').innerHTML = [1, 2, 5].map(n => `<button class="bevel">${n * 100}</button>`).join('');
   function market() {
-    const i = match.info, war = !i[29], back = deal.lots * i[36], short = i[1 + deal.give] < deal.lots * 100, lack = i[32 + deal.get] < back + 50; $('tradewar').hidden = !war; $('tradepeace').hidden = war;
+    const i = match.info, war = !i[29], back = deal.lots * i[36], short = ours(deal.give) < deal.lots * 100, lack = theirs(deal.get) < back + 50; $('tradewar').hidden = !war; $('tradepeace').hidden = war;
     for (const [side, other] of [['give', 'get'], ['get', 'give']]) all(`#${side} button`).forEach((b, r) => { b.setAttribute('aria-pressed', deal[side] === r); b.classList.toggle('on', deal[side] === r); b.onclick = () => { if (deal[other] === r) deal[other] = deal[side]; deal[side] = r; bargain = ''; market(); }; });
     all('#lots button').forEach((b, k) => { const n = [1, 2, 5][k]; b.setAttribute('aria-pressed', deal.lots === n); b.classList.toggle('on', deal.lots === n); b.onclick = () => { deal.lots = n; bargain = ''; market(); }; });
-    RES.forEach((r, k) => { $('have-' + r).textContent = i[k + 1]; $('their-' + r).textContent = war ? '?' : i[32 + k]; });
+    RES.forEach((r, k) => { $('have-' + r).textContent = ours(k); $('their-' + r).textContent = war ? '?' : theirs(k); });
     $('dotrade').disabled = war || short || lack; $('dotrade').textContent = `Trade ${deal.lots * 100} ${RES[deal.give]} for ${back} ${RES[deal.get]}`;
     $('tradenote').textContent = short ? `You do not have ${deal.lots * 100} ${RES[deal.give]}.` : lack ? `The ${foe()} cannot spare that much ${RES[deal.get]}.` : bargain || (i[29] === 2 ? 'Friends give 80 for every 100.' : 'They give 60 for every 100. Friends give 80.');
   }

@@ -252,7 +252,7 @@ test "a falling building turns its garrison out alive, and a full one takes no m
     let g = Game.new(8, false)
     let hall = g.place(BARRACKS, BRITISH, 20, N - 14)
     for i in 0..12i32 { 
-        let (x, y) = g.nearest_free(24, N - 15 + i % 4)
+        let (x, y) = g.nearest_free(16, N - 15 + i % 4)
         let _ = g.spawn(VILLAGER, BRITISH, x.to_f32() + 0.5, y.to_f32() + 0.5)
     }
     for id in g.live.clone() {
@@ -1405,4 +1405,38 @@ test "whoever rests inside a building slowly heals, and nobody past full health"
     assert g.ents[v].hold == hall && g.ents[v].hp < 12
     for _i in 0..MEND * 40 { g.step() }
     assert g.ents[v].hp == g.ents[v].maxhp && g.ents[out].hp == 5
+}
+
+test "stone is cut, carried to a mining camp, and spent on towers alone" {
+    let g = field()
+    let _ = g.place(MINING, BRITISH, 40, 44)
+    let rock = g.place(QUARRY, GAIA, 40, 40)
+    let v = g.spawn(VILLAGER, BRITISH, 42.5, 42.5)
+    let had = g.players[0].stone
+    let gold = g.players[0].gold
+    g.order_gather(v, rock)
+    for _i in 0..900 { g.step() }
+    assert g.players[0].stone >= had + 10 && g.players[0].gold == gold
+    assert g.ents[rock].amount < 350
+    g.players[0].wood = 1000
+    g.players[0].stone = stats(TOWER).stone - 1
+    assert g.short_of(BRITISH, TOWER) == 4
+    g.players[0].stone += 1
+    assert g.short_of(BRITISH, TOWER) == 0
+    g.pay(BRITISH, TOWER, -1)
+    assert g.players[0].stone == 0
+    for k in 1..33u32 { assert k == TOWER || stats(k).stone == 0 }
+}
+
+test "both towns have stone nearby on every land" (seed: u64) {
+    let g = Game.new_on(seed.to_u32() + 1, false, BRITISH, (seed % 2).to_u32())
+    for o in 0..2u32 {
+        let (hx, hy) = if o == BRITISH { (HOME, N - HOME) } else { (N - HOME, HOME) }
+        let near: i32 = 0
+        for id in g.res {
+            let e = g.ents[id]
+            if e.kind == QUARRY && dist(e.x, e.y, hx.to_f32(), hy.to_f32()) < 16.0 { near += 1 }
+        }
+        assert near >= 4
+    }
 }

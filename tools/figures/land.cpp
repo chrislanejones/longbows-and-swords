@@ -1,11 +1,11 @@
-// Builds and renders the land: patches of ground that repeat without a seam, rocks, gold, cliffs, bushes, small plants
+// Builds and renders the land: patches of ground that repeat without a seam, rocks, gold, stone, cliffs, bushes, small plants
 // and the birds overhead. Real blades of grass, real pebbles and real cobbles, traced like the trees.
-// Usage: land <ground0..7 | bush | gold | rock | crag | tuft | flower | fern | reed | bird0..3> <individual> <out.raw> [scale] [turn in degrees]
+// Usage: land <ground0..7 | bush | gold | stone | rock | crag | tuft | flower | fern | reed | bird0..3> <individual> <out.raw> [scale] [turn in degrees]
 // Ground: 0 grass, 1 dry grass, 2 meadow, 3 dirt road, 4 cobbles, 5 river bank, 6 water, 7 bare rock.
 // A bird's individual is its facing (0..7) * 8 + the beat of its wings (0..7).
 #include "plants.h"
 
-enum { ROCK, GOLDROCK, SOIL, COBBLE, SAND, WATER, SCREE, PEBBLE, PLUME, NUGGET };
+enum { ROCK, GOLDROCK, SOIL, COBBLE, SAND, WATER, SCREE, PEBBLE, PLUME, NUGGET, PALE };
 static const V RT = {.7071068f, -.7071068f, 0}, NEAR = {.7071068f, .7071068f, 0};
 static const int P = 512; // a patch of ground is this many pixels each way on screen, so twice as deep as it is wide
 static F fbm(V p, int n = 4) { F s = 0, a = .5f; for (int i = 0; i < n; i++) s += a * noise(p), p = p * 2.03f + v(7, 3, 5), a *= .5f; return s / (1 - a * 2); }
@@ -97,6 +97,7 @@ static Skin clad(const Shape& s, V q, V& n) {
       F crack = smooth(.93f, .99f, ridge(q * .13f + v(4, 4, 4)) * mix(.95f, 1.02f, b)); c = c * (1 - .2f * crack); F lichen = smooth(.62f, .7f, fbm(q * .5f + v(20, 0, 0))); c = mix(c, rgb(0xb9b98c), lichen * .35f); F moss = smooth(.35f, .8f, n.z) * smooth(.5f, .62f, fbm(q * .22f + v(0, 30, 0))); if (mat == ROCK) c = mix(c, rgb(0x66733a) * mix(.7f, 1.2f, b), moss * .8f); dent(1.3f, .55f);
       if (mat == GOLDROCK) { c = c * .6f; F vein = max(smooth(.76f, .84f, ridge(q * v(.13f, .13f, .2f) + v(2, 8, 5)) * mix(.9f, 1.08f, noise(q * 1.1f))), smooth(.66f, .7f, fbm(q * .42f + v(8, 1, 3)))); if (vein > .3f) { V o = n; n = norm(n + (v(noise(q * 2.2f), noise(q * 2.2f + v(5, 5, 5)), noise(q * 2.2f + v(9, 1, 7))) - v(.5f, .5f, .5f)) * 1.3f); (void)o; return {mix(rgb(0xa86a08), rgb(0xf2ae1e), noise(q * 1.6f)) * 1.15f, 1, 1.1f}; } }
       return {c, 1, .05f}; }
+    case PALE: { F a = fbm(q * .2f), b = fbm(q * .9f + v(3, 9, 1)), bed = noise(v(q.x * .03f, q.y * .03f, q.z * .7f)); c = c * mix(.78f, 1.12f, a * .4f + b * .6f) * mix(.88f, 1.05f, bed); c = c * (1 - .3f * smooth(.93f, .99f, ridge(q * .15f + v(4, 4, 4)) * mix(.95f, 1.02f, b))); dent(1.4f, .35f); return {c, 1, .06f}; }
     case PEBBLE: dent(1.6f, .3f); return {c * mix(.72f, 1.15f, fbm(q * .9f)), 1, .08f};
     case SOIL: { F a = pf(u, w, 24, 80), b = pf(u, w, 150, 85, 2); dent(1.1f, .5f); return {c * mix(.66f, 1.2f, a * .55f + b * .45f), 1, 0}; }
     case SAND: { F a = pf(u, w, 18, 80), b = pf(u, w, 220, 85, 2); dent(1.4f, .35f); return {mix(c * v(.82f, .8f, .74f), c * 1.12f, a * .6f + b * .4f), 1, 0}; }
@@ -115,6 +116,11 @@ static void skirt(F r, F squash, int n, F tall) { for (int i = 0; i < n; i++) { 
 static void rocks(int mat, F size, int n) {
   F a0 = rnd(0, 6.28f); stone(v(0, 0, size * .3f), v(size * 1.02f, size * .9f, size * .95f), 15, 5, mat, grey(), .045f); for (int i = 0; i < n; i++) { F a = a0 + i * 6.283f / n + rnd(-.3f, .3f), r = size * rnd(.34f, .66f), d = size * rnd(.8f, 1.12f); stone(v(cosf(a) * d, sinf(a) * d, r * .3f), v(r * rnd(.9f, 1.3f), r, r * rnd(.75f, 1.1f)), 11, 4, mat, grey(), .05f); }
   for (int i = 0; i < 16; i++) { F a = rnd(0, 6.283f), d = size * rnd(1.2f, 1.75f), r = rnd(.8f, 2.4f); stone(v(cosf(a) * d, sinf(a) * d, r * .2f), v(r, r, r * .7f), 7, 2, mat, grey(), .05f); } if (mat == GOLDROCK) for (int i = 0; i < 26; i++) { F a = rnd(0, 6.283f), d = size * rnd(1.15f, 1.7f), r = rnd(.7f, 1.7f); stone(v(cosf(a) * d, sinf(a) * d, r * .4f), v(r, r, r * .8f), 7, 2, NUGGET, rgb(0xd9950f), .08f); } skirt(size * 1.35f, 1, mat == GOLDROCK ? 12 : 26, 5);
+}
+static void quarry(F size, int n) { // pale rock that splits into blocks, with squared pieces lying ready round it
+  auto pale = [] { static const int C[4] = {0xb4b1a8, 0xaaa9a4, 0xbcb7aa, 0xa3a5a6}; return rgb(C[int(rnd() * 3.99f)]); }; F a0 = rnd(0, 6.28f); stone(v(0, 0, size * .34f), v(size, size * .85f, size * 1.05f), 9, 5, PALE, pale(), .02f, .05f, .8f, 5);
+  for (int i = 0; i < n; i++) { F a = a0 + i * 6.283f / n + rnd(-.25f, .25f), r = size * rnd(.36f, .6f), d = size * rnd(.82f, 1.1f); stone(v(cosf(a) * d, sinf(a) * d, r * .32f), v(r * rnd(1, 1.3f), r, r * rnd(.8f, 1.05f)), 7, 4, PALE, pale(), .02f, .04f, .82f, 4); }
+  for (int i = 0; i < 12; i++) { F a = rnd(0, 6.283f), d = size * rnd(1.2f, 1.7f), r = rnd(1, 2.6f); stone(v(cosf(a) * d, sinf(a) * d, r * .3f), v(r * 1.2f, r, r * .8f), 6, 2, PALE, pale(), .03f, 0, .8f, 4); } skirt(size * 1.35f, 1, 12, 5);
 }
 static void crag(int one) { // a broken face of layered rock, wide across the screen, with turf on its shoulders
   static const F H[6] = {26, 34, 42, 30, 38, 46}; F h = H[one % 6]; int n = 5; for (int i = 0; i < n; i++) { F k = (i - (n - 1) / 2.f) / (n - 1), x = k * 50 + rnd(-3, 3), z = h * rnd(.8f, 1.02f) * (1 - .5f * k * k); V p = RT * x + NEAR * (rnd(-7, 5)); stone(p + v(0, 0, z * .38f), v(rnd(17, 23), rnd(15, 20), z * .86f), 13, 5, ROCK, grey() * 1.05f, .055f, .05f, .72f, 5 + i % 2); }
@@ -170,7 +176,7 @@ int main(int argc, char** argv) {
   const string name = argv[1]; const int one = atoi(argv[2]); const F scale = argc > 4 ? atof(argv[4]) : 3, turn = argc > 5 ? atof(argv[5]) * 3.14159265f / 180 : 0; const int kind = name.back() - '0';
   seed = 4001 + one * 7717; for (char c : name) seed = seed * 31 + c; for (int i = 0; i < 9; i++) rnd(); skin = clad;
   if (name[0] == 'g' && name[1] == 'r') { ground(kind); patch(argv[3], scale); return 0; }
-  if (name == "bush") bush(one); if (name == "gold") rocks(GOLDROCK, one % 2 ? 14 : 15.5f, 5 + one % 2); if (name == "rock") rocks(ROCK, 9 + one * 1.7f, 3 + one % 3); if (name == "crag") crag(one);
+  if (name == "bush") bush(one); if (name == "gold") rocks(GOLDROCK, one % 2 ? 14 : 15.5f, 5 + one % 2); if (name == "stone") quarry(one % 2 ? 13.5f : 15, 5 + one % 2); if (name == "rock") rocks(ROCK, 9 + one * 1.7f, 3 + one % 3); if (name == "crag") crag(one);
   if (name == "tuft") for (int i = 0; i < 5; i++) blades(v(rnd(-6, 6), rnd(-6, 6), 0), 34, rnd(9, 14), 3, .5f, rgb(one % 2 ? 0x8f8a48 : 0x4c6a2a), rgb(one % 2 ? 0xd6c684 : 0x92a54c), .55f, .15f);
   if (name == "flower") { for (int i = 0; i < 9; i++) blades(v(rnd(-9, 9), rnd(-9, 9), 0), 12, 6, 2.4f, .42f, rgb(0x466a28), rgb(0x86a048), .6f); for (int i = 0; i < 13; i++) flower(v(rnd(-10, 10), rnd(-10, 10), 0), rnd(7, 11), PETAL[one % 5], rnd(1.5f, 2.1f)); }
   if (name == "fern") fern(one); if (name == "reed") reed(one); if (name.substr(0, 4) == "bird") bird(kind, one % 8, .7853982f - one / 8 * .7853982f);

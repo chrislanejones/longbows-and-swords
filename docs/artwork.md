@@ -14,7 +14,7 @@ People, animals, buildings, trees and the land itself are 3D models, defined in 
 | `tools/figures/build-buildings.sh` | Renders them all, about 3 minutes, into `web/art/buildings/` and `web/buildings.js` |
 | `tools/figures/trees.cpp` | Trees, grown branch by branch and then given leaves or needles |
 | `tools/figures/build-trees.sh` | Renders them all in under a minute into `web/art/nature/` and `web/trees.js` |
-| `tools/figures/land.cpp` | Ground, rocks, gold, cliffs, bushes, small plants and birds |
+| `tools/figures/land.cpp` | Ground, rocks, gold, stone, cliffs, bushes, small plants and birds |
 | `tools/figures/build-land.sh` | Renders them all, about 3 minutes, into `web/art/nature/`, `web/soil.js` and `web/land.js` |
 | `tools/figures/plants.h` | What trees and land share: growing, rock shapes and ray tracing |
 | `tools/figures/cards.py` | The pictures on the start screen's cards, in `web/art/cards/`, put together from screenshots of the game and two soldiers rendered large |

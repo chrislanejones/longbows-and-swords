@@ -93,9 +93,9 @@ pub fn Game.watch_peace(mut g: Game) {
     }
 }
 
-/// Swap `lots` hundreds of one resource for another. 1 to 3 short of it, 14 the rival has not enough, 15 at war.
+/// Swap `lots` hundreds of one resource for another. 1 to 4 short of it, 14 the rival has not enough, 15 at war.
 pub fn Game.trade(mut g: Game, give: i32, get: i32, lots: i32) -> i32 {
-    if give < 0 || give > 2 || get < 0 || get > 2 || give == get || lots < 1 || lots > 10 { return 5 }
+    if give < 0 || give > 3 || get < 0 || get > 3 || give == get || lots < 1 || lots > 10 { return 5 }
     if g.at_war() { return 15 }
     let foe = 1 - g.me
     let a = give.to_u32()
@@ -113,7 +113,7 @@ pub fn Game.trade(mut g: Game, give: i32, get: i32, lots: i32) -> i32 {
 
 /// A present, in war or peace. Gold is dearest to them.
 pub fn Game.gift(mut g: Game, res: i32) -> i32 {
-    if res < 0 || res > 2 { return 5 }
+    if res < 0 || res > 3 { return 5 }
     let r = res.to_u32()
     if g.stock(g.me, r) < LOT { return res + 1 }
     g.add_stock(g.me, r, -LOT)
