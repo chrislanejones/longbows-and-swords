@@ -43,8 +43,11 @@ Open `web/index.html` in a browser. No server needed.
 - A **gate** opens for its own side and nobody else. A **tower** shoots by itself, holds five villagers, slingers or archers, and has stairs
   to the walls that meet it. Both can be set into a wall that is already there. Soldiers shut out by a wall break through it.
   The computer builds towers, but no walls.
-- Drummers (barracks) and friars (Town Centre) march with the army but strike nobody. Soldiers near a drummer strike a quarter
-  faster in battle. Friars heal whoever is hurt nearby. On attack-move both stop by the fight instead of walking through it.
+- Drummers (barracks) and monks march with the army but strike nobody. Soldiers near a drummer strike a quarter faster in battle.
+- A tree comes down after five strokes of the axe. Its wood is then cut from the trunk where it lies.
+- The Third Age (800 food, 150 gold) has one building so far, the **Monastery**. Its monks heal whoever is hurt nearby, and convert
+  enemies: right-click one, or let a monk see to those who come close. It takes 5 seconds of preaching, longer for knights and
+  riders, and he then rests for half a minute. Buildings, balloons, other monks and people on a wall cannot be converted.
 - Every Town Centre has a dog, which barks at strangers, and hens, which run from everyone. They are for looks only.
 - Each kind of country has its own wildlife: alligators on the river banks, ducks on the water, boar and foxes in the woods, hares
   in the meadows, and goats on the high ground. They shy away from people, cannot be hunted, and are for looks only.
@@ -73,6 +76,8 @@ Open `web/index.html` in a browser. No server needed.
   They agree if they fear you or like you; gifts and trade make them like you. Break your word and they will not talk for three minutes.
   In peace nobody attacks, and you can **trade**: 100 of anything buys 60 of theirs, or 80 from a friend.
 - **Save** and **Load**, in the menu: three slots, kept in your browser. A save only opens in the version of the rules that made it.
+- The game also saves by itself, every two minutes and when you leave the page, and offers that battle on the first screen. It can be
+  turned off in the menu's settings. Saves are in the browser's IndexedDB; nothing leaves the device.
 
 ## Layout
 

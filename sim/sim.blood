@@ -557,6 +557,8 @@ pub fn Game.find_resource(g: Game, kind: u32, x: f32, y: f32, r: f32, owner: u32
         let e = g.ents[id]
         if e.kind != kind || !e.alive { continue }
         let d = dist(x, y, e.x, e.y)
+        // One that is down already comes first.
+        if d < r && e.down > 0 { d -= 1.5 }
         if d >= bd { continue }
         // Only trees at the edge of a wood can be reached.
         if !(g.free(e.tx + 1, e.ty) || g.free(e.tx - 1, e.ty) || g.free(e.tx, e.ty + 1) || g.free(e.tx, e.ty - 1)) { continue }
@@ -771,7 +773,7 @@ pub fn Game.kill(mut g: Game, id: u64) {
     g.tumble(id)
     if is_resource(e.kind) {
         g.res_ver += 1
-        if e.kind == TREE { g.emit(EV_FELL, id.to_i32(), e.x, e.y) }
+        if e.kind == TREE { g.emit(EV_FELL, id.to_i32() * 4 + (if e.down > 0 { 2 } else { 0 }), e.x, e.y) }
         return
     }
     if e.held > 0 { g.empty_out(id, false) }
@@ -992,7 +994,7 @@ fn Game.fray(g: Game, id: u64, r: f32) -> bool {
     false
 }
 
-/// A drummer beats time for the soldiers around, but only once there is a fight. A friar tends whoever is worst hurt.
+/// A drummer beats time for the soldiers around, but only once there is a fight. A monk tends whoever is worst hurt.
 fn Game.lend_aid(mut g: Game, id: u64) {
     let e = g.ents[id]
     if e.kind == DRUMMER {
@@ -1006,10 +1008,11 @@ fn Game.lend_aid(mut g: Game, id: u64) {
         g.emit(EV_DRUM, e.owner.to_i32(), e.x, e.y)
         return
     }
+    if e.st == ATTACK { return }
     let best: u64 = 0
     let worst: f32 = 1.0
     let call: u64 = 0
-    let bd = stats(FRIAR).los
+    let bd = stats(MONK).los
     for t in g.live {
         let o = g.ents[t]
         if t == id || o.owner != e.owner || !o.alive || o.hold != 0 || !is_unit(o.kind) || o.kind == BALLOON { continue }
@@ -1025,19 +1028,120 @@ fn Game.lend_aid(mut g: Game, id: u64) {
         }
     }
     if best == 0 {
+        // Nobody to heal here: win over an enemy who comes close.
+        if e.rest <= 0 && !e.up && (e.st == IDLE || e.amove) {
+            let foe = g.listener(id)
+            if foe != 0 {
+                g.ents[id].st = ATTACK
+                g.ents[id].tgt = foe
+                g.ents[id].timer = 0
+                g.ents[id].fails = 0
+                g.paths[id].clear()
+                return
+            }
+        }
         // Nobody within reach: with nothing else to do, go to the nearest who needs help.
         if call != 0 && e.st == IDLE && g.paths[id].len() == 0 { g.order_move(id, g.ents[call].x, g.ents[call].y) }
         return
     }
     let o = g.ents[best]
     g.ents[best].hp = std.num.min(o.hp + HEAL, o.maxhp)
-    g.ents[id].cd = stats(FRIAR).cd
+    g.ents[id].cd = stats(MONK).cd
     let d = dist(e.x, e.y, o.x, o.y)
     if d > 0.01 && !e.moving {
         g.ents[id].dx = (o.x - e.x) / d
         g.ents[id].dy = (o.y - e.y) / d
     }
     g.emit(EV_HEAL, e.owner.to_i32(), o.x, o.y)
+}
+
+/// Whether a monk of this side can win over that one, now or once he has rested. Not those inside, or on a wall.
+pub fn Game.open_to(g: Game, o: u32, t: u64) -> bool {
+    if !g.at_war() || !g.alive(t) { return false }
+    let f = g.ents[t]
+    f.owner == 1 - o && can_convert(f.kind) && f.hold == 0 && !f.up
+}
+
+/// The nearest enemy a monk can preach to from where he stands, soldiers before villagers.
+fn Game.listener(g: Game, id: u64) -> u64 {
+    let e = g.ents[id]
+    let best: u64 = 0
+    let bd: f32 = 99.0
+    for t in g.live {
+        let o = g.ents[t]
+        if o.owner == e.owner || !g.open_to(e.owner, t) { continue }
+        let d = dist(e.x, e.y, o.x, o.y)
+        if d > PREACH_REACH { continue }
+        if o.kind == VILLAGER { d += 4.0 }
+        if d < bd {
+            bd = d
+            best = t
+        }
+    }
+    best
+}
+
+/// Send a monk to convert someone.
+pub fn Game.order_convert(mut g: Game, id: u64, t: u64) {
+    g.reset_order(id, ATTACK)
+    g.ents[id].tgt = t
+}
+
+/// A monk at work on an enemy: walk up, and preach until they change sides.
+fn Game.preach(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    if !g.open_to(e.owner, e.tgt) || g.ents[id].fails > 24 {
+        if e.amove { g.order_attack_move(id, e.ax, e.ay) } else { g.reset_order(id, IDLE) }
+        return
+    }
+    let o = g.ents[e.tgt]
+    let d = dist(e.x, e.y, o.x, o.y)
+    // Once begun, they have to get a little further away to be out of earshot.
+    if d > PREACH_REACH + (if e.timer > 0 { 1.5 } else { 0.0 }) {
+        g.ents[id].timer = 0
+        // On the march he lets a runaway go.
+        if e.amove {
+            g.order_attack_move(id, e.ax, e.ay)
+            return
+        }
+        if g.paths[id].len() == 0 || (g.tick + id.to_i32()) % 16 == 0 {
+            if g.paths[id].len() == 0 { g.ents[id].fails += 1 }
+            g.go_near(id, e.tgt)
+        }
+        let _ = g.walk(id)
+        return
+    }
+    g.paths[id].clear()
+    g.ents[id].fails = 0
+    if d > 0.01 {
+        g.ents[id].dx = (o.x - e.x) / d
+        g.ents[id].dy = (o.y - e.y) / d
+    }
+    if e.rest > 0 { return }
+    g.ents[id].timer += 1
+    if e.cd <= 0 { g.ents[id].cd = stats(MONK).cd }
+    if e.timer % 25 == 0 { g.emit(EV_PREACH, e.owner.to_i32(), o.x, o.y) }
+    let need = if is_mounted(o.kind) || o.kind == KNIGHT { PREACH * 3 / 2 } else { PREACH }
+    if e.timer < need { return }
+    g.ents[id].rest = REST
+    g.convert(e.tgt, e.owner)
+    if e.amove { g.order_attack_move(id, e.ax, e.ay) } else { g.reset_order(id, IDLE) }
+}
+
+/// Someone changes sides, with whatever they carry.
+fn Game.convert(mut g: Game, t: u64, o: u32) {
+    g.reset_order(t, IDLE)
+    g.ents[t].work = 0
+    g.ents[t].drum = 0
+    g.ents[t].amove = false
+    g.players[g.ents[t].owner].lost += 1
+    g.ents[t].owner = o
+    if g.players[o].feudal { g.take_up_arms(t) }
+    // Nobody goes on striking a new friend.
+    for id in g.live.clone() {
+        if g.ents[id].owner == o && id != t && g.ents[id].st == ATTACK && g.ents[id].tgt == t && g.ents[id].kind != MONK { g.ents[id].tgt = 0 }
+    }
+    g.emit(EV_CONVERT, (g.ents[t].kind * 4 + o).to_i32(), g.ents[t].x, g.ents[t].y)
 }
 
 fn Game.fly_shots(mut g: Game) {
@@ -1171,6 +1275,53 @@ fn Game.drift(mut g: Game, id: u64) {
 
 // ---- work ----------------------------------------------------------------------------------
 
+/// One stroke of the axe on a tree. After a few it comes down, and lies there getting shorter as the wood is carried off.
+fn Game.fell(mut g: Game, t: u64) {
+    let o = g.ents[t]
+    let down = o.down
+    if down == 0 {
+        g.ents[t].prog += 1
+        if o.prog + 1 < FELL_AT { return }
+        down = 1
+        g.emit(EV_FELL, t.to_i32() * 4 + 1, o.x, o.y)
+    }
+    let whole = stats(TREE).hp
+    if o.amount * 3 <= whole { down = 3 } else if o.amount * 3 <= whole * 2 && down < 2 { down = 2 }
+    if down != o.down {
+        g.ents[t].down = down
+        g.res_ver += 1
+    }
+}
+
+/// Someone at work on a felled tree moves up and down beside it, and turns to where the trunk lies.
+/// It lies along the screen, to the right for even ids and to the left for odd ones.
+fn Game.along_trunk(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    let o = g.ents[e.tgt]
+    let way: f32 = if e.tgt % 2 == 0 { 0.7071 } else { -0.7071 }
+    let at_now = ((e.x - o.x) - (e.y - o.y)) * way
+    let long: f32 = if o.down == 3 { 0.4 } else { 0.9 }
+    let turn = (e.timer / 72 + id.to_i32() * 5) % 3
+    let want = turn.to_f32() * 0.5 * long
+    let off = want - at_now
+    if (off > 0.12 || off < -0.12) && e.timer % 72 < 24 {
+        let step: f32 = if off > 0.0 { 0.045 } else { -0.045 }
+        let nx = e.x + step * way
+        let ny = e.y - step * way
+        if g.free(tile(nx), tile(ny)) && g.gap(nx, ny, e.tgt) <= 0.75 {
+            g.ents[id].x = nx
+            g.ents[id].y = ny
+            g.ents[id].moving = true
+        }
+    }
+    let k = std.f32.max(0.0, std.f32.min(at_now, long))
+    let fx = o.x + k * way - e.x
+    let fy = o.y - k * way - e.y
+    let l = std.f32.max(dist(fx, fy, 0.0, 0.0), 0.05)
+    g.ents[id].dx = fx / l
+    g.ents[id].dy = fy / l
+}
+
 fn Game.gather(mut g: Game, id: u64) {
     let e = g.ents[id]
     if !g.alive(e.tgt) || g.ents[e.tgt].amount <= 0 {
@@ -1223,9 +1374,13 @@ fn Game.gather(mut g: Game, id: u64) {
     }
     g.ents[id].timer += 1
     if g.ents[id].timer % 24 == 12 {
-        if o.kind == TREE { g.emit(EV_CHOP, 0, e.x, e.y) }
+        if o.kind == TREE {
+            g.emit(EV_CHOP, 0, e.x, e.y)
+            g.fell(e.tgt)
+        }
         if o.kind == GOLD { g.emit(EV_MINE, 0, e.x, e.y) }
     }
+    if o.down > 0 { g.along_trunk(id) }
     // Ticks for each one picked up, a quarter fewer with the right tool.
     let pace: i32 = if o.kind == FARM { 32 } else if o.kind == BERRIES || o.kind == DEER { 25 } else { 28 }
     let tool = if o.kind == TREE { AXES } else if o.kind == GOLD { PICKS } else { SICKLES }
@@ -1715,20 +1870,21 @@ pub fn Game.plan_at(g: Game, x: i32, y: i32) -> i32 {
 
 // ---- buildings -----------------------------------------------------------------------------
 
-/// 0 ok, 1-3 short of food/wood/gold, 6 needs the Feudal Age, 7 queue full, 9 already done, 11 no balloons left,
+/// 0 ok, 1-3 short of food/wood/gold, 6 needs a later age, 7 queue full, 9 already done, 11 no balloons left,
 /// 13 busy with an age or a tech.
 pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     let e = g.ents[b]
-    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || is_tech(kind) || kind == BALLOON || kind == FRIAR)) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind))
+    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || is_tech(kind) || kind == THIRD_AGE || kind == BALLOON)) || (e.kind == MONASTERY && kind == MONK) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind))
     if !e.alive || !e.built || !fits { return 5 }
     // Each age trains its own soldiers.
     if kind == SWORDSMAN || kind == ARCHER || kind == KNIGHT || kind == HORSE_ARCHER || kind == HORSEMAN {
         if !g.players[e.owner].feudal { return 6 }
     }
     if (kind == AXEMAN || kind == SLINGER || kind == RIDER) && g.players[e.owner].feudal { return 9 }
-    let study = kind == AGE_UP || is_tech(kind)
+    let study = is_age(kind) || is_tech(kind)
+    if kind == THIRD_AGE && !g.players[e.owner].feudal { return 6 }
     if study {
-        if if kind == AGE_UP { g.players[e.owner].feudal } else { g.knows(e.owner, kind) } { return 9 }
+        if if kind == AGE_UP { g.players[e.owner].feudal } else if kind == THIRD_AGE { g.players[e.owner].third } else { g.knows(e.owner, kind) } { return 9 }
         // An age or a tech, one at a time.
         for t in g.live {
             let o = g.ents[t]
@@ -1780,6 +1936,9 @@ fn Game.run_building(mut g: Game, id: u64) {
         if e.study == AGE_UP {
             g.reach_second_age(e.owner)
             g.emit(EV_AGE, e.owner.to_i32(), e.x, e.y)
+        } else if e.study == THIRD_AGE {
+            g.players[e.owner].third = true
+            g.emit(EV_AGE, e.owner.to_i32() + 4, e.x, e.y)
         } else {
             g.players[e.owner].techs[(e.study - AXES).to_u64()] = true
             g.emit(EV_TECH, (e.study * 4 + e.owner).to_i32(), e.x, e.y)
@@ -1833,19 +1992,24 @@ fn Game.run_building(mut g: Game, id: u64) {
     g.order_move(u, e.rx, e.ry)
 }
 
-/// The only upgrade: every soldier, trained or still in the queue, takes up the better weapon.
+/// A soldier of the First Age becomes the Second Age's.
+fn Game.take_up_arms(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    let k = upgraded(e.kind)
+    if k == e.kind { return }
+    let hp = stats(k).hp
+    g.ents[id].kind = k
+    g.ents[id].hp = e.hp + hp - e.maxhp
+    g.ents[id].maxhp = hp
+}
+
+/// The Second Age: every soldier, trained or still in the queue, takes up the better weapon.
 pub fn Game.reach_second_age(mut g: Game, o: u32) {
     g.players[o].feudal = true
     for id in g.live.clone() {
         let e = g.ents[id]
         if e.owner != o || !e.alive { continue }
-        let k = upgraded(e.kind)
-        if k != e.kind {
-            let hp = stats(k).hp
-            g.ents[id].kind = k
-            g.ents[id].hp = e.hp + hp - e.maxhp
-            g.ents[id].maxhp = hp
-        }
+        g.take_up_arms(id)
         for i in 0..g.queues[id].len() { g.queues[id][i] = upgraded(g.queues[id][i]) }
     }
 }
@@ -1933,6 +2097,7 @@ pub fn Game.step(mut g: Game) {
         }
         g.ents[id].moving = false
         if e.cd > 0 { g.ents[id].cd -= 1 }
+        if e.rest > 0 { g.ents[id].rest -= 1 }
         if e.drum > 0 {
             g.ents[id].drum -= 1
             if e.cd > 1 && g.tick % 4 == 0 { g.ents[id].cd -= 1 }
@@ -1975,9 +2140,9 @@ pub fn Game.step(mut g: Game) {
                     g.paths[id].clear()
                     continue
                 }
-                if is_support(e.kind) { g.ents[id].timer = if g.fray(id, if e.kind == FRIAR { 3.0 } else { 4.5 }) { 8 } else { 0 } }
+                if is_support(e.kind) { g.ents[id].timer = if g.fray(id, if e.kind == MONK { 3.0 } else { 4.5 }) { 8 } else { 0 } }
             }
-            // Drummers and friars stay by the fight instead of marching on through it.
+            // Drummers and monks stay by the fight instead of marching on through it.
             if e.amove && is_support(e.kind) && g.ents[id].timer > 0 {
                 g.ents[id].timer -= 1
                 continue
@@ -1993,7 +2158,7 @@ pub fn Game.step(mut g: Game) {
                 }
             }
         } else if e.st == ATTACK {
-            g.fight(id)
+            if e.kind == MONK { g.preach(id) } else { g.fight(id) }
         } else if e.st == GATHER {
             g.gather(id)
         } else if e.st == RETURN {

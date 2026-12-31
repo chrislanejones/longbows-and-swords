@@ -53,13 +53,13 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         if e.kind == TOWN { town = 1 }
         if e.era > 0 {
             study = e.study.to_i32()
-            if e.study == AGE_UP { ageing = 1 }
+            if is_age(e.study) { ageing = 1 }
         }
     }
     let calm = !g.at_war()
     let row: [i32; 39] = [
-        g.tick, p.food, p.wood, p.gold, p.pop, p.cap, if p.feudal { 1 } else { 0 }, g.over,
-        idle, g.res_ver, if f.feudal { 1 } else { 0 }, p.kills, p.lost, foes, army, ageing,
+        g.tick, p.food, p.wood, p.gold, p.pop, p.cap, if p.third { 2 } else if p.feudal { 1 } else { 0 }, g.over,
+        idle, g.res_ver, if f.third { 2 } else if f.feudal { 1 } else { 0 }, p.kills, p.lost, foes, army, ageing,
         p.razed, p.trained, p.gathered, f.razed, f.trained, f.gathered, mill, f.pop, town, if g.rung { 1 } else { 0 },
         if g.yielded { 1 } else { 0 }, if p.ruin > HOLD_OUT / 2 { 1 } else { 0 },
         BALLOONS - p.balloons,
@@ -80,7 +80,7 @@ fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
         id.to_i32(), e.kind.to_i32(), e.owner.to_i32(), (e.x * 256.0).to_i32(), (e.y * 256.0).to_i32(),
         e.hp, e.maxhp, e.st.to_i32(), (e.dx * 100.0).to_i32(), (e.dy * 100.0).to_i32(),
         if e.size > 0 { if e.owner == g.me { e.held } else { 0 } } else { e.carry }, e.ckind.to_i32(), if e.size > 0 && (q > 0 || !e.built) { e.prog * 1000 / need } else { 0 },
-        if e.built { 1 } else { 0 }, e.amount, e.size, q.to_i32(),
+        if e.built { 1 } else { 0 }, if e.kind == MONK { e.rest } else { e.amount }, e.size, q.to_i32(),
         if e.moving { 1 } else { 0 }, e.cd, if e.rally { 1 } else { 0 }, if e.fork { 1 } else { 0 },
         (e.lift * 100.0).to_i32(), if e.ladder { 1 } else { 0 },
         if e.era > 0 { e.era * 1000 / (stats(e.study).time + 1) } else { 0 },
@@ -129,7 +129,8 @@ pub fn game_resources(h: u64, mut out: [i32]) -> u32 {
         let e = g.ents[id]
         if !e.alive || e.kind == DEER || n * 4 + 4 > out.len() { continue }
         out[n * 4] = id.to_i32()
-        out[n * 4 + 1] = e.kind.to_i32()
+        // A felled tree says how much of it is left.
+        out[n * 4 + 1] = e.kind.to_i32() + e.down * 256
         out[n * 4 + 2] = e.tx
         out[n * 4 + 3] = e.ty
         n += 1
@@ -326,6 +327,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         let kind = a.to_u32()
         if !is_building(kind) || kind == APARTMENT || is_public(kind) { return 5 }
         if kind == TOWN && g.has_town() { return 9 }
+        if kind == MONASTERY && !g.players[g.me].third { return 6 }
         if kind == FARM && g.count_built(MILL) == 0 { return 8 }
         let s = g.short_of(g.me, kind)
         if s != 0 { return s }
@@ -455,6 +457,10 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         }
         if t != 0 && op == 1 {
             let o = g.ents[t]
+            if e.kind == MONK && g.open_to(e.owner, t) {
+                g.order_convert(id, t)
+                continue
+            }
             // Those who cannot reach a balloon just walk to where it hangs.
             if o.owner == 1 - g.me && g.at_war() && can_hit(e.kind, o.kind) {
                 g.order_attack(id, t)

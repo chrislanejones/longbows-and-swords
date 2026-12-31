@@ -3,22 +3,23 @@
 {
 const $ = id => document.getElementById(id);
 const N = 88, HOME = 16, STRIDE = 24, TICK = 50;
-const K = { VIL: 1, SWORD: 2, AXE: 3, SLING: 4, ARCH: 5, FLY: 6, KNIGHT: 7, DRUM: 8, FRIAR: 9, TOWN: 10, HOUSE: 11, MILL: 12, LUMBER: 13, MINE: 14, FARM: 15, BARR: 16, RANGE: 17, FLATS: 18, STABLE: 19, TREE: 20, GOLD: 21, BUSH: 22, DEER: 23, RIDER: 24, HARCH: 25, HSWORD: 26, WALL: 27, GATE: 28, TOWER: 29, CHAPEL: 30, SCHOOL: 31, AGE: 100, AXES: 101, SICKLES: 102, PICKS: 103, BARROW: 104 };
-const NAME = { 1: 'Villager', 2: 'Swordsman', 3: 'Axeman', 4: 'Slinger', 5: 'Longbowman', 6: 'Spy Balloon', 7: 'Knight', 8: 'Drummer', 9: 'Friar', 10: 'Town Centre', 11: 'House', 12: 'Goat Mill', 13: 'Lumber Camp', 14: 'Mining Camp', 15: 'Farm', 16: 'Barracks', 17: 'Archery Range', 18: 'Apartments', 19: 'Stable', 20: 'Tree', 21: 'Gold mine', 22: 'Berry bush', 23: 'Deer', 24: 'Light Rider', 25: 'Horse Archer', 26: 'Mounted Swordsman', 27: 'Wall', 28: 'Gate', 29: 'Tower', 30: 'Chapel', 31: 'School', 100: 'Second Age', 101: 'Steel Axes', 102: 'Sickles', 103: 'Iron Picks', 104: 'Wheelbarrow' };
+const K = { VIL: 1, SWORD: 2, AXE: 3, SLING: 4, ARCH: 5, FLY: 6, KNIGHT: 7, DRUM: 8, MONK: 9, TOWN: 10, HOUSE: 11, MILL: 12, LUMBER: 13, MINE: 14, FARM: 15, BARR: 16, RANGE: 17, FLATS: 18, STABLE: 19, TREE: 20, GOLD: 21, BUSH: 22, DEER: 23, RIDER: 24, HARCH: 25, HSWORD: 26, WALL: 27, GATE: 28, TOWER: 29, CHAPEL: 30, SCHOOL: 31, AGE: 100, AXES: 101, SICKLES: 102, PICKS: 103, BARROW: 104, AGE3: 105, ABBEY: 32 };
+const NAME = { 1: 'Villager', 2: 'Swordsman', 3: 'Axeman', 4: 'Slinger', 5: 'Longbowman', 6: 'Spy Balloon', 7: 'Knight', 8: 'Drummer', 9: 'Monk', 10: 'Town Centre', 11: 'House', 12: 'Goat Mill', 13: 'Lumber Camp', 14: 'Mining Camp', 15: 'Farm', 16: 'Barracks', 17: 'Archery Range', 18: 'Apartments', 19: 'Stable', 20: 'Tree', 21: 'Gold mine', 22: 'Berry bush', 23: 'Deer', 24: 'Light Rider', 25: 'Horse Archer', 26: 'Mounted Swordsman', 27: 'Wall', 28: 'Gate', 29: 'Tower', 30: 'Chapel', 31: 'School', 32: 'Monastery', 105: 'Third Age', 100: 'Second Age', 101: 'Steel Axes', 102: 'Sickles', 103: 'Iron Picks', 104: 'Wheelbarrow' };
 const BLURB = {
   1: 'Gathers, hunts, farms and builds.', 2: 'Heavy blade. Cuts through archers and buildings.', 3: 'Cheap fighter, good at breaking buildings. Becomes a swordsman in the Second Age.',
   4: 'Cheap stone-thrower. You start with one: send it scouting. Becomes a longbowman in the Second Age.', 5: 'Outranges the French crossbow. Useless against buildings.',
   6: 'Some 800 years early, and falling apart. Scouts by itself, steers badly and hardly ever hits anything. Archers shoot it down with ease. You get two a match, so use them wisely.',
-  7: 'Plate armour and a sword for both hands. Slow and dear, but beats anyone face to face.', 8: 'Never fights. While there is a battle, soldiers near the drum strike a quarter faster.', 9: 'Never fights. Heals whoever is hurt nearby, soldiers and villagers alike, and walks over to them when idle.',
-  10: 'Trains villagers and friars, takes every resource, houses 10. You can have one.', 11: 'Room for 5 more people. Build houses side by side and they grow into a town, with apartments and now and then a chapel or a school.', 18: 'Stacked houses with room for 10, for the price of one. They come up where houses stand side by side.', 30: 'Comes up as a quarter grows. Room for 5, and the homes behind it get more floors.', 31: 'Comes up as a quarter grows. Room for 5, and the homes behind it get more floors.', 12: 'Drop-off for food. Needed before you can farm.', 13: 'Drop-off for wood. Put it against the trees.',
+  7: 'Plate armour and a sword for both hands. Slow and dear, but beats anyone face to face.', 8: 'Never fights. While there is a battle, soldiers near the drum strike a quarter faster.', 9: 'Heals whoever is hurt nearby, and converts enemies: right-click one, or let him see to those who come close. Then he rests for half a minute.',
+  10: 'Trains villagers, works on upgrades and the next age, takes every resource, houses 10. You can have one.', 11: 'Room for 5 more people. Build houses side by side and they grow into a town, with apartments and now and then a chapel or a school.', 18: 'Stacked houses with room for 10, for the price of one. They come up where houses stand side by side.', 30: 'Comes up as a quarter grows. Room for 5, and the homes behind it get more floors.', 31: 'Comes up as a quarter grows. Room for 5, and the homes behind it get more floors.', 12: 'Drop-off for food. Needed before you can farm.', 13: 'Drop-off for wood. Put it against the trees.',
   14: 'Drop-off for gold. Put it by the mine.', 15: 'Endless food for one villager. Reseeds itself for 60 wood.', 16: 'Trains axemen and drummers, then swordsmen and knights.', 17: 'Trains slingers, then longbowmen.', 19: 'Trains light riders, then horse archers and mounted swordsmen.',
   24: 'A spear and a quick horse. Fast enough to scout, raid and run archers down, but no use against buildings. Becomes a mounted swordsman in the Second Age.', 25: 'Shoots from the saddle and is gone before anyone catches up. Shorter reach than a longbowman, and useless against buildings.', 26: 'Mail, shield and sword on a covered horse. Quick, tough and deadly to archers, but dear, and slow work against buildings.',
   27: 'Drag to lay a line; it turns one corner. A ladder goes up halfway along. Send archers onto it: they climb up, shoot further and are hard to hit.', 28: 'Opens for your own people and nobody else, and joins the walks on either side. Can be set into a wall.', 29: 'Shoots by itself. Five villagers, slingers or archers fit inside and shoot too. Has stairs up to the walls that meet it.',
   101: 'Your villagers chop wood a third faster.', 102: 'Your villagers pick berries, work farms and dress game a third faster.', 103: 'Your villagers mine gold a third faster.', 104: 'Your villagers carry 15 at a time instead of 10, and walk a tenth faster.',
+  32: 'The first building of the Third Age. Trains monks, who heal your people and convert the enemy.', 105: 'Lets your villagers build a monastery, where monks are trained.',
   100: 'The big step: every axeman becomes a swordsman, every slinger a longbowman and every light rider a mounted swordsman.',
 };
 const isFort = k => k >= K.WALL && k <= K.TOWER;
-const isRider = k => k >= K.RIDER && k <= K.HSWORD, isMan = k => k < 10 || isRider(k), isSoldier = k => k > 1 && isMan(k) && k !== K.FLY, isHelper = k => k === K.DRUM || k === K.FRIAR; // helpers march with the army but strike nobody
+const isRider = k => k >= K.RIDER && k <= K.HSWORD, isMan = k => k < 10 || isRider(k), isSoldier = k => k > 1 && isMan(k) && k !== K.FLY, isHelper = k => k === K.DRUM || k === K.MONK; // helpers march with the army but strike nobody
 const LIFT = 66; // how high a balloon hangs over the ground, in pixels
 // Which side the player leads: 0 the British, 1 the French.
 let me = 0;
@@ -99,7 +100,7 @@ function read() {
   for (const id of sel) if (!ents.has(id) && !resAt.has(id)) sel.delete(id);
   if (info[9] !== resVer) {
     resVer = info[9]; const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); res = []; resAt = new Map();
-    for (let i = 0; i < m; i++) { const o = { id: r[i * 4], kind: r[i * 4 + 1], x: r[i * 4 + 2] + .5, y: r[i * 4 + 3] + .5, v: r[i * 4 + 1] === K.TREE ? treeAt(r[i * 4 + 2], r[i * 4 + 3]) : r[i * 4] * 7 % 18, res: 1, owner: 2, size: 1 }; res.push(o); resAt.set(o.id, o); }
+    for (let i = 0; i < m; i++) { const kind = r[i * 4 + 1] & 255, o = { id: r[i * 4], kind, down: r[i * 4 + 1] >> 8, x: r[i * 4 + 2] + .5, y: r[i * 4 + 3] + .5, v: kind === K.TREE ? treeAt(r[i * 4 + 2], r[i * 4 + 3]) : r[i * 4] * 7 % 18, res: 1, owner: 2, size: 1 }; res.push(o); resAt.set(o.id, o); }
   }
   const s = X.game_shots(H, buf, 6000), q = i32(buf, s * 7); shots = [];
   for (let i = 0; i < s; i++) { const o = i * 7; shots.push([q[o] / 256, q[o + 1] / 256, q[o + 2] / 256, q[o + 3] / 256, q[o + 4], q[o + 5], q[o + 6]]); }
@@ -125,11 +126,15 @@ function events() {
     if (t === 13) { if (near) for (let k = 0; k < 5; k++) fx.push({ t: 'spark', x, y, dx: Math.random() * 18 - 9, up: Math.random() * 14, at: clock + k * 70, life: 900 }); Snd.play('heal', from); }
     if (t === 14) { if (near) fx.push({ t: 'beat', x, y, at: clock, life: 900 }, { t: 'note', x, y, at: clock, life: 1500, v: Math.random() < .5 ? '\u266a' : '\u266b', s: Math.random() * 6.28 }); Snd.drum(from); }
     if (t === 8) Snd.play('chop', from); if (t === 9) Snd.play('pick', from); if (t === 11) Snd.play('hammer', from);
-    if (t === 12) { const v = treeAt(x, y); fx.push({ t: 'fell', v, x, y, at: clock, life: 1500 }, { t: 'stump', v, x, y, at: clock, life: 60000 }); Birds.startle(x, y); Snd.play('fell', from); }
+    if (t === 12) { // 0 felled and gone, 1 felled and left lying, 2 the last of the trunk is used up
+      const v = treeAt(x, y), id = a >> 2, how = a & 3; if (how < 2) { fx.push({ t: 'fell', v, x, y, left: id & 1, at: clock, life: 1500 }); Birds.startle(x, y); Snd.play('fell', from); } if (how === 1) falling.set(id, clock); else { falling.delete(id); fx.push({ t: 'stump', v, x, y, at: clock, life: 60000 }); } }
     if (t === 4 && a === me) { const quiet = alarmAt && clock - alarmAt[3] < 20000; alarmAt = [x, y, clock, quiet ? alarmAt[3] : clock]; if (quiet) continue; say('You are under attack! ' + Menu.label('alarm') + ' takes you there.', 1); Snd.play('alarm'); }
     if (t === 5 && (a & 3) === me) { say(`${NAME[a >> 2]} finished`); Snd.play('built'); }
     if (t === 6 && (a & 3) === me) { Snd.play('ready'); if (a >> 2 === K.FLY) say('Your spy balloon is up! It circles the town, then scouts by itself. Nobody below has any idea what it is.'); }
-    if (t === 7) { say(a !== me ? `The ${NATION[a]} have reached the Second Age` : `Second Age! Your soldiers take up swords and ${me ? 'crossbows' : 'longbows'}.`, a !== me); Snd.play('horn'); }
+    if (t === 7 && a > 3) { say(a - 4 !== me ? `The ${NATION[a - 4]} have reached the Third Age` : 'Third Age! Your villagers can build a monastery, and its monks heal and convert.', a - 4 !== me); Snd.play('horn'); }
+    if (t === 17) { if (near) for (let k = 0; k < 4; k++) fx.push({ t: 'spark', x, y, dx: Math.random() * 20 - 10, up: Math.random() * 18, at: clock + k * 80, life: 1000 }); Snd.play('chant', from); }
+    if (t === 18) { const k = a >> 2, o = a & 3, who = nameOf(k, o).toLowerCase(); if (near) for (let i = 0; i < 16; i++) fx.push({ t: 'spark', x, y, dx: Math.cos(i * .8) * 16, up: Math.random() * 26, at: clock + i * 35, life: 1100 }); say(o === me ? `Your monk has converted a ${NATION[1 - me]} ${who}` : `A ${NATION[1 - me]} monk has converted your ${who}`, o !== me); Snd.play(o === me ? 'heal' : 'no', from); }
+    if (t === 7 && a < 2) { say(a !== me ? `The ${NATION[a]} have reached the Second Age` : `Second Age! Your soldiers take up swords and ${me ? 'crossbows' : 'longbows'}.`, a !== me); Snd.play('horn'); }
     if (t === 16 && (a & 3) === me) { say(`${NAME[a >> 2]} ready. ${BLURB[a >> 2]}`); Snd.play('built'); }
     if (t === 10 && a === me) say('A farm lies fallow: no wood to reseed it', 1);
   }
@@ -243,11 +248,12 @@ const maskG = sheet(), bodyG = sheet(), inkG = sheet(), veilG = sheet(), mask = 
 const AROUND = [[1, 0], [.7, .7], [0, 1], [-.7, .7], [-1, 0], [-.7, -.7], [0, -1], [.7, -.7]];
 const LINE = [['#ff8f7c', '#ffe3d6'], ['#8fbcff', '#e2edff'], ['#ffe9a8', '#fff6d8']]; // British, French, wild: plain, and when selected
 const bob = e => LIFT + Math.sin(clock / 900 + e.id) * 4;
-const spin = e => clock / 700 + e.id * 23; // it turns slowly on its ropes, once in three quarters of a minute
+const spin = e => clock / 350 + e.id * 46; // it turns slowly on its ropes, once in three quarters of a minute
 function drawBalloon(e, x, y) {
   g.save(); g.translate(x, y - bob(e)); g.rotate(Math.sin(clock / 1300 + e.id * 2) * .035); Art.flight(g, Math.min(1, e.owner), spin(e), clock + e.id * 330); g.restore();
 }
-const covers = (t, e) => t === 1 ? e.built && look(e) : t === 5 ? e.s : t === 2 && e.kind === K.TREE && Art.tree(e.v);
+const falling = new Map(), landed = o => clock - (falling.get(o.id) ?? -1e9) > 1050; // felled trees, and when they began to fall
+const covers = (t, e) => t === 1 ? e.built && look(e) : t === 5 ? e.s : t === 2 && e.kind === K.TREE && !e.down && Art.tree(e.v);
 // Gives, for the last thing in front of each hidden unit, the slots to draw once that thing is there.
 let traced = { at: 0, key: '' }; // the outlines are drawn afresh some twenty times a second, as often as anyone moves
 function outlines(items) {
@@ -281,7 +287,7 @@ function glow(t, colour, strong) {
   const d = drawn.find(d => d[2] === t || (d[2].id === t.id && t.id && d[1] < 5 && d[1] !== 3)); if (!d) return; const [, type, e, x0, y0] = d; let s, x = x0, y = y0, flip = false;
   if (type === 0) { if (e.kind === K.FLY) { s = Art.balloon(Math.min(1, e.owner), spin(e)); y -= bob(e); } else { s = unitSprite(e); flip = e.flip; } }
   else if (type === 4) s = deerSprite(e); else if (type === 6) s = e; else if (type === 1) { if (!e.built) return plot(e.x, e.y, e.size, colour); s = look(e); }
-  else if (e.kind === K.TREE) { s = Art.tree(e.v); x += leanOf(e.v); } else s = e.kind === K.GOLD ? Art.gold(e.v) : Art.bush(e.v);
+  else if (e.kind === K.TREE) { s = e.down ? Art.log(e.v, e.down, e.id & 1) : Art.tree(e.v); x += leanOf(e.v); } else s = e.kind === K.GOLD ? Art.gold(e.v) : Art.bush(e.v);
   if (!Art.here(s)) return; const k = Math.min(2.5, 700 / Math.max(s.w, s.h)), w = Math.ceil((s.w + 10) * k), h = Math.ceil((s.h + 10) * k);
   if (glowKey[0] !== s || glowKey[1] !== colour) {
     glowKey = [s, colour]; for (const c of [glowA, glowB]) { c.width = w; c.height = h; } const a = glowA.getContext('2d'), b = glowB.getContext('2d'); a.setTransform(k, 0, 0, k, (s.ox + 5) * k, (s.oy + 5) * k); Art.put(a, s, 0, 0, true); a.setTransform(1, 0, 0, 1, 0, 0);
@@ -418,7 +424,7 @@ function draw(dt) {
   });
   g.globalAlpha = .38;
   for (const o of ground.crags) if (vis(o.X, o.Y) && fogA[(o.y | 0) * N + (o.x | 0)] < .98) { if (!o.cliff || o.s.h < 24) Art.put(g, o.s.shadow, o.X, o.Y); items.push([o.x + o.y, 5, o, o.X, o.Y]); }
-  for (const o of res) { const x = sx(o.x, o.y), y = sy(o.x, o.y); if (!vis(x, y) || fogA[(o.y | 0) * N + (o.x | 0)] >= .98) continue; Art.put(g, (o.kind === K.TREE ? Art.tree(o.v) : o.kind === K.GOLD ? Art.gold(o.v) : Art.bush(o.v)).shadow, x + (o.kind === K.TREE ? leanOf(o.v) : 0), y); items.push([o.x + o.y, 2, o, x, y]); }
+  for (const o of res) { const x = sx(o.x, o.y), y = sy(o.x, o.y); if (!vis(x, y) || fogA[(o.y | 0) * N + (o.x | 0)] >= .98) continue; Art.put(g, (o.kind === K.TREE ? o.down ? landed(o) ? Art.log(o.v, o.down, o.id & 1) : Art.stump(o.v) : Art.tree(o.v) : o.kind === K.GOLD ? Art.gold(o.v) : Art.bush(o.v)).shadow, x + (o.kind === K.TREE ? leanOf(o.v) : 0), y); items.push([o.x + o.y, 2, o, x, y]); }
   g.globalAlpha = 1;
   items.sort((p, q) => p[0] - q[0]);
   drawn = items;
@@ -433,14 +439,13 @@ function draw(dt) {
     else if (t === 2) {
       if (sel.has(e.id)) ring(x, y, 17, teamRing(2));
       if (e.kind === K.TREE) {
-        const tree = Art.tree(e.v), tx = x + leanOf(e.v);
-        Art.put(g, tree, tx, y);
-        if (fells.has(e.id)) { Art.seg(g, [tx - 4, y - 9], [tx + 4, y - 8], '#5c0f16', 4); Art.seg(g, [tx - 4, y - 9.4], [tx + 4, y - 8.4], '#d83a42', 2.6); } // tied with red cloth: to be felled
+        const tx = x + leanOf(e.v); if (e.down) Art.put(g, Art.stump(e.v), tx, y); if (!e.down || landed(e)) Art.put(g, e.down ? Art.log(e.v, e.down, e.id & 1) : Art.tree(e.v), tx, y);
+        if (fells.has(e.id) && !e.down) { Art.seg(g, [tx - 4, y - 9], [tx + 4, y - 8], '#5c0f16', 4); Art.seg(g, [tx - 4, y - 9.4], [tx + 4, y - 8.4], '#d83a42', 2.6); } // tied with red cloth: to be felled
       } else Art.put(g, e.kind === K.GOLD ? Art.gold(e.v) : Art.bush(e.v), x, y);
     }
     else if (e.t === 'rubble') ruin(e, x, y, u);
     else if (e.t === 'puff') { g.globalAlpha = .5 * (1 - u); Art.blob(g, x, y - u * 34, e.r * (1 + u), e.r * (.8 + u), '#a59b88'); g.globalAlpha = 1; }
-    else if (e.t === 'fell') { g.save(); g.translate(x + leanOf(e.v), y); g.rotate(Math.min(1, u * 1.9) ** 2.4 * 1.45 * (e.v % 2 ? 1 : -1)); g.globalAlpha = u > .7 ? (1 - u) / .3 : 1; Art.put(g, Art.tree(e.v), 0, 0); g.restore(); }
+    else if (e.t === 'fell') { g.save(); g.translate(x + leanOf(e.v), y); g.rotate(Math.min(1, u * 1.9) ** 2.4 * 1.45 * (e.left ? -1 : 1)); g.globalAlpha = u > .7 ? (1 - u) / .3 : 1; Art.put(g, Art.tree(e.v), 0, 0); g.restore(); }
     else if (e.t === 'dust') { const q = 1 - (1 - u) ** 2; g.globalAlpha = .62 * Math.min(1, u * 6) * (1 - u); const w = e.r * (1 + q * 1.5), h = e.r * (.75 + q); g.drawImage(Art.haze().c, x + e.vx * q * 1.4 - w, y + e.vy * q * 1.4 - q * 16 - h, w * 2, h * 2); g.globalAlpha = 1; }
     else if (e.t === 'bit') { // up, over, and still where it lands
       const s = (clock - e.at) / 1000, end = (e.up + Math.sqrt(e.up * e.up + 520 * e.from)) / 260, q = Math.min(s, end), h = Math.max(0, e.from + e.up * q - 130 * q * q); g.save(); g.globalAlpha = Math.min(1, (1 - u) * 3); g.translate(x + e.vx * q, y + e.vy * q - h); g.rotate(e.spin * q); g.fillStyle = e.c; g.fillRect(-e.w / 2, -1, e.w, 2); g.restore(); }
@@ -557,7 +562,7 @@ function standing(px, py, onlyBuildings) {
     const [, t, e, x, y] = drawn[i], dx = wx - x, up = y - wy;
     if (t === 1 && !house && onBuilding(e, dx, up, tx, ty)) { if (!small) house = e; }
     if (t !== 2 || onlyBuildings) continue;
-    if (e.kind === K.TREE) { const trunk = dx - leanOf(e.v), h = Art.treeHeight(e.v); if (up <= -7) continue; if (Math.abs(trunk) < 7 && up < h * .5) { house ||= e; } else if (!crown && (Math.abs(trunk) < 9 && up < h * .6 || (trunk / (Art.tree(e.v).w * .42)) ** 2 + ((up / h - .6) / .39) ** 2 < 1)) crown = e; }
+    if (e.kind === K.TREE) { const trunk = dx - leanOf(e.v), h = Art.treeHeight(e.v); if (e.down) { const along = e.id & 1 ? -trunk : trunk; if (along > -9 && along < (e.down > 2 ? 58 : 88) && up > -9 && up < (e.down > 1 ? 14 : 24)) house ||= e; continue; } if (up <= -7) continue; if (Math.abs(trunk) < 7 && up < h * .5) { house ||= e; } else if (!crown && (Math.abs(trunk) < 9 && up < h * .6 || (trunk / (Art.tree(e.v).w * .42)) ** 2 + ((up / h - .6) / .39) ** 2 < 1)) crown = e; }
     else if (!house || house.kind === K.TREE) { const d = Math.max(Math.abs(dx) / 30, Math.abs(up - 8) / 20); if (d < near) { near = d; small = e; } }
   }
   return small || house || crown || list.find(e => e.kind === K.FARM && Math.abs(tx - e.x) < 1.5 && Math.abs(ty - e.y) < 1.5) || null;
@@ -579,11 +584,12 @@ function pick(px, py, onlyBuildings) { // for selecting
 // selected people can fight or gather still counts.
 function aimed(px, py) {
   const m = mine().filter(e => !e.size); if (!m.length) return pick(px, py);
-  const vil = m.some(e => e.kind === 1), near = (touchy ? 24 : 15) / Math.max(.6, cam.z), foe = e => e.owner === 1 - me && !info[29] && m.some(u => canHit(u.kind, e.kind));
+  const vil = m.some(e => e.kind === 1), near = (touchy ? 24 : 15) / Math.max(.6, cam.z), foe = e => e.owner === 1 - me && !info[29] && m.some(u => canHit(u.kind, e.kind) || u.kind === K.MONK && canTurn(e));
   const [a, out] = nearest(px, py, (e, t) => t === 4 || (t === 0 && e.owner !== me)); if (a && out <= 1) return a;
   const s = standing(px, py); if (s && (s.kind !== K.TREE && s.kind !== K.FARM)) return s;
   const [b, off] = nearest(px, py, (e, t) => t === 4 ? vil : t === 0 ? foe(e) : vil && e.kind !== K.TREE); return b && off <= near ? b : s;
 }
+const canTurn = e => isMan(e.kind) && e.kind !== K.MONK && e.kind !== K.FLY; // whom a monk can win over
 const canHit = (k, at) => !isHelper(k) && k !== K.FLY && (at !== K.FLY || STATS[k].range > 0);
 // What the order button would do to this: a pointer, a few words, and a colour.
 const WORK = { [K.TREE]: ['chop', 'Chop this tree', 'chop wood', 'wood'], [K.GOLD]: ['mine', 'Mine this gold', 'mine gold', 'gold'], [K.BUSH]: ['pick', 'Pick these berries', 'pick berries', 'food'], [K.DEER]: ['hunt', 'Hunt this deer', 'hunt', 'food'] };
@@ -594,6 +600,7 @@ function intent(t) {
   if (!units.length) return { act: 'rally', say: w && m.some(e => e.kind === K.TOWN) ? `New villagers ${w[2]} here` : m.some(e => e.kind === K.TOWN) ? 'New people gather here' : 'New soldiers gather here', c: KIND };
   if (w) { if (!vil.length) return { act: 'move', say: name, sub: `Only villagers can ${w[2]}`, c: PLAIN }; X.game_ent(H, t.id, small, STRIDE); const left = i32(small, STRIDE)[14], dead = t.kind === K.DEER && t.hp <= 0; return { act: dead ? 'pick' : w[0], say: dead ? 'Collect the venison' : w[1], sub: left > 0 ? `${left} ${w[3]} left` : '', c: GATHER }; }
   if (t.owner !== me && info[29]) return { act: 'no', say: `The ${NATION[t.owner]} ${low}`, sub: `At peace with the ${NATION[t.owner]}: nobody attacks`, c: PLAIN };
+  const monk = t.owner === 1 - me && canTurn(t) && units.find(u => u.kind === K.MONK); if (monk && !units.some(u => canHit(u.kind, t.kind))) return { act: 'fight', say: `Convert the ${low}`, sub: monk.amount ? `He rests for another ${Math.ceil(monk.amount / 20)} s first` : NATION[t.owner], c: KIND };
   if (t.owner !== me) return units.some(u => canHit(u.kind, t.kind)) ? { act: 'fight', say: `Attack the ${low}`, sub: NATION[t.owner], c: HOSTILE } : { act: 'move', say: name, sub: t.kind === K.FLY ? 'Only archers and slingers can hit a balloon' : units.every(u => u.kind === K.FLY) ? 'Fly over for a look' : 'These people never fight', c: PLAIN };
   const shot = units.some(u => u.kind === K.SLING || u.kind === K.ARCH); if (t.kind === K.TOWER && t.built && shot && !vil.length) { const full = t.carry >= STATS[t.kind].room; return { act: full ? 'move' : 'shelter', say: full ? 'Tower full' : 'Man the tower', sub: `${t.carry} of ${STATS[t.kind].room} inside`, c: full ? PLAIN : KIND }; }
   if ((t.kind === K.WALL || t.kind === K.GATE) && t.built && (t.hp >= t.maxhp || !vil.length)) return units.some(u => isMan(u.kind) && !isRider(u.kind) && u.kind !== K.FLY) ? { act: 'move', say: 'Man the wall', sub: 'They climb the nearest ladder or stairs', c: KIND } : { act: 'move', say: name, sub: 'Horses cannot climb', c: PLAIN };
@@ -646,7 +653,7 @@ function garrison(b) {
   if (result(command(9, 0, 0, b.id, ids))) { marks.push({ x: b.x, y: b.y, at: clock, c: '#ffe07a' }); Snd.play('ok'); }
 }
 const aimAt = (px, py) => { if (aiming === 'garrison') garrison(pick(px, py, true)); else order(...toWorld(px, py), null, true); aiming = false; refresh(); };
-const WHY = { 10: 'That building is full', 1: 'Not enough food', 2: 'Not enough wood', 3: 'Not enough gold', 5: 'Cannot build there', 7: 'The queue is full', 8: 'Build a mill before farming', 11: 'Only two balloons a match, and you have used both', 9: 'Already done', 13: 'One upgrade or age at a time. Villagers can still be trained', 12: 'You are at peace with them. To attack, end it in the menu under Diplomacy' };
+const WHY = { 10: 'That building is full', 1: 'Not enough food', 2: 'Not enough wood', 3: 'Not enough gold', 5: 'Cannot build there', 7: 'The queue is full', 8: 'Build a mill before farming', 11: 'Only two balloons a match, and you have used both', 9: 'Already done', 6: 'That has to wait for a later age', 13: 'One upgrade or age at a time. Villagers can still be trained', 12: 'You are at peace with them. To attack, end it in the menu under Diplomacy' };
 function result(c) { if (c > 0) { say(WHY[c] || 'Not possible', 1); Snd.play('no'); } return c === 0; }
 let planFit = 0, planClear = 0;
 function build() {
@@ -760,7 +767,7 @@ const TOOL = {
 };
 function icon(c, k, o, w, h, look = 0) {
   c.width = w * 2; c.height = h * 2; const q = c.getContext('2d', { willReadFrequently: true }); q.scale(2, 2);
-  if (k === 'attack' || k === K.AGE) { const z = h / 47; q.translate(w / 2 - (k === K.AGE ? 9 : 0), h * .92); q.scale(z, z); Art.put(q, Art.portrait(k === 'attack' ? 3 : 2, o), 0, 0); if (k === K.AGE) Art.put(q, Art.portrait(5, o), 18, 0); return; }
+  if (k === 'attack' || k === K.AGE || k === K.AGE3) { const z = h / 47; q.translate(w / 2 - (k !== 'attack' ? 9 : 0), h * .92); q.scale(z, z); Art.put(q, Art.portrait(k === 'attack' ? 3 : k === K.AGE ? 2 : 7, o), 0, 0); if (k !== 'attack') Art.put(q, Art.portrait(k === K.AGE ? 5 : K.MONK, o), 18, 0); return; }
   if (String(k).startsWith('plan')) { // a small aerial view of the block
     const n = +k.slice(4), p = planOf(n), z = Math.min((w - 6) / (p.w + p.h), (h - 10) / (p.w + p.h) * 2), X0 = w / 2 - (p.w - p.h) * z / 2, Y0 = h * .54 - (p.w + p.h) * z / 4; q.lineJoin = 'round';
     if (n === 1) { const s = Art.house(0, o), k = h / 100; q.translate(w / 2, h * .74); q.scale(k, k); Art.put(q, s, 0, 0); return; }
@@ -780,8 +787,8 @@ function icon(c, k, o, w, h, look = 0) {
   if (k === 'stop') { q.fillStyle = '#c94a35'; q.beginPath(); for (let i = 0; i < 8; i++) q.lineTo(w / 2 + Math.cos((i + .5) * .7854) * h * .34, h / 2 + Math.sin((i + .5) * .7854) * h * .34); q.fill(); return; }
   if (k === K.FLY) { const z = h / 168; q.translate(w / 2, h * .93); q.scale(z, z); Art.flight(q, o, 3, 0); return; }
   const big = !isMan(k), s = k === K.FARM ? Art.farm(4) : k === K.TREE ? Art.tree(look) : k === K.GOLD ? Art.gold(0) : k === K.BUSH ? Art.bush(0) : k === K.DEER ? Art.deer(look % 5 < 2, 0, 0, 1) : isHome(k) ? Art.house(k === K.HOUSE ? 0 : shape(k), o) : big ? Art.building(k, o) : Art.portrait(k, o, look);
-  const n = big && (k < 20 || isFort(k) || isHome(k)) ? STATS[k].size : 0;
-  const top = k === K.FARM ? 61 : n ? Art.HEIGHT[k] : k === K.TREE ? Art.treeHeight(look) : k === K.DEER ? 44 : isRider(k) ? k === K.RIDER ? 72 : 62 : k >= 21 ? 26 : k >= 10 ? 35 : k === K.ARCH || k === K.FRIAR ? 42 : k === K.KNIGHT ? 44 : k === K.DRUM ? 47 : 39;
+  const n = big && (k < 20 || isFort(k) || isHome(k) || k === K.ABBEY) ? STATS[k].size : 0;
+  const top = k === K.FARM ? 61 : n ? Art.HEIGHT[k] : k === K.TREE ? Art.treeHeight(look) : k === K.DEER ? 44 : isRider(k) ? k === K.RIDER ? 72 : 62 : k >= 21 ? 26 : k >= 10 ? 35 : k === K.ARCH || k === K.MONK ? 42 : k === K.KNIGHT ? 44 : k === K.DRUM ? 47 : 39;
   const bottom = n ? n * 16 : isRider(k) ? 13 : 6;
   const width = n ? n * 61 : k === K.TREE ? 88 : k === K.DEER ? 58 : k === K.GOLD || k === K.BUSH ? 60 : isRider(k) ? 56 : 40;
   const z = Math.min(h / (top + bottom + 4), w / width);
@@ -807,20 +814,22 @@ function setCommands() {
     if (info[24]) put('Q', K.STABLE, 'Stable', start(K.STABLE)); else put('Q', K.TOWN, 'Town', start(K.TOWN));
     [[K.HOUSE, 'W', 'House'], [K.LUMBER, 'E', 'Lumber'], [K.MILL, 'R', 'Mill'], [K.MINE, 'A', 'Mining'], [K.FARM, 'S', 'Farm'], [K.BARR, 'D', 'Barracks'], [K.RANGE, 'F', 'Range']].forEach(([k, key, l]) => put(key, k, l, start(k)));
     if (info[24]) put('T', 'walls', 'Walls', () => { forting = true; placing = 0; refresh(); });
+    if (info[24] && info[6] > 1) put('Y', K.ABBEY, 'Monastery', start(K.ABBEY));
     if (info[24]) put('G', 'garrison', 'Garrison', () => { aiming = 'garrison'; placing = 0; refresh(); });
   } else if (m.some(e => e.kind === K.WALL)) {
     if (m.some(e => e.kind === K.WALL && !e.ladder && !isRound(e))) put('Q', 'ladder', 'Ladder', () => { if (result(command(19, 0, 0, 0, m.filter(e => e.kind === K.WALL && !isRound(e)).map(e => e.id)))) Snd.play('hammer'); after(); });
   } else if (army) {
     put('Q', 'attack', 'Attack', () => { aiming = 'attack'; placing = 0; refresh(); }); put('W', 'stop', 'Stop', () => command(3, 0, 0, 0, m.map(e => e.id)));
-  } else if (has(K.TOWN)) { put('Q', K.VIL, 'Villager', train(K.TOWN, K.VIL)); if (!info[6] && !info[15]) put('W', K.AGE, 'Second Age', train(K.TOWN, K.AGE)); if (info[28] > 0) put('E', K.FLY, `Balloon (${info[28]})`, train(K.TOWN, K.FLY)); put('R', K.FRIAR, 'Friar', train(K.TOWN, K.FRIAR)); [[K.AXES, 'A', 'Axes'], [K.SICKLES, 'S', 'Sickles'], [K.PICKS, 'D', 'Picks'], [K.BARROW, 'F', 'Barrow']].forEach(([k, key, l], i) => { if (!(info[37] >> i & 1) && info[38] !== k) put(key, k, l, train(K.TOWN, k)); }); }
+  } else if (has(K.TOWN)) { put('Q', K.VIL, 'Villager', train(K.TOWN, K.VIL)); if (info[6] < 2 && !info[15]) { const k = info[6] ? K.AGE3 : K.AGE; put('W', k, NAME[k], train(K.TOWN, k)); } if (info[28] > 0) put('E', K.FLY, `Balloon (${info[28]})`, train(K.TOWN, K.FLY)); [[K.AXES, 'A', 'Axes'], [K.SICKLES, 'S', 'Sickles'], [K.PICKS, 'D', 'Picks'], [K.BARROW, 'F', 'Barrow']].forEach(([k, key, l], i) => { if (!(info[37] >> i & 1) && info[38] !== k) put(key, k, l, train(K.TOWN, k)); }); }
   else if (has(K.BARR)) { const k = info[6] ? K.SWORD : K.AXE; put('Q', k, NAME[k], train(K.BARR, k)); if (info[6]) put('W', K.KNIGHT, 'Knight', train(K.BARR, K.KNIGHT)); put('E', K.DRUM, 'Drummer', train(K.BARR, K.DRUM)); }
   else if (has(K.RANGE)) { const k = info[6] ? K.ARCH : K.SLING; put('Q', k, info[6] ? me ? 'Crossbow' : 'Longbow' : NAME[k], train(K.RANGE, k)); }
   else if (has(K.STABLE)) { if (info[6]) { put('Q', K.HSWORD, 'Swordsman', train(K.STABLE, K.HSWORD)); put('W', K.HARCH, 'Archer', train(K.STABLE, K.HARCH)); } else put('Q', K.RIDER, 'Light Rider', train(K.STABLE, K.RIDER)); }
+  else if (has(K.ABBEY)) put('Q', K.MONK, 'Monk', train(K.ABBEY, K.MONK));
   if (!vil && !army && m.some(e => e.size && e.built && e.carry)) put('G', 'release', 'Send out', () => { command(10, 0, 0, 0, m.map(e => e.id)); Snd.play('ok'); after(); });
   commands = C;
   const key = C.map(c => c.k + c.label).join();
   if (key !== shownKey) {
-    shownKey = key; $('tip').hidden = true; $('cmds').classList.toggle('five', C.length > 8); $('cmds').replaceChildren(...[...C, ...Array(Math.max(0, 8 - C.length))].map((c, i) => {
+    shownKey = key; $('tip').hidden = true; $('cmds').classList.toggle('five', C.length > 8); $('cmds').classList.toggle('six', C.length > 10); $('cmds').replaceChildren(...[...C, ...Array(Math.max(0, 8 - C.length))].map((c, i) => {
       if (!c) { const d = document.createElement('div'); d.className = 'slot'; return d; }
       const b = document.createElement('button'), cn = document.createElement('canvas'), kb = document.createElement('b'), l = document.createElement('i'); b.className = 'cmd bevel'; b.dataset.i = i; icon(cn, c.k, me, 70, 54); kb.textContent = c.key; l.textContent = c.label; b.append(cn, kb, l); b.setAttribute('aria-label', c.label);
       b.onclick = () => { commands[i].run(); b.blur(); }; b.onpointerenter = e => { if (e.pointerType !== 'touch') tip(c); }; b.onpointerleave = () => $('tip').hidden = true; return b;
@@ -865,8 +874,8 @@ function infoPanel() {
   if (e.res || e.kind === K.DEER) { const ok = X.game_ent(H, e.id, small, STRIDE), a = ok ? i32(small, STRIDE)[14] : 0; line = `${a} ${e.kind === K.TREE ? 'wood' : e.kind === K.GOLD ? 'gold' : 'food'} left`; }
   else if (e.size) line = !e.built ? `Under construction, ${e.prog / 10 | 0}%` : e.kind === K.FARM ? `${e.amount} food until reseeding` : fr ? NATION[e.owner] : e.q ? '' : blurb(e.kind);
   if (e.size && !fr && e.built && st.room) chips = [['room', `${e.carry}/${st.room}`, 'Villagers inside']];
-  if (!e.size && !e.res && e.kind !== K.DEER) { let job; const w = stat(e.kind, e.owner); job = ['Idle', 'On the move', 'Fighting', ['Gathering food', 'Chopping wood', 'Mining gold'][e.ck], 'Carrying goods home', 'Building', 'Running for shelter', 'Clearing trees'][e.st]; if (e.kind === K.DRUM && e.cd) job = 'Drumming'; if (e.kind === K.FRIAR && e.cd) job = 'Healing'; if (e.kind === K.FLY) job = e.st ? 'Drifting more or less where you asked' : 'Scouting'; line = fr ? NATION[e.owner] : job; chips = [e.kind === 1 ? e.fork ? ['fork', w.atk + 2, 'Attack with a pitchfork'] : ['dagger', w.atk, 'Attack with a dagger'] : ['atk', w.atk, 'Attack'], ['melee', w.melee, 'Armour against blades'], ['pierce', w.pierce, 'Armour against arrows and stones']]; if (isHelper(e.kind)) chips.shift(); if (w.range) chips.push(['range', w.range, 'Range']); if (e.carry) chips.push([['food', 'wood', 'gold'][e.ck], e.carry, 'Carrying']); }
-  const qn = e.size && !fr ? X.game_queue(H, e.id, small, 11) : 0, q = [...i32(small, qn)], ages = q[qn - 1] >= K.AGE; if (qn) line = [ages && (q[qn - 1] === K.AGE ? 'Advancing to the Second Age' : 'Working on ' + NAME[q[qn - 1]].toLowerCase()), q[0] < K.AGE && `${ages ? 'training' : 'Training'} ${nameOf(q[0]).toLowerCase()}`].filter(Boolean).join(' and ');
+  if (!e.size && !e.res && e.kind !== K.DEER) { let job; const w = stat(e.kind, e.owner); job = ['Idle', 'On the move', 'Fighting', ['Gathering food', 'Chopping wood', 'Mining gold'][e.ck], 'Carrying goods home', 'Building', 'Running for shelter', 'Clearing trees'][e.st]; if (e.kind === K.DRUM && e.cd) job = 'Drumming'; if (e.kind === K.MONK) job = e.st === 2 ? e.amount ? 'Resting before he preaches again' : 'Converting' : e.cd ? 'Healing' : e.amount && !e.st ? `Can convert again in ${Math.ceil(e.amount / 20)} s` : job; if (e.kind === K.FLY) job = e.st ? 'Drifting more or less where you asked' : 'Scouting'; line = fr ? NATION[e.owner] : job; chips = [e.kind === 1 ? e.fork ? ['fork', w.atk + 2, 'Attack with a pitchfork'] : ['dagger', w.atk, 'Attack with a dagger'] : ['atk', w.atk, 'Attack'], ['melee', w.melee, 'Armour against blades'], ['pierce', w.pierce, 'Armour against arrows and stones']]; if (isHelper(e.kind)) chips.shift(); if (w.range) chips.push(['range', w.range, 'Range']); if (e.carry) chips.push([['food', 'wood', 'gold'][e.ck], e.carry, 'Carrying']); }
+  const qn = e.size && !fr ? X.game_queue(H, e.id, small, 11) : 0, q = [...i32(small, qn)], ages = q[qn - 1] >= K.AGE; if (qn) line = [ages && (q[qn - 1] === K.AGE || q[qn - 1] === K.AGE3 ? 'Advancing to the ' + NAME[q[qn - 1]] : 'Working on ' + NAME[q[qn - 1]].toLowerCase()), q[0] < K.AGE && `${ages ? 'training' : 'Training'} ${nameOf(q[0]).toLowerCase()}`].filter(Boolean).join(' and ');
   const k = [e.id, e.kind, e.built, line, q, chips].join('|');
   if (k !== whoKey) {
     whoKey = k; icon(f, e.kind, Math.min(1, e.owner), 104, 104, e.kind === K.TREE ? e.v : e.kind === K.DEER ? e.id : lookOf(e.id)); film = filmOf(e); f.nextElementSibling.style.display = film ? '' : 'none'; crest(e.owner); who.innerHTML = '<h2></h2><p></p><div id="stats"></div><div id="queue"></div>'; $('stats').append(...chips.map(c => chip(...c))); who.children[0].textContent = nameOf(e.kind, e.owner); who.children[1].textContent = line;
@@ -876,14 +885,15 @@ function infoPanel() {
   for (const s of who.querySelectorAll('s')) s.style.width = (s.className === 'era' ? e.era : e.prog || 0) / 10 + '%';
 }
 let goalText = '', film = '';
-const FILMED = { [K.TOWN]: 'town', [K.MILL]: 'mill', [K.LUMBER]: 'lumber', [K.MINE]: 'mine', [K.BARR]: 'barr', [K.RANGE]: 'range', [K.STABLE]: 'stable', [K.WALL]: 'wall', [K.GATE]: 'gatex', [K.TOWER]: 'tower' };
+const FILMED = { [K.TOWN]: 'town', [K.MILL]: 'mill', [K.LUMBER]: 'lumber', [K.MINE]: 'mine', [K.BARR]: 'barr', [K.RANGE]: 'range', [K.STABLE]: 'stable', [K.ABBEY]: 'monast', [K.WALL]: 'wall', [K.GATE]: 'gatex', [K.TOWER]: 'tower' };
 // The film that shows this very thing on the turntable.
 const filmOf = e => { const c = e.owner === 1 ? 'f' : 'b', look = lookOf(e.id); return e.kind === 1 ? 'v' + (c === 'f' ? 4 + look % 4 : look % 6) + c : e.kind === K.FLY ? '' : isMan(e.kind) ? 's' + e.kind + c : e.kind === K.TREE ? 'tree' + (e.v / 3 | 0) : e.kind === K.GOLD ? 'gold' : e.kind === K.BUSH ? 'bush' : e.kind === K.DEER ? e.id % 5 < 2 ? 'stag' : 'doe' : e.kind === K.FARM ? 'farm' : isHome(e.kind) ? (e.kind === K.CHAPEL ? 'chapel' : e.kind === K.SCHOOL ? 'school' : 'h' + (e.kind === K.FLATS ? 6 : shape(e.kind, e.x | 0, e.y | 0))) + c : FILMED[e.kind] ? FILMED[e.kind] + c : ''; };
+const AGES = ['First Age', 'Second Age', 'Third Age'];
 const badge = (id, n) => { $(id).classList.toggle('off', !n); $(id).querySelector('em').textContent = n; };
 function hud() {
   const key = ` (${Menu.label('bell')})`; treaty();
   $('food').textContent = info[1]; $('wood').textContent = info[2]; $('gold').textContent = info[3]; $('pop').textContent = info[5] ? `${info[4]}/${info[5]}` : info[4]; $('popbox').classList.toggle('low', info[5] > 0 && info[4] >= info[5]);
-  $('agename').textContent = info[6] ? 'Second Age' : info[15] ? 'Advancing…' : 'First Age'; badge('idle', info[8]); badge('touch', info[14]); $('gotown').classList.toggle('off', !info[24]); $('bell').classList.toggle('off', !info[24]); $('bell').classList.toggle('rung', !!info[25]); $('bell').title = info[25] ? 'Send everyone back to work' + key : 'Ring the town bell: every villager runs for shelter' + key; $('ageback').style.width = $('age').offsetWidth + 8 + 'px';
+  $('agename').textContent = info[15] ? 'Advancing…' : AGES[info[6]]; const sec = info[0] / 20 | 0, two = n => String(n).padStart(2, '0'); $('clock').textContent = sec < 3600 ? `${sec / 60 | 0}:${two(sec % 60)}` : `${sec / 3600 | 0}:${two((sec / 60 | 0) % 60)}:${two(sec % 60)}`; badge('idle', info[8]); badge('touch', info[14]); $('gotown').classList.toggle('off', !info[24]); $('bell').classList.toggle('off', !info[24]); $('bell').classList.toggle('rung', !!info[25]); $('bell').title = info[25] ? 'Send everyone back to work' + key : 'Ring the town bell: every villager runs for shelter' + key; $('ageback').style.width = $('age').offsetWidth + 8 + 'px';
   if (over) { $('goal').hidden = true; return; }
   const have = k => list.some(e => e.kind === k && e.owner === me), t = placing === K.HOUSE ? (planN > 1 ? `${planN} × ${planN} block: ${planFit} of ${planN * planN} houses fit here.${planClear ? ` Yellow ones need trees cleared first.` : ''}${planFit < planN * planN ? ' Red spots are left out.' : ''}${spots.length ? ' Delete clears a marked block.' : ''}` : touchy ? 'Tap to build one house, or pick a block size below' : 'Click to build one house, drag to lay rows of them, or pick a block size below') : placing ? (touchy ? 'Tap where to build' : `Click where to build the ${NAME[placing].toLowerCase()}. Right-click cancels.`) : aiming === 'garrison' ? 'Choose a Town Centre, Barracks, Archery Range or Stable to garrison' : aiming ? 'Choose where to attack' : !info[24] ? 'Select your villagers and build a Town Centre' : !have(K.TOWN) || !list.find(e => e.kind === K.TOWN && e.owner === me).built ? '' : info[17] < 1 && info[0] < 3000 ? 'Send villagers to berries, deer and trees, and your slinger out to scout' : info[4] >= info[5] && info[5] < 100 ? 'No room for more people: build a house' : '';
   if (t !== goalText) { goalText = t; $('goal').textContent = t; $('goal').hidden = !t; }
@@ -908,18 +918,18 @@ function treaty() {
 // old: a saved battle to take up. Its memory goes back exactly as it was, so the simulation notices nothing.
 function fresh(auto, again, old) {
   boot(); if (old) { const more = old.mem.byteLength - X.memory.buffer.byteLength; if (more > 0) X.memory.grow(more / 65536); new Uint8Array(X.memory.buffer).set(new Uint8Array(old.mem)); ({ H, buf, small, mapBuf, idBuf, seed } = old); }
-  else { if (!again) seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me, land); } terms = old ? old.terms : 0; warned = false; STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 24, 25, 26, 27, 28, 29, 30, 31, 100, 101, 102, 103, 104]) STATS[k] = stat(k, me);
+  else { if (!again) seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me, land); } terms = old ? old.terms : 0; warned = false; STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 24, 25, 26, 27, 28, 29, 30, 31, 32, 105, 100, 101, 102, 103, 104]) STATS[k] = stat(k, me);
   X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); X.game_map(H, 2, mapBuf, (N + 1) * (N + 1)); const rise = new Uint8Array(X.memory.buffer, mapBuf, (N + 1) * (N + 1)).slice(), woods = old ? old.timber : new Uint8Array(N * N), hills = []; timber = woods;
-  if (!old) { const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); for (let i = 0; i < m; i++) if (r[i * 4 + 1] === K.TREE) woods[r[i * 4 + 3] * N + r[i * 4 + 2]] = 1; }
+  if (!old) { const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); for (let i = 0; i < m; i++) if ((r[i * 4 + 1] & 255) === K.TREE) woods[r[i * 4 + 3] * N + r[i * 4 + 2]] = 1; }
   if (ground && ground.drop) ground.drop(); ground = Ground.make(terrain, rise, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (rise[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills); Pets.clear(); Snd.calm(); wildAt = null;
   glints = []; for (let i = 0; i < N * N; i++) if (terrain[i] === 4 && i % 3 === 0 || terrain[i] === 7) glints.push([i % N + .5, (i / N | 0) + .5, i * 1.7]);
-  ents = new Map(); resVer = -1; roadKey = ''; streets = { lanes: [], roads: [] }; sel.clear(); rallies.clear(); groups = {}; fx = []; alarmAt = null; placing = 0; aiming = false; over = asking = asked = false; $('yield').hidden = true; acc = 0; fogA.fill(1); shownKey = whoKey = goalText = '';
+  ents = new Map(); resVer = -1; falling.clear(); roadKey = ''; streets = { lanes: [], roads: [] }; sel.clear(); rallies.clear(); groups = {}; fx = []; alarmAt = null; placing = 0; aiming = false; over = asking = asked = false; $('yield').hidden = true; acc = 0; fogA.fill(1); shownKey = whoKey = goalText = '';
   for (const [id, k] of [['gotown', K.TOWN], ['idle', K.VIL], ['touch', K.SWORD]]) icon($(id).querySelector('canvas'), k, me, 34, 34);
 }
 const home = () => me ? [N - HOME, HOME + .6] : [HOME, N - HOME + .6];
 function begin(side, again, old) {
   me = side; Snd.start(); fresh(false, again, old); document.querySelectorAll('#age .arm').forEach(c => arms(c, me)); playing = true; pause(false); $('start').hidden = $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = '';
-  read(); resize(); cam.z = W < 760 ? .95 : 1.25; lookAt(...home()); choose(list.filter(e => e.kind === 1 && e.owner === me).map(e => e.id)); if (old) { cam = { ...old.cam }; groups = old.groups; rallies.clear(); for (const [k, v] of old.rallies) rallies.set(k, v); choose([]); clampCam(); } cv.focus();
+  read(); resize(); cam.z = W < 760 ? .95 : 1.25; lookAt(...home()); choose(list.filter(e => e.kind === 1 && e.owner === me).map(e => e.id)); Menu.began(); if (old) { cam = { ...old.cam }; groups = old.groups; rallies.clear(); for (const [k, v] of old.rallies) rallies.set(k, v); choose([]); clampCam(); } cv.focus();
 }
 // Nearly everything is lost: offer a way out, once. It comes back only if the town recovers and falls again.
 function ask() { asking = asked = true; placing = 0; aiming = false; drag = null; for (const k in keys) keys[k] = false; Snd.play('alarm'); $('yield').hidden = false; $('fighton').focus(); }
@@ -927,7 +937,7 @@ function answer(quit) { if (!asking) return; asking = false; $('yield').hidden =
 $('fighton').onclick = () => answer(false); $('forfeit').onclick = () => answer(true);
 addEventListener('keydown', e => { if (!asking) return; e.stopImmediatePropagation(); if (e.key === 'Escape') answer(false); else if (e.key === 'Tab') { e.preventDefault(); $(document.activeElement === $('fighton') ? 'forfeit' : 'fighton').focus(); } }, true);
 function finish() {
-  over = true; const win = info[7] === me + 1, foe = NATION[1 - me], m = info[0] / 1200; Snd.play(win ? 'win' : 'lose'); $('endh').textContent = win ? 'Victory' : 'Defeat'; $('endp').textContent = win ? info[26] ? `The ${foe} surrendered after ${m.toFixed(0)} minutes.` : `The last ${foe} building fell after ${m.toFixed(0)} minutes.` : info[26] ? `You yielded after ${m.toFixed(0)} minutes.` : `Your town lasted ${m.toFixed(0)} minutes.`; arms($('endarm'), win ? me : 1 - me);
+  over = true; Menu.ended(); const win = info[7] === me + 1, foe = NATION[1 - me], m = info[0] / 1200; Snd.play(win ? 'win' : 'lose'); $('endh').textContent = win ? 'Victory' : 'Defeat'; $('endp').textContent = win ? info[26] ? `The ${foe} surrendered after ${m.toFixed(0)} minutes.` : `The last ${foe} building fell after ${m.toFixed(0)} minutes.` : info[26] ? `You yielded after ${m.toFixed(0)} minutes.` : `Your town lasted ${m.toFixed(0)} minutes.`; arms($('endarm'), win ? me : 1 - me);
   $('tally').innerHTML = '<tr><th></th><th>' + NATION[me] + '</th><th>' + foe + '</th></tr>' + [['Enemies killed', info[11], info[12]], ['Buildings razed', info[16], info[19]], ['People trained', info[17], info[20]], ['Resources gathered', info[18], info[21]]].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
   setTimeout(() => { $('end').hidden = false; $('again').focus(); }, 1600);
 }

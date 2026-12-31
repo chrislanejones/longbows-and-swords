@@ -887,13 +887,13 @@ test "a knight beats a swordsman, waits for the second age, and comes from the b
     assert g.enqueue(b, KNIGHT) == 0
 }
 
-test "a friar heals friends but never foes, and nobody past full health" {
+test "a monk heals friends but never foes, and nobody past full health" {
     let (g, _) = workshop(5)
-    let _ = g.spawn(FRIAR, BRITISH, 40.0, 40.0)
+    let _ = g.spawn(MONK, BRITISH, 40.0, 40.0)
     let a = g.spawn(VILLAGER, BRITISH, 41.0, 40.0)
     let far = g.spawn(VILLAGER, BRITISH, 40.0, 50.0)
     let near = g.spawn(VILLAGER, BRITISH, 40.0, 34.5)
-    let foe = g.spawn(VILLAGER, FRENCH, 40.0, 41.0)
+    let foe = g.spawn(MONK, FRENCH, 40.0, 41.0)
     g.ents[a].hp = 5
     g.ents[far].hp = 5
     g.ents[near].hp = 5
@@ -904,6 +904,64 @@ test "a friar heals friends but never foes, and nobody past full health" {
     for _i in 0..400 { g.step() }
     assert g.ents[near].hp == g.ents[near].maxhp
     assert g.ents[far].hp == 5 && g.ents[foe].hp == 5
+}
+
+test "a monk converts an enemy who comes close, then has to rest" {
+    let (g, _) = workshop(5)
+    let m = g.spawn(MONK, BRITISH, 40.0, 40.0)
+    let a = g.spawn(VILLAGER, FRENCH, 42.0, 40.0)
+    let b = g.spawn(VILLAGER, FRENCH, 43.0, 41.0)
+    for _i in 0..PREACH + 20 { g.step() }
+    assert g.ents[a].owner == BRITISH && g.ents[b].owner == FRENCH
+    assert g.ents[m].rest > REST - 40
+    for _i in 0..REST / 2 { g.step() }
+    assert g.ents[b].owner == FRENCH
+    for _i in 0..REST { g.step() }
+    assert g.ents[b].owner == BRITISH && g.ents[b].alive
+}
+
+test "a monk sent after a soldier walks up and wins him over, but never a building, a monk or someone on a wall" {
+    let (g, town) = workshop(5)
+    let m = g.spawn(MONK, BRITISH, 40.5, 40.5)
+    let s = g.spawn(AXEMAN, FRENCH, 50.5, 40.5)
+    let other = g.spawn(MONK, FRENCH, 60.5, 60.5)
+    g.players[0].feudal = true
+    g.order_convert(m, s)
+    for _i in 0..500 { g.step() }
+    // He joins an army of the Second Age, and takes up its sword.
+    assert g.ents[s].owner == BRITISH && g.ents[s].kind == SWORDSMAN && g.ents[s].alive
+    assert !g.open_to(BRITISH, other) && !g.open_to(FRENCH, town) && !g.open_to(BRITISH, s)
+    let v = g.spawn(VILLAGER, FRENCH, 70.0, 70.0)
+    assert g.open_to(BRITISH, v)
+    g.ents[v].up = true
+    assert !g.open_to(BRITISH, v)
+}
+
+test "monks come from the monastery alone, and that waits for the Third Age" {
+    let g = field()
+    let town = g.place(TOWN, BRITISH, 30, 30)
+    let v = g.spawn(VILLAGER, BRITISH, 40.5, 40.5)
+    let _ = g.place(HOUSE, BRITISH, 60, 60)
+    g.players[0].food = 3000
+    g.players[0].wood = 3000
+    g.players[0].gold = 3000
+    assert g.enqueue(town, MONK) == 5
+    assert g.enqueue(town, THIRD_AGE) == 6
+    g.reach_second_age(BRITISH)
+    assert g.command(4, MONASTERY.to_i32(), 44, 44, [v.to_u32()]) == 6
+    assert g.enqueue(town, THIRD_AGE) == 0
+    assert g.enqueue(town, PICKS) == 13
+    for _i in 0..stats(THIRD_AGE).time + 5 { g.step() }
+    assert g.players[0].third
+    assert g.enqueue(town, THIRD_AGE) == 9
+    assert g.command(4, MONASTERY.to_i32(), 44, 44, [v.to_u32()]) == 0
+    for _i in 0..stats(MONASTERY).time * 2 { g.step() }
+    let m = g.first(BRITISH, MONASTERY)
+    assert m != 0
+    assert g.ents[m].built
+    assert g.enqueue(m, MONK) == 0
+    for _i in 0..stats(MONK).time + 10 { g.step() }
+    assert g.count(BRITISH, MONK, true) == 1
 }
 
 /// Damage two swordsmen do to a barracks in half a minute, with or without a drummer beside them.
@@ -957,11 +1015,13 @@ test "a truce stops the fighting, holds five minutes, and then it is war again" 
     assert hurt < g.ents[a].maxhp + g.ents[b].maxhp
     assert g.command(15, TRUCE, 0, 0, []) == 0
     for _i in 0..TRUCE_TIME - 10 { g.step() }
-    assert g.stance == TRUCE && g.ents[a].hp + g.ents[b].hp == hurt
+    assert g.stance == TRUCE
+    assert g.ents[a].hp + g.ents[b].hp == hurt
     // Nobody can be told to break it by accident.
     assert g.command(1, 0, 0, b.to_i32(), [a.to_u32()]) == 12
     for _i in 0..400 { g.step() }
-    assert g.stance == WAR && g.ents[a].hp + g.ents[b].hp < hurt
+    assert g.stance == WAR
+    assert g.ents[a].hp + g.ents[b].hp < hurt
 }
 
 test "a stronger rival refuses until gifts win them over, and does not forget a broken word" {
@@ -970,7 +1030,8 @@ test "a stronger rival refuses until gifts win them over, and does not forget a 
     assert g.command(15, TRUCE, 0, 0, []) == 13
     g.players[0].gold = 1000
     for _i in 0..2 { assert g.command(17, 2, 0, 0, []) == 0 }
-    assert g.players[0].gold == 800 && g.command(15, FRIENDS, 0, 0, []) == 13
+    assert g.players[0].gold == 800
+    assert g.command(15, FRIENDS, 0, 0, []) == 13
     assert g.command(15, TRUCE, 0, 0, []) == 0
     for _i in 0..3 { assert g.command(17, 2, 0, 0, []) == 0 }
     assert g.command(15, FRIENDS, 0, 0, []) == 0
@@ -988,7 +1049,10 @@ test "trade needs peace, moves goods both ways and pays friends better" {
     assert g.command(16, 1, 2, 1, []) == 15
     assert g.command(15, TRUCE, 0, 0, []) == 0
     assert g.command(16, 1, 2, 2, []) == 0
-    assert g.players[0].wood == 300 && g.players[0].gold == 120 && g.players[1].wood == 200 && g.players[1].gold == 80
+    assert g.players[0].wood == 300
+    assert g.players[0].gold == 120
+    assert g.players[1].wood == 200
+    assert g.players[1].gold == 80
     assert g.command(16, 1, 2, 1, []) == 14
     assert g.command(16, 1, 2, 4, []) == 2
     g.goodwill = 60
@@ -1012,7 +1076,10 @@ test "a new balloon circles its own Town Centre before it goes scouting" {
             round[(if e.x > c.x { 1u64 } else { 0u64 }) + (if e.y > c.y { 2u64 } else { 0u64 })] = true
         }
     }
-    assert round[0] && round[1] && round[2] && round[3]
+    assert round[0]
+    assert round[1]
+    assert round[2]
+    assert round[3]
     let far: f32 = 0.0
     for _i in 0..900 {
         g.step()
@@ -1032,15 +1099,21 @@ test "each age rides out from the stable, and the light rider takes up the sword
     g.players[0].gold = 2000
     let s = g.place(STABLE, BRITISH, 22, 54)
     let r = g.place(RANGE, BRITISH, 28, 54)
-    assert g.enqueue(town, RIDER) == 5 && g.enqueue(r, HORSE_ARCHER) == 5 && g.enqueue(s, ARCHER) == 5
-    assert g.enqueue(s, HORSEMAN) == 6 && g.enqueue(s, HORSE_ARCHER) == 6
+    assert g.enqueue(town, RIDER) == 5
+    assert g.enqueue(r, HORSE_ARCHER) == 5
+    assert g.enqueue(s, ARCHER) == 5
+    assert g.enqueue(s, HORSEMAN) == 6
+    assert g.enqueue(s, HORSE_ARCHER) == 6
     assert g.enqueue(s, RIDER) == 0
     let a = g.spawn(RIDER, BRITISH, 40.0, 40.0)
     g.ents[a].hp -= 10
     g.reach_second_age(BRITISH)
-    assert g.ents[a].kind == HORSEMAN && g.ents[a].hp == g.ents[a].maxhp - 10 && g.queues[s][0] == HORSEMAN
+    assert g.ents[a].kind == HORSEMAN
+    assert g.ents[a].hp == g.ents[a].maxhp - 10
+    assert g.queues[s][0] == HORSEMAN
     assert g.enqueue(s, RIDER) == 9
-    assert g.enqueue(s, HORSE_ARCHER) == 0 && g.enqueue(s, HORSEMAN) == 0
+    assert g.enqueue(s, HORSE_ARCHER) == 0
+    assert g.enqueue(s, HORSEMAN) == 0
 }
 
 test "a rider leaves everyone on foot behind" {
@@ -1096,16 +1169,23 @@ test "archers climb a ladder, walk along the wall and shoot further from it" {
         g.step()
         if g.ents[a].up && tile(g.ents[a].x) < 40 { low = true }
     }
-    assert low && g.ents[a].up && tile(g.ents[a].x) == 46 && tile(g.ents[a].y) == 40
+    assert low
+    assert g.ents[a].up
+    assert tile(g.ents[a].x) == 46
+    assert tile(g.ents[a].y) == 40
     // A swordsman below cannot touch him, and is shot from further off than on the ground.
     let foe = g.spawn(SWORDSMAN, FRENCH, 46.5, 40.5 - reach_of(ARCHER, BRITISH) - 0.8)
-    assert !g.touches(foe, a) && g.touches(a, foe)
+    assert !g.touches(foe, a)
+    assert g.touches(a, foe)
     for _i in 0..60 { g.step() }
-    assert g.ents[foe].hp < g.ents[foe].maxhp && g.ents[a].up && g.ents[a].hp == g.ents[a].maxhp
+    assert g.ents[foe].hp < g.ents[foe].maxhp
+    assert g.ents[a].up
+    assert g.ents[a].hp == g.ents[a].maxhp
     // Down again on the far side.
     g.order_move(a, 45.5, 43.5)
     for _i in 0..500 { g.step() }
-    assert !g.ents[a].up && dist(g.ents[a].x, g.ents[a].y, 45.5, 43.5) < 1.0
+    assert !g.ents[a].up
+    assert dist(g.ents[a].x, g.ents[a].y, 45.5, 43.5) < 1.0
 }
 
 test "whoever stands on a wall comes down with it" {
@@ -1115,7 +1195,9 @@ test "whoever stands on a wall comes down with it" {
     g.ents[a].up = true
     g.ents[a].gtop = true
     g.kill(g.occ[at(42, 40)].to_u64())
-    assert !g.ents[a].up && g.alive(a) && g.ents[a].hp == g.ents[a].maxhp - WALL_FALL
+    assert !g.ents[a].up
+    assert g.alive(a)
+    assert g.ents[a].hp == g.ents[a].maxhp - WALL_FALL
     let r = g.spawn(HORSEMAN, BRITISH, 40.5, 43.5)
     g.order_post(r, 40, 40)
     for _i in 0..200 { g.step() }
@@ -1135,7 +1217,9 @@ test "a gate opens for its own side only, and the shut out break in" {
     }
     let hut = g.place(HOUSE, BRITISH, 41, 41)
     let v = g.spawn(VILLAGER, BRITISH, 42.5, 50.5)
-    assert g.can_place(GATE, 41, 47, BRITISH) && !g.can_place(GATE, 41, 47, FRENCH) && !g.can_place(HOUSE, 41, 47, BRITISH)
+    assert g.can_place(GATE, 41, 47, BRITISH)
+    assert !g.can_place(GATE, 41, 47, FRENCH)
+    assert !g.can_place(HOUSE, 41, 47, BRITISH)
     let q = g.found(GATE, BRITISH, 41, 47)
     g.ents[q].built = true
     g.ents[q].hp = 1000
@@ -1169,8 +1253,11 @@ test "a line of wall costs what it holds, turns the corner and has a ladder" {
             if g.ents[id].ladder { rungs += 1 }
         }
     }
-    assert n == 11 && rungs == 1 && g.players[0].wood == 7
-    assert g.occ[at(45, 40)] != 0 && g.occ[at(45, 43)] != 0
+    assert n == 11
+    assert rungs == 1
+    assert g.players[0].wood == 7
+    assert g.occ[at(45, 40)] != 0
+    assert g.occ[at(45, 43)] != 0
     for _i in 0..1800 { g.step() }
     let up = true
     for id in g.live {
@@ -1178,7 +1265,9 @@ test "a line of wall costs what it holds, turns the corner and has a ladder" {
     }
     assert up
     let one = g.occ[at(39, 40)]
-    assert g.command(19, 0, 0, 0, [one]) == 0 && g.players[0].wood == 2 && g.ents[one.to_u64()].ladder
+    assert g.command(19, 0, 0, 0, [one]) == 0
+    assert g.players[0].wood == 2
+    assert g.ents[one.to_u64()].ladder
     assert g.command(19, 0, 0, 0, [one]) == 9
 }
 
@@ -1213,7 +1302,9 @@ test "settlers see the berries, gold and woods round their camp until the town s
         if g.fog[at(e.tx, e.ty)] != 2 { continue }
         if e.kind == GOLD { gold += 1 } else if e.kind == BERRIES { fruit += 1 } else if e.kind == TREE { trees += 1 }
     }
-    assert gold >= 7 && fruit >= 7 && trees >= 30
+    assert gold >= 7
+    assert fruit >= 7
+    assert trees >= 30
     // The rival's camp stays hidden, and once the town stands people see only as far as their eyes reach.
     assert g.fog[at(hy, hx)] == 0
     let t = g.place(TOWN, me, hx - 2, hy - 2)
@@ -1231,7 +1322,8 @@ test "a line of wall fells the trees in its way, and each stretch gets a ladder"
     let rock = g.place(HOUSE, BRITISH, 40, 40)
     let v = g.spawn(VILLAGER, BRITISH, 40.5, 44.5)
     assert g.command(18, 31 + 40 * N, 50 + 40 * N, 0, [v.to_u32()]) == 0
-    assert !g.alive(tree) && g.alive(rock)
+    assert !g.alive(tree)
+    assert g.alive(rock)
     let left: i32 = 0
     let right: i32 = 0
     for id in g.live {
@@ -1240,7 +1332,9 @@ test "a line of wall fells the trees in its way, and each stretch gets a ladder"
             if e.tx < 40 { left += 1 } else { right += 1 }
         }
     }
-    assert left == 1 && right == 1 && g.players[0].wood == 200 - 18 * 5
+    assert left == 1
+    assert right == 1
+    assert g.players[0].wood == 200 - 18 * 5
 }
 
 test "archers in a tower shoot from it, and walls alone do not keep a side in the match" {
@@ -1248,9 +1342,11 @@ test "archers in a tower shoot from it, and walls alone do not keep a side in th
     let t = g.place(TOWER, BRITISH, 40, 40)
     let a = g.spawn(ARCHER, BRITISH, 43.5, 43.5)
     let s = g.spawn(SWORDSMAN, BRITISH, 44.5, 43.5)
-    assert g.order_garrison(s, t) == 5 && g.order_garrison(a, t) == 0
+    assert g.order_garrison(s, t) == 5
+    assert g.order_garrison(a, t) == 0
     for _i in 0..100 { g.step() }
-    assert g.ents[a].hold == t && g.ents[t].held == 1
+    assert g.ents[a].hold == t
+    assert g.ents[t].held == 1
     g.kill(s)
     let foe = g.spawn(KNIGHT, FRENCH, 41.0, 47.0)
     for _i in 0..70 { g.step() }
@@ -1261,4 +1357,20 @@ test "archers in a tower shoot from it, and walls alone do not keep a side in th
     h.kill(town)
     for _i in 0..5 { h.step() }
     assert h.over == 2
+}
+
+test "a tree comes down after a few strokes, and its wood is cut from the trunk" {
+    let g = field()
+    let _ = g.place(LUMBER, BRITISH, 40, 44)
+    let tree = g.place(TREE, GAIA, 40, 40)
+    let v = g.spawn(VILLAGER, BRITISH, 40.5, 41.5)
+    g.order_gather(v, tree)
+    for _i in 0..60 { g.step() }
+    assert g.ents[tree].down == 0
+    for _i in 0..90 { g.step() }
+    assert g.ents[tree].down == 1
+    assert g.ents[tree].amount > 90
+    for _i in 0..12000 { if g.ents[tree].alive { g.step() } }
+    assert !g.ents[tree].alive
+    assert g.ents[tree].down == 3
 }
