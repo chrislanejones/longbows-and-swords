@@ -48,6 +48,9 @@ Open `web/index.html` in a browser. No server needed.
   The computer builds towers, but no walls.
 - Drummers (barracks) and monks march with the army but strike nobody. Soldiers near a drummer strike a quarter faster in battle.
 - A tree comes down after five strokes of the axe. Its wood is then cut from the trunk where it lies.
+- The Second Age brings the **Blacksmith** (150 wood). He works out better weapons and armour for the whole army, one thing at a time and
+  without holding up the Town Centre: blades, arrows (for towers and castles as well), mail against blades, and shields against arrows.
+  Each adds 1, and 1 more with a second step in the Third Age. An easy rival never builds one, a medium one learns the first steps, a hard one everything.
 - The Third Age (800 food, 150 gold) brings the **Castle** (250 stone, 100 wood). It shoots three arrows at a time at three different enemies,
   further than any archer, and shelters twenty villagers, slingers or archers, who shoot too. Only a hard rival builds one.
 - The Third Age also brings the **Monastery**. Its monks heal whoever is hurt nearby, and convert

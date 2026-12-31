@@ -46,7 +46,27 @@ pub fn Game.pay(mut g: Game, owner: u32, kind: u32, sign: i32) {
     if kind == BALLOON { g.players[owner].balloons -= sign }
 }
 
-pub fn Game.knows(g: Game, owner: u32, tech: u32) -> bool { owner < 2 && g.players[owner].techs[(tech - AXES).to_u64()] }
+pub fn Game.knows(g: Game, owner: u32, tech: u32) -> bool { owner < 2 && g.players[owner].techs[tech_slot(tech)] }
+
+/// How far a side has got along one of the blacksmith's lines: 0, 1 or 2.
+fn Game.craft(g: Game, owner: u32, line: u32) -> i32 { (if g.knows(owner, line) { 1 } else { 0 }) + (if g.knows(owner, line + 1) { 1 } else { 0 }) }
+
+/// What the blacksmith has added to a weapon.
+pub fn Game.edge(g: Game, owner: u32, kind: u32) -> i32 {
+    if is_bow(kind) || kind == TOWN || kind == TOWER || kind == CASTLE { g.craft(owner, ARROWS) } else if is_army(kind) { g.craft(owner, BLADES) } else { 0 }
+}
+
+/// What he has added to a soldier's armour, against arrows and stones or against blades.
+pub fn Game.guard(g: Game, owner: u32, kind: u32, far: bool) -> i32 {
+    if is_army(kind) { g.craft(owner, if far { SHIELDS } else { MAIL }) } else { 0 }
+}
+
+/// Damage of one blow or shot between two on the field.
+fn Game.blow_of(g: Game, id: u64, t: u64) -> i32 {
+    let e = g.ents[id]
+    let o = g.ents[t]
+    blow(e.kind, o.kind, e.owner, g.edge(e.owner, e.kind), g.guard(o.owner, o.kind, stats(e.kind).range > 0.0))
+}
 
 /// How much a villager brings home at a time.
 pub fn Game.load_of(g: Game, owner: u32) -> i32 { if g.knows(owner, BARROW) { 15 } else { 10 } }
@@ -410,7 +430,7 @@ fn Game.shelter(mut g: Game, id: u64) {
         let bow = is_bow(e.kind)
         if bow {
             reach = reach_of(e.kind, e.owner) + 1.5
-            dmg = stats(e.kind).atk + (if e.kind == ARCHER && e.owner == FRENCH { 1 } else { 0 })
+            dmg = stats(e.kind).atk + (if e.kind == ARCHER && e.owner == FRENCH { 1 } else { 0 }) + g.edge(e.owner, e.kind)
         }
         let best: u64 = 0
         let bd = reach
@@ -427,7 +447,7 @@ fn Game.shelter(mut g: Game, id: u64) {
         let o = g.ents[best]
         g.ents[id].cd = if bow { stats(e.kind).cd + 6 } else { SHELTER_CD }
         let stone = if bow { e.kind == SLINGER } else { !feudal }
-        let hit = std.num.max(dmg - stats(o.kind).pierce, 1)
+        let hit = std.num.max(dmg - stats(o.kind).pierce - g.guard(o.owner, o.kind, true), 1)
         // Each villager has a window of their own.
         let sx = e.x + (id % 5).to_f32() * 0.4 - 0.8
         let sy = e.y + (id % 3).to_f32() * 0.5 - 0.5
@@ -890,7 +910,7 @@ fn Game.run_deer(mut g: Game) {
 fn Game.strike(mut g: Game, id: u64, t: u64) {
     let e = g.ents[id]
     let o = g.ents[t]
-    let dmg = damage(e.kind, o.kind, e.owner) + (if e.fork && e.kind == VILLAGER { FORK_HIT } else { 0 })
+    let dmg = g.blow_of(id, t) + (if e.fork && e.kind == VILLAGER { FORK_HIT } else { 0 })
     if o.up { dmg = std.num.max(dmg - WALL_COVER, 1) }
     if stats(e.kind).range > 0.0 {
         let d = dist(e.x, e.y, o.x, o.y)
@@ -1267,7 +1287,7 @@ fn Game.drift(mut g: Game, id: u64) {
     if t == 0 { return }
     let o = g.ents[t]
     g.ents[id].cd = stats(BALLOON).cd
-    let shot = Shot { sx: e.x, sy: e.y, tx: o.x, ty: o.y, tgt: t, src: id, dmg: damage(BALLOON, o.kind, e.owner), dur: 14, rock: true }
+    let shot = Shot { sx: e.x, sy: e.y, tx: o.x, ty: o.y, tgt: t, src: id, dmg: g.blow_of(id, t), dur: 14, rock: true }
     if g.rand(SPY_AIM) != 0 {
         // Wide of the mark: the stone lands in the grass and hurts nobody.
         shot.tgt = 0
@@ -1881,10 +1901,10 @@ pub fn Game.plan_at(g: Game, x: i32, y: i32) -> i32 {
 // ---- buildings -----------------------------------------------------------------------------
 
 /// 0 ok, 1-4 short of food/wood/gold/stone, 6 needs a later age, 7 queue full, 9 already done, 11 no balloons left,
-/// 13 busy with an age or a tech.
+/// 13 busy with an age or a tech, 14 needs the first step before the second.
 pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     let e = g.ents[b]
-    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || is_tech(kind) || kind == THIRD_AGE || kind == BALLOON)) || (e.kind == MONASTERY && kind == MONK) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind))
+    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || (is_tech(kind) && !is_craft(kind)) || kind == THIRD_AGE || kind == BALLOON)) || (e.kind == SMITHY && is_craft(kind)) || (e.kind == MONASTERY && kind == MONK) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind))
     if !e.alive || !e.built || !fits { return 5 }
     // Each age trains its own soldiers.
     if kind == SWORDSMAN || kind == ARCHER || kind == KNIGHT || kind == HORSE_ARCHER || kind == HORSEMAN {
@@ -1892,13 +1912,17 @@ pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     }
     if (kind == AXEMAN || kind == SLINGER || kind == RIDER) && g.players[e.owner].feudal { return 9 }
     let study = is_age(kind) || is_tech(kind)
-    if kind == THIRD_AGE && !g.players[e.owner].feudal { return 6 }
+    if (kind == THIRD_AGE || is_craft(kind)) && !g.players[e.owner].feudal { return 6 }
+    if is_second(kind) {
+        if !g.players[e.owner].third { return 6 }
+        if !g.knows(e.owner, kind - 1) { return 14 }
+    }
     if study {
         if if kind == AGE_UP { g.players[e.owner].feudal } else if kind == THIRD_AGE { g.players[e.owner].third } else { g.knows(e.owner, kind) } { return 9 }
-        // An age or a tech, one at a time.
+        // An age or a tech, one at a time. The blacksmith does not wait for the Town Centre, nor it for him.
         for t in g.live {
             let o = g.ents[t]
-            if o.owner == e.owner && o.alive && o.era > 0 { return if o.study == kind { 9 } else { 13 } }
+            if o.owner == e.owner && o.alive && o.era > 0 && o.kind == e.kind { return if o.study == kind { 9 } else { 13 } }
         }
     }
     if kind == BALLOON && g.players[e.owner].balloons >= BALLOONS { return 11 }
@@ -1954,7 +1978,7 @@ fn Game.run_building(mut g: Game, id: u64) {
             g.players[e.owner].third = true
             g.emit(EV_AGE, e.owner.to_i32() + 4, e.x, e.y)
         } else {
-            g.players[e.owner].techs[(e.study - AXES).to_u64()] = true
+            g.players[e.owner].techs[tech_slot(e.study)] = true
             g.emit(EV_TECH, (e.study * 4 + e.owner).to_i32(), e.x, e.y)
         }
     } else if e.era > 0 {

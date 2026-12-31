@@ -208,6 +208,17 @@ pub fn Game.think(mut g: Game, o: u32) {
             }
         }
     }
+    // The blacksmith goes through his list as the gold allows. The second steps are only for a rival that plays hard.
+    let smith = g.first(o, SMITHY)
+    let keen = !easy || g.ais[o].level >= HARD
+    if smith != 0 && g.ents[smith].built && g.ents[smith].era == 0 && !thrift {
+        for tech in [BLADES, MAIL, ARROWS, SHIELDS, BLADES + 1, MAIL + 1, ARROWS + 1, SHIELDS + 1] {
+            if g.knows(o, tech) { continue }
+            let s = stats(tech)
+            if (!is_second(tech) || (third && keen)) && g.players[o].food >= s.food + 60 && g.players[o].wood >= s.wood + 60 && g.players[o].gold >= s.gold + 30 { let _ = g.enqueue(smith, tech) }
+            break
+        }
+    }
     // Gold is short while other goods pile up, whether the mines are empty, too far off or across the water: sell what there
     // is too much of to passing merchants, at a poor price, so that the war can go on.
     // A gentler rival does so more slowly.
@@ -291,6 +302,10 @@ pub fn Game.think(mut g: Game, o: u32) {
         }
         if !done && feudal && vills >= 26 && p.wood > 300 && g.count(o, BARRACKS, false) < 2 {
             done = g.ai_muster(o, BARRACKS, 14)
+        }
+        // A blacksmith once the army is on its way. The gentlest rival does without.
+        if !done && feudal && vills >= 20 && army >= 5 && p.wood > 220 && (!easy || mood.vills > 15) && g.count(o, SMITHY, false) == 0 && g.count(o, STABLE, false) > 0 {
+            done = g.ai_muster(o, SMITHY, 14)
         }
         // A watchtower on the side the enemy comes from, then more as the stone comes in.
         if !done && feudal && vills >= 22 && p.wood > 150 && p.stone >= stats(TOWER).stone && g.count(o, STABLE, false) > 0 && g.count(o, TOWER, false) < AI_TOWERS {
