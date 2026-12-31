@@ -742,14 +742,15 @@ fn Game.next_work(mut g: Game, id: u64) {
 /// Lay a foundation, paying for it. Units standing on the site step off it.
 pub fn Game.found(mut g: Game, kind: u32, owner: u32, tx: i32, ty: i32) -> u64 {
     g.pay(owner, kind, -1)
-    if is_rampart(kind) {
+    // Trunks lying here are rolled aside. Walls, gates and towers also take down trees that still stand, and walls they replace.
+    if is_building(kind) {
         let n = stats(kind).size
         for y in ty..ty + n {
             for x in tx..tx + n {
                 let o = g.occ[at(x, y)]
                 if o == 0 || o == WATER_MARK { continue }
                 if g.ents[o.to_u64()].kind == TREE { g.kill(o.to_u64()) }
-                if g.ents[o.to_u64()].kind != WALL { continue }
+                if g.ents[o.to_u64()].kind != WALL || !is_rampart(kind) { continue }
                 g.tumble(o.to_u64())
                 g.ents[o.to_u64()].alive = false
                 g.stamp_tiles(o.to_u64(), 0)

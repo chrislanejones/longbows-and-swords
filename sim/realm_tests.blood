@@ -1408,6 +1408,31 @@ test "a tree comes down after a few strokes, and its wood is cut from the trunk"
     assert g.ents[tree].down == 3
 }
 
+test "a felled tree is in no building's way, a standing one is, and whoever cut it goes on to the next" {
+    let g = field()
+    let _ = g.place(LUMBER, BRITISH, 40, 46)
+    let tree = g.place(TREE, GAIA, 40, 40)
+    let next = g.place(TREE, GAIA, 45, 40)
+    let v = g.spawn(VILLAGER, BRITISH, 40.5, 41.5)
+    let builder = g.spawn(VILLAGER, BRITISH, 36.5, 40.5)
+    g.players[0].wood = 500
+    g.order_gather(v, tree)
+    let who: [u32; 1] = [builder.to_u32()]
+    assert !g.can_place(HOUSE, 39, 39, BRITISH) && g.command(4, HOUSE.to_i32(), 39, 39, who) != 0
+    for _i in 0..200 { g.step() }
+    assert g.ents[tree].alive && g.ents[tree].down > 0
+    assert g.can_place(HOUSE, 39, 39, BRITISH) && !g.can_place(HOUSE, 44, 39, BRITISH)
+    assert g.command(4, HOUSE.to_i32(), 39, 39, who) == 0
+    assert !g.alive(tree)
+    for _i in 0..900 { g.step() }
+    assert g.count(BRITISH, HOUSE, true) == 1
+    assert g.ents[v].work == next
+    // Once all the wood is gone the ground is open as well.
+    let bare = g.place(TREE, GAIA, 52, 52)
+    g.kill(bare)
+    assert g.can_place(HOUSE, 52, 52, BRITISH) && g.can_place(HOUSE, 51, 51, BRITISH)
+}
+
 test "the computer sells spare goods when gold is short, wherever the mines are" {
     let g = Game.new(8, true)
     let hx = g.ais[1].hx
