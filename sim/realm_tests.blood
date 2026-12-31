@@ -1072,6 +1072,25 @@ test "a line of wall costs what it holds, turns the corner and has a ladder" {
     assert g.command(19, 0, 0, 0, [one]) == 9
 }
 
+test "people inside a closed yard can climb out over its wall" {
+    let (g, _) = meadow()
+    g.players[0].wood = 400
+    let v = g.spawn(VILLAGER, BRITISH, 41.5, 41.5)
+    assert g.command(18, 38 + 38 * N, 44 + 43 * N, 0, [v.to_u32()]) == 0
+    assert g.command(18, 44 + 43 * N, 38 + 38 * N, 0, [v.to_u32()]) == 0
+    let rungs: i32 = 0
+    for id in g.live.clone() {
+        if g.ents[id].kind != WALL { continue }
+        g.ents[id].built = true
+        g.ents[id].hp = 600
+        if g.ents[id].ladder { rungs += 1 }
+    }
+    assert rungs == 2
+    g.order_move(v, 41.5, 49.5)
+    for _i in 0..500 { g.step() }
+    assert dist(g.ents[v].x, g.ents[v].y, 41.5, 49.5) < 1.0
+}
+
 test "a line of wall fells the trees in its way, and each stretch gets a ladder" {
     let (g, _) = meadow()
     g.players[0].wood = 200

@@ -50,13 +50,14 @@ function layForts() {
 }
 const joins = (x, y, o) => { const f = forts.get(tileOf(x, y)); return f && f.owner === o; };
 const joint = (x, y, o) => joins(x + 1, y, o) | joins(x - 1, y, o) << 1 | joins(x, y + 1, o) << 2 | joins(x, y - 1, o) << 3;
+const isRound = e => e.kind === K.WALL && [5, 6, 9, 10].includes(joint(e.x, e.y, e.owner)), riseOf = f => isRound(f) ? 43 : RISE[f.kind]; // a wall that turns has a round tower on the corner
 const across = (x, y, o) => { let a = 0, b = 0; for (const d of [-.5, .5]) for (const s of [-1.5, 1.5]) { a += !!joins(x + s, y + d, o); b += !!joins(x + d, y + s, o); } return b > a ? 'y' : 'x'; }; // the way the wall runs through a gate
 const fort = (kind, owner, x, y, stage) => Art.fort(kind === K.WALL ? 'wa' + joint(x, y, owner) : kind === K.GATE ? 'gate' + across(x, y, owner) + (doors.has(tileOf(x, y)) ? 'o' : '') : 'tower', owner, stage);
 const at = (kind, owner, x, y, stage) => isFort(kind) ? fort(kind, owner, x, y, stage) : isHome(kind) ? Art.house(shape(kind, x | 0, y | 0), Math.min(1, owner), stage) : Art.building(kind, Math.min(1, owner), stage);
 // A building shows its hurts: scorched after a tenth of its health is gone, half ruined after half, burnt out near the end.
 const stageOf = e => { const hurt = 1 - e.hp / e.maxhp; return !e.built ? e.prog < 500 ? 0 : 1 : hurt < .1 ? 2 : hurt < .5 ? 3 : hurt < .88 ? 4 : 5; };
 const look = e => at(e.kind, e.owner, e.x, e.y, stageOf(e));
-const topOf = e => isHome(e.kind) ? Art.houseTop(shape(e.kind, e.x | 0, e.y | 0), e.owner) : Art.HEIGHT[e.kind];
+const topOf = e => isHome(e.kind) ? Art.houseTop(shape(e.kind, e.x | 0, e.y | 0), e.owner) : Art.HEIGHT[e.kind] + (isRound(e) ? 12 : 0);
 const stat = (k, o = 0) => { X.game_stats(k, o, small, 13); const v = i32(small, 13); return { hp: v[0], atk: v[1], melee: v[2], pierce: v[3], range: v[4] / 10, food: v[6], wood: v[7], gold: v[8], time: v[9], size: v[10], room: v[11], beds: v[12] }; };
 let STATS = {};
 function command(op, a, b, c, ids) {
@@ -93,7 +94,7 @@ function read() {
   }
   gone = []; for (const e of ents.values()) if (isMan(e.kind) && !next.has(e.id)) gone.push(e);
   ents = next; layForts();
-  for (const e of list) if (!e.size) { const f = e.lift && forts.get(tileOf(e.x, e.y)); e.rise = f ? RISE[f.kind] : e.lift ? 33 : 0; const was = seenHigh.get(e.id) || 0, to = e.rise * e.lift / 100; e.h0 = was; e.h = to; } seenHigh = new Map(list.filter(e => e.h).map(e => [e.id, e.h]));
+  for (const e of list) if (!e.size) { const f = e.lift && forts.get(tileOf(e.x, e.y)); e.rise = f ? riseOf(f) : e.lift ? 33 : 0; const was = seenHigh.get(e.id) || 0, to = e.rise * e.lift / 100; e.h0 = was; e.h = to; } seenHigh = new Map(list.filter(e => e.h).map(e => [e.id, e.h]));
   for (const id of sel) if (!ents.has(id) && !resAt.has(id)) sel.delete(id);
   if (info[9] !== resVer) {
     resVer = info[9]; const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); res = []; resAt = new Map();
@@ -309,7 +310,7 @@ function drawBuilding(e, x, y) {
   if (e.kind === K.TOWER) { stub(-1, 0, 'wa16'); stub(0, -1, 'wa17'); }
   Art.put(g, s, x, y);
   if (e.kind === K.TOWER) { stub(1, 0, 'wa16'); stub(0, 1, 'wa17'); }
-  if (e.ladder && stageOf(e) < 5) Art.put(g, Art.fort(joins(e.x, e.y + 1, e.owner) && !joins(e.x + 1, e.y, e.owner) ? 'lad1' : 'lad0', e.owner, 2), x, y);
+  if (e.ladder && stageOf(e) < 5) Art.put(g, Art.fort(isRound(e) ? 'lad2' : joins(e.x, e.y + 1, e.owner) && !joins(e.x + 1, e.y, e.owner) ? 'lad1' : 'lad0', e.owner, 2), x, y);
   if (e.kind === K.MILL) Art.put(g, Art.goatMill(clock / 74 + e.id * 37 | 0), x, y + 7);
   Art.alive(g, s, x, y, e.owner === 1, clock, e.id);
   if (s.stage > 2) burn(s, x, y, 1 - e.hp / e.maxhp, e.id);
@@ -450,7 +451,7 @@ function draw(dt) {
     const seen = behind.get(nth++); if (seen) for (const [a, b, ux, uy] of seen) g.drawImage(mask, a, b, SW, SH, ux - SW / FINE / 2, uy - 113 / FINE, SW / FINE, SH / FINE);
   }
   for (const [ax, ay, bx, by, age, dur, how] of shots) {
-    const rock = how & 1, f = forts.size && forts.get(tileOf(ax, ay)), from = how & 2 ? LIFT : f ? f.kind === K.TOWER ? 74 : RISE[f.kind] : 0, to = how & 4 ? LIFT + 45 : 0;
+    const rock = how & 1, f = forts.size && forts.get(tileOf(ax, ay)), from = how & 2 ? LIFT : f ? f.kind === K.TOWER ? 74 : riseOf(f) : 0, to = how & 4 ? LIFT + 45 : 0;
     const p = Math.min(1, (age + al) / dur), at = q => { const x = ax + (bx - ax) * q, y = ay + (by - ay) * q; return [sx(x, y), sy(x, y) - 17 - Math.sin(q * Math.PI) * dur * (from ? .3 : 1.6) + q * 5 - from - (to - from) * q]; };
     if (rock) { const A = at(p); Art.blob(g, A[0], A[1], 2.7, 2.5, '#3b342b'); Art.blob(g, A[0] - .5, A[1] - .6, 1.8, 1.5, '#b3a994'); continue; }
     const A = at(p), B = at(Math.max(0, p - .12)), L = Math.hypot(A[0] - B[0], A[1] - B[1]) || 1, ux = (A[0] - B[0]) / L, uy = (A[1] - B[1]) / L; Art.seg(g, [A[0] - ux * 11, A[1] - uy * 11], A, '#4a3119', 1.6); Art.blob(g, A[0], A[1], 1.5, 1.5, '#dfe5e8');
@@ -531,7 +532,7 @@ const under = (px, py) => [(px - W / 2) / cam.z + cam.x, (py - viewMid()) / cam.
 function onBuilding(e, dx, up, tx, ty) {
   if (Math.abs(tx - e.x) < e.size / 2 && Math.abs(ty - e.y) < e.size / 2) return true;
   const height = topOf(e); if (!e.built && up > (height + e.size * 16) * e.prog / 1000 - e.size * 16) return false;
-  if (e.kind === K.WALL) return up > -8 && up < 42 && Math.abs(dx) < 26;
+  if (e.kind === K.WALL) return up > -8 && up < (isRound(e) ? 54 : 42) && Math.abs(dx) < 26;
   if (e.kind === K.TOWN && up > 99) return up < height && Math.abs(dx - (e.owner ? 10 : 32)) < 23; // only the belfry reaches the upper third of the town centre
   return up > 0 && up < height && Math.abs(dx) < e.size * (27 - 12 * (up / height) ** 3);
 }
@@ -777,7 +778,7 @@ function setCommands() {
     if (info[24]) put('T', 'walls', 'Walls', () => { forting = true; placing = 0; refresh(); });
     if (info[24]) put('G', 'garrison', 'Garrison', () => { aiming = 'garrison'; placing = 0; refresh(); });
   } else if (m.some(e => e.kind === K.WALL)) {
-    if (m.some(e => e.kind === K.WALL && !e.ladder)) put('Q', 'ladder', 'Ladder', () => { if (result(command(19, 0, 0, 0, ids(K.WALL)))) Snd.play('hammer'); after(); });
+    if (m.some(e => e.kind === K.WALL && !e.ladder && !isRound(e))) put('Q', 'ladder', 'Ladder', () => { if (result(command(19, 0, 0, 0, m.filter(e => e.kind === K.WALL && !isRound(e)).map(e => e.id)))) Snd.play('hammer'); after(); });
   } else if (army) {
     put('Q', 'attack', 'Attack', () => { aiming = 'attack'; placing = 0; refresh(); }); put('W', 'stop', 'Stop', () => command(3, 0, 0, 0, m.map(e => e.id)));
   } else if (has(K.TOWN)) { put('Q', K.VIL, 'Villager', train(K.TOWN, K.VIL)); if (!info[6] && !info[15]) put('W', K.AGE, 'Second Age', train(K.TOWN, K.AGE)); if (info[28] > 0) put('E', K.FLY, `Balloon (${info[28]})`, train(K.TOWN, K.FLY)); put('R', K.FRIAR, 'Friar', train(K.TOWN, K.FRIAR)); }
