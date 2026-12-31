@@ -1506,3 +1506,57 @@ test "a castle needs the Third Age and stone, and shoots three raiders at once" 
     assert aimed.len() == 3
     assert may_enter(ARCHER, CASTLE) && may_enter(VILLAGER, CASTLE) && !may_enter(SWORDSMAN, CASTLE)
 }
+
+test "the blacksmith waits for the Second Age, his second steps for the Third, and he works beside the Town Centre" {
+    let g = field()
+    let town = g.place(TOWN, BRITISH, 20, 20)
+    let smith = g.place(SMITHY, BRITISH, 30, 20)
+    let v = g.spawn(VILLAGER, BRITISH, 16.5, N.to_f32() - 15.5)
+    let who: Vec<u32> = [v.to_u32()]
+    g.players[0].food = 5000
+    g.players[0].wood = 5000
+    g.players[0].gold = 5000
+    assert g.command(4, SMITHY.to_i32(), 20, N - 30, who) == 6 && g.enqueue(smith, BLADES) == 6
+    g.players[0].feudal = true
+    assert g.command(4, SMITHY.to_i32(), 20, N - 30, who) == 0
+    // Each keeps to his own trade.
+    assert g.enqueue(town, BLADES) == 5 && g.enqueue(smith, AXES) == 5 && g.enqueue(smith, VILLAGER) == 5
+    let gold = g.players[0].gold
+    assert g.enqueue(smith, BLADES) == 0 && g.players[0].gold == gold - stats(BLADES).gold
+    assert g.enqueue(smith, MAIL) == 13 && g.enqueue(smith, BLADES) == 9 && g.enqueue(town, AXES) == 0
+    g.dequeue(smith, 0)
+    assert g.players[0].gold == gold && g.enqueue(smith, BLADES) == 0
+    for _i in 0..stats(BLADES).time + 5 { g.step() }
+    assert g.knows(BRITISH, BLADES) && !g.knows(FRENCH, BLADES) && g.knows(BRITISH, AXES) && !g.knows(BRITISH, BLADES + 1)
+    assert g.enqueue(smith, BLADES) == 9 && g.enqueue(smith, BLADES + 1) == 6
+    g.players[0].third = true
+    assert g.enqueue(smith, ARROWS + 1) == 14 && g.enqueue(smith, BLADES + 1) == 0
+}
+
+test "better weapons hurt more, better armour less, and villagers get neither" {
+    let g = field()
+    let a = g.spawn(SWORDSMAN, BRITISH, 30.5, 30.5)
+    let bow = g.spawn(ARCHER, BRITISH, 32.5, 30.5)
+    let foe = g.spawn(SWORDSMAN, FRENCH, 31.5, 30.5)
+    let folk = g.spawn(VILLAGER, FRENCH, 31.5, 32.5)
+    let mine = g.spawn(VILLAGER, BRITISH, 33.5, 32.5)
+    let hut = g.place(HOUSE, FRENCH, 40, 40)
+    let cut = g.blow_of(a, foe)
+    let shot = g.blow_of(bow, foe)
+    let poke = g.blow_of(mine, foe)
+    assert cut == damage(SWORDSMAN, SWORDSMAN, BRITISH) && shot == damage(ARCHER, SWORDSMAN, BRITISH)
+    g.players[0].techs[tech_slot(BLADES)] = true
+    assert g.blow_of(a, foe) == cut + 1 && g.blow_of(bow, foe) == shot && g.blow_of(mine, foe) == poke
+    g.players[0].techs[tech_slot(BLADES + 1)] = true
+    g.players[0].techs[tech_slot(ARROWS)] = true
+    assert g.blow_of(a, foe) == cut + 2 && g.blow_of(bow, foe) == shot + 1
+    assert g.blow_of(a, hut) == damage(SWORDSMAN, HOUSE, BRITISH) + 2 && g.blow_of(bow, hut) == 1
+    let soft = g.blow_of(a, folk)
+    g.players[1].techs[tech_slot(MAIL)] = true
+    assert g.blow_of(a, foe) == cut + 1 && g.blow_of(bow, foe) == shot + 1 && g.blow_of(a, folk) == soft
+    g.players[1].techs[tech_slot(SHIELDS)] = true
+    assert g.blow_of(bow, foe) == shot
+    // A tower shoots better arrows too, and no armour ever turns a blow into nothing.
+    let t = g.place(TOWER, BRITISH, 50, 50)
+    assert g.edge(BRITISH, g.ents[t].kind) == 1 && blow(SLINGER, KNIGHT, BRITISH, 0, 2) == 1
+}

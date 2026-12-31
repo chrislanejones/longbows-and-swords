@@ -70,6 +70,8 @@ pub const MONASTERY: u32 = 32
 /// Third Age. Stone from top to bottom, and it looses three arrows at a time at three different enemies.
 pub const CASTLE: u32 = 34
 pub const VOLLEY: i32 = 3
+/// Second Age. Trains nobody: works out better weapons and armour for the whole army.
+pub const SMITHY: u32 = 35
 /// Queue entry for the one upgrade in the game: axemen become swordsmen, slingers archers, riders mounted swordsmen.
 pub const AGE_UP: u32 = 100
 /// What a Town Centre can work out for its villagers: faster chopping, faster harvests, faster mining, bigger loads.
@@ -81,7 +83,20 @@ pub const BARROW: u32 = 104
 /// The advance from the Second Age to the Third.
 pub const THIRD_AGE: u32 = 105
 pub fn is_age(k: u32) -> bool { k == AGE_UP || k == THIRD_AGE }
-pub fn is_tech(k: u32) -> bool { k >= AXES && k <= BARROW }
+/// What a blacksmith can work out, in two steps each: the second waits for the first and for the Third Age.
+/// Blades for everyone who strikes by hand, arrows for bows, slings, towers and castles, and for every soldier
+/// mail against blades and shields against arrows.
+pub const BLADES: u32 = 106
+pub const ARROWS: u32 = 108
+pub const MAIL: u32 = 110
+pub const SHIELDS: u32 = 112
+/// How many things there are to work out in all.
+pub const TECHS: u64 = 12
+pub fn is_craft(k: u32) -> bool { k >= BLADES && k <= SHIELDS + 1 }
+pub fn is_tech(k: u32) -> bool { (k >= AXES && k <= BARROW) || is_craft(k) }
+pub fn is_second(k: u32) -> bool { is_craft(k) && k % 2 == 1 }
+/// Where a tech is kept among those a side knows.
+pub fn tech_slot(k: u32) -> u64 { if is_craft(k) { (k - BLADES + 4).to_u64() } else { (k - AXES).to_u64() } }
 
 pub const R_FOOD: u32 = 0
 pub const R_WOOD: u32 = 1
@@ -194,12 +209,21 @@ pub fn stats(kind: u32) -> Stats {
         32 => Stats { hp: 1500, los: 7.0, size: 3, wood: 175, time: 700 },
         33 => Stats { hp: 350, size: 1 },
         34 => Stats { hp: 3600, atk: 7, range: 8.5, cd: 24, los: 12.0, size: 4, wood: 100, stone: 250, time: 1100 },
+        35 => Stats { hp: 900, los: 6.0, size: 3, wood: 150, time: 460 },
         100 => Stats { hp: 0, food: 500, time: 900 },
         105 => Stats { hp: 0, food: 800, gold: 150, time: 1200 },
         101 => Stats { hp: 0, food: 100, wood: 50, time: 400 },
         102 => Stats { hp: 0, food: 50, wood: 100, time: 400 },
         103 => Stats { hp: 0, food: 100, wood: 75, time: 400 },
         104 => Stats { hp: 0, food: 150, wood: 100, time: 600 },
+        106 => Stats { hp: 0, food: 120, gold: 40, time: 500 },
+        107 => Stats { hp: 0, food: 220, gold: 120, time: 800 },
+        108 => Stats { hp: 0, wood: 100, gold: 40, time: 500 },
+        109 => Stats { hp: 0, wood: 200, gold: 120, time: 800 },
+        110 => Stats { hp: 0, food: 120, gold: 50, time: 500 },
+        111 => Stats { hp: 0, food: 250, gold: 130, time: 800 },
+        112 => Stats { hp: 0, wood: 120, gold: 40, time: 500 },
+        113 => Stats { hp: 0, wood: 220, gold: 110, time: 800 },
         _ => Stats { hp: 1 },
     }
 }
@@ -209,7 +233,7 @@ pub fn is_unit(k: u32) -> bool { (k >= 1 && k <= 9) || is_mounted(k) }
 pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT || is_mounted(k) }
 /// Marches with the army but never strikes a blow.
 pub fn is_support(k: u32) -> bool { k == DRUMMER || k == MONK }
-pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) || is_public(k) || k == MONASTERY || k == CASTLE }
+pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) || is_public(k) || k == MONASTERY || k == CASTLE || k == SMITHY }
 pub fn is_public(k: u32) -> bool { k == CHAPEL || k == SCHOOL }
 /// Whatever stands on a house's plot.
 pub fn is_home(k: u32) -> bool { k == HOUSE || k == APARTMENT || is_public(k) }
@@ -380,10 +404,13 @@ pub fn reach_of(kind: u32, owner: u32) -> f32 {
 /// Damage of one blow. Bows barely scratch buildings; blades cut archers down up close.
 /// Riders run archers down as well, but a horse is no help against a wall.
 /// The French crossbow hits a point harder than the longbow, which reaches further.
-pub fn damage(att: u32, def: u32, owner: u32) -> i32 {
+pub fn damage(att: u32, def: u32, owner: u32) -> i32 { blow(att, def, owner, 0, 0) }
+
+/// The same with a blacksmith's work in it: `edge` on the weapon, `guard` on whoever is hit.
+pub fn blow(att: u32, def: u32, owner: u32, edge: i32, guard: i32) -> i32 {
     let a = stats(att)
     let d = stats(def)
-    let hit = a.atk
+    let hit = a.atk + edge - guard
     if a.range > 0.0 {
         if is_building(def) { return 1 }
         if att == ARCHER && owner == FRENCH { hit += 1 }
@@ -471,7 +498,7 @@ pub struct Ent {
     pub up: bool = false
     pub gtop: bool = false
     pub lift: f32 = 0.0
-    /// A Town Centre at work on the next age or on a tech, and the ticks spent on it. Training goes on beside it.
+    /// A Town Centre at work on the next age or on a tech, or a blacksmith on a tech, and the ticks spent on it. Training goes on beside it.
     pub study: u32 = 0
     pub era: i32 = 0
     /// This piece of wall has a ladder.
@@ -502,8 +529,8 @@ pub struct Player {
     pub stone: i32 = 100
     pub feudal: bool = false
     pub third: bool = false
-    /// The techs worked out so far, from AXES on.
-    pub techs: [bool; 4] = [false, false, false, false]
+    /// The techs worked out so far, by tech_slot().
+    pub techs: [bool; 12] = [false, false, false, false, false, false, false, false, false, false, false, false]
     pub pop: i32 = 0
     pub cap: i32 = 0
     /// Has ever finished a Town Centre: from then on, losing every building loses the match.
