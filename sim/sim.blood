@@ -748,7 +748,7 @@ pub fn Game.acquire(g: Game, id: u64, r: f32) -> u64 {
     let best: u64 = 0
     let bd: f32 = 9999.0
     let ai = g.ais[e.owner]
-    let scouting = ai.easy && g.tick < FIRST_RAID && dist(e.x, e.y, ai.hx, ai.hy) > 20.0
+    let scouting = ai.easy && g.tick < temper(ai.level).first && dist(e.x, e.y, ai.hx, ai.hy) > 20.0
     for t in g.live {
         let o = g.ents[t]
         if o.owner == e.owner || !o.alive || o.hold != 0 { continue }
@@ -1919,22 +1919,26 @@ pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
 fn Game.run_building(mut g: Game, id: u64) {
     let e = g.ents[id]
     if !e.built { return }
-    if e.kind == TOWN || e.kind == TOWER {
+    if e.kind == TOWN || e.kind == TOWER || e.kind == CASTLE {
         if e.cd > 0 {
             g.ents[id].cd -= 1
         } else if g.at_war() && (g.tick + id.to_i32()) % 5 == 0 {
-            let best: u64 = 0
-            let bd = stats(e.kind).range + e.size.to_f32() * 0.5
-            for t in g.live {
-                let o = g.ents[t]
-                if o.owner == e.owner || !o.alive || o.size > 0 || o.hold != 0 { continue }
-                let d = dist(e.x, e.y, o.x, o.y)
-                if d < bd {
-                    bd = d
-                    best = t
+            // The nearest enemy. A castle goes on to the next nearest, until it has loosed a volley.
+            let hit: Vec<u64> = []
+            for _n in 0..(if e.kind == CASTLE { VOLLEY } else { 1 }) {
+                let best: u64 = 0
+                let bd = stats(e.kind).range + e.size.to_f32() * 0.5
+                for t in g.live {
+                    let o = g.ents[t]
+                    if o.owner == e.owner || !o.alive || o.size > 0 || o.hold != 0 { continue }
+                    let d = dist(e.x, e.y, o.x, o.y)
+                    if d < bd && !hit.contains(t) {
+                        bd = d
+                        best = t
+                    }
                 }
-            }
-            if best != 0 {
+                if best == 0 { break }
+                hit.push(best)
                 g.ents[id].cd = stats(e.kind).cd
                 g.strike(id, best)
             }

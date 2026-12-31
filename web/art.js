@@ -103,7 +103,7 @@ const Art = (() => {
 
   // ---- buildings: rendered from 3D models by tools/figures, one sheet for each side and stage ----
   // stage: 0 a tenth built, 1 half built, 2 finished, 3 a tenth destroyed, 4 half destroyed, 5 burnt out, 6 rubble.
-  const NAMES = { 10: 'town', 12: 'mill', 13: 'lumber', 14: 'mine', 16: 'barr', 17: 'range', 19: 'stable', 27: 'wa3', 28: 'gatex', 29: 'tower', 32: 'monast' }, stages = new Map();
+  const NAMES = { 10: 'town', 12: 'mill', 13: 'lumber', 14: 'mine', 16: 'barr', 17: 'range', 19: 'stable', 27: 'wa3', 28: 'gatex', 29: 'tower', 32: 'monast', 34: 'castle' }, stages = new Map();
   function structure(name, civ, stage) {
     const key = name + '.' + (civ ? 'f' : 'b') + '.' + stage; let f = stages.get(key); if (f) return f;
     const [file, x, y, w, h, ox, oy, sx, sy, sw, sh, sox, soy, fires, flags, flues] = BUILDINGS.at[key], k = BUILDINGS.scale;

@@ -25,7 +25,7 @@ pub fn game_step(h: u64, n: u32) -> i32 {
 
 /// The player's resources, population and age, the result (1 the British won, 2 the French), and the rival's tallies, plus the end-of-game tallies.
 /// From 29: terms with the rival, ticks of peace left, goodwill, their food, wood and gold (-1 in war: nobody tells an enemy),
-/// the best terms they would agree to, and what they give for 100. From 37: techs, what is being studied, stone, and their stone.
+/// the best terms they would agree to, and what they give for 100. From 37: techs, what is being studied, stone, their stone, and how strong the rival plays.
 @export("game_info")
 pub fn game_info(h: u64, mut out: [i32]) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
@@ -57,7 +57,7 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         }
     }
     let calm = !g.at_war()
-    let row: [i32; 41] = [
+    let row: [i32; 42] = [
         g.tick, p.food, p.wood, p.gold, p.pop, p.cap, if p.third { 2 } else if p.feudal { 1 } else { 0 }, g.over,
         idle, g.res_ver, if f.third { 2 } else if f.feudal { 1 } else { 0 }, p.kills, p.lost, foes, army, ageing,
         p.razed, p.trained, p.gathered, f.razed, f.trained, f.gathered, mill, f.pop, town, if g.rung { 1 } else { 0 },
@@ -66,10 +66,11 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         g.stance, if calm { g.peace_end - g.tick } else { 0 }, g.goodwill,
         if calm { f.food } else { -1 }, if calm { f.wood } else { -1 }, if calm { f.gold } else { -1 },
         g.terms(), g.price(), known, study, p.stone, if calm { f.stone } else { -1 },
+        g.ais[1 - g.me].level.to_i32(),
     ]
-    for i in 0..std.num.min(41u64, out.len()) { out[i] = row[i] }
+    for i in 0..std.num.min(42u64, out.len()) { out[i] = row[i] }
     std.hot.box_put<Game>(h, move g)
-    41
+    42
 }
 
 fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
@@ -297,7 +298,8 @@ pub fn game_stats(kind: u32, owner: u32, mut out: [i32]) -> u32 {
 /// 13 ring the town bell (everyone in, or back to work), 14 forfeit the match,
 /// 15 ask the rival for terms (a = 0 war, 1 truce, 2 friends), 16 trade (a = resource given, b = wanted, c = hundreds),
 /// 17 send 100 of resource a as a gift, 18 lay a wall from tile a to tile b (y * map size + x),
-/// 19 put a ladder on a piece of wall, 20 mark out rows of houses (a = columns + 256 * rows, tile b,c) and build them.
+/// 19 put a ladder on a piece of wall, 20 mark out rows of houses (a = columns + 256 * rows, tile b,c) and build them,
+/// 21 set how strong the rival is (a = 0 easy, 1 normal, 2 hard).
 @export("game_command")
 pub fn game_command(h: u64, op: u32, a: i32, b: i32, c: i32, ids: [u32]) -> i32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return -1 }
@@ -317,6 +319,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
     if op == 15 { return g.ask_for(a) }
     if op == 16 { return g.trade(a, b, c) }
     if op == 17 { return g.gift(a) }
+    if op == 21 { return g.set_level(a) }
     let mine: Vec<u64> = []
     for raw in ids {
         let id = raw.to_u64()
@@ -327,7 +330,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         let kind = a.to_u32()
         if !is_building(kind) || kind == APARTMENT || is_public(kind) { return 5 }
         if kind == TOWN && g.has_town() { return 9 }
-        if kind == MONASTERY && !g.players[g.me].third { return 6 }
+        if (kind == MONASTERY || kind == CASTLE) && !g.players[g.me].third { return 6 }
         if kind == FARM && g.count_built(MILL) == 0 { return 8 }
         let s = g.short_of(g.me, kind)
         if s != 0 { return s }
@@ -466,7 +469,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
                 g.order_attack(id, t)
                 continue
             }
-            if o.kind == TOWER && o.owner == g.me && e.kind != VILLAGER && g.order_garrison(id, t) == 0 { continue }
+            if (o.kind == TOWER || o.kind == CASTLE) && o.owner == g.me && e.kind != VILLAGER && g.order_garrison(id, t) == 0 { continue }
             if e.kind == VILLAGER {
                 if is_resource(o.kind) {
                     g.order_gather(id, t)
