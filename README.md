@@ -31,7 +31,7 @@ Open `web/index.html` in a browser. No server needed.
 - The **Menu** button, or **Esc**, stops the battle and opens the menu: restart, new battle, resign, models, controls and
   settings (sound, keys, game speed, scrolling), plus diplomacy, trade and scores. Settings are remembered. **P** pauses without the menu.
 - **Models** shows every person, building, animal, tree and rock on a turntable. So does a click on a portrait.
-- First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade:
+- First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade, and the Town Centre goes on training meanwhile:
   axemen become swordsmen, slingers become archers and light riders become mounted swordsmen. Longbows reach further; crossbows hit harder but reload slower.
 - Knights join the barracks in the Second Age: plate armour and a two-handed sword, slow and dear, but the best fighter there is.
 - The **Stable** trains cavalry: light riders with a spear in the First Age, who become mounted swordsmen in the Second, when horse
@@ -53,9 +53,12 @@ Open `web/index.html` in a browser. No server needed.
 - Whoever stands behind a tree or a building shows through it, outlined in their side's colour.
 - Villagers can garrison the Town Centre (15), barracks, archery range and stable (10 each), and towers (5). From inside they throw rocks,
   or shoot arrows in the Second Age. The computer does the same when raided.
+- Homes built side by side grow into a town, each for the price of a house. Every fourth one is an apartment house with room
+  for 10. Now and then one is a chapel or a school, and the homes behind it get more floors. Drag with the house in hand to
+  lay rows, up to 10 by 10.
 - Houses hold 5. Mark out a block from 3 × 3 up to 9 × 9 and villagers build it house by house, with cobbled alleys
   between. Trees in the way are cleared first. Roads run from each block and building to the Town Centre.
-  Blocks of 6 × 6 and up have apartments in the middle, which hold 10. The population limit is 600 (100 for the computer).
+  Blocks of 6 × 6 and up have more apartments, in the middle. The population limit is 600 (100 for the computer).
 - The Town Centre can launch a spy balloon (100 wood, 50 gold), some 800 years ahead of its time and held together by patches, with a villager and a hand gun aboard.
   It circles the Town Centre first, while everyone below wonders what on earth it is, then flies over everything and scouts by itself. You can tell it where to go, but it steers badly, and the lookout's shots
   nearly always miss. Archers bring it down in two shots, slingers in three; blades cannot reach it. Each side gets two per match.

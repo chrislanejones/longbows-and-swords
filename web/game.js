@@ -2,15 +2,15 @@
 'use strict';
 {
 const $ = id => document.getElementById(id);
-const N = 88, HOME = 16, STRIDE = 23, TICK = 50;
-const K = { VIL: 1, SWORD: 2, AXE: 3, SLING: 4, ARCH: 5, FLY: 6, KNIGHT: 7, DRUM: 8, FRIAR: 9, TOWN: 10, HOUSE: 11, MILL: 12, LUMBER: 13, MINE: 14, FARM: 15, BARR: 16, RANGE: 17, FLATS: 18, STABLE: 19, TREE: 20, GOLD: 21, BUSH: 22, DEER: 23, RIDER: 24, HARCH: 25, HSWORD: 26, WALL: 27, GATE: 28, TOWER: 29, AGE: 100 };
-const NAME = { 1: 'Villager', 2: 'Swordsman', 3: 'Axeman', 4: 'Slinger', 5: 'Longbowman', 6: 'Spy Balloon', 7: 'Knight', 8: 'Drummer', 9: 'Friar', 10: 'Town Centre', 11: 'House', 12: 'Goat Mill', 13: 'Lumber Camp', 14: 'Mining Camp', 15: 'Farm', 16: 'Barracks', 17: 'Archery Range', 18: 'Apartments', 19: 'Stable', 20: 'Tree', 21: 'Gold mine', 22: 'Berry bush', 23: 'Deer', 24: 'Light Rider', 25: 'Horse Archer', 26: 'Mounted Swordsman', 27: 'Wall', 28: 'Gate', 29: 'Tower', 100: 'Second Age' };
+const N = 88, HOME = 16, STRIDE = 24, TICK = 50;
+const K = { VIL: 1, SWORD: 2, AXE: 3, SLING: 4, ARCH: 5, FLY: 6, KNIGHT: 7, DRUM: 8, FRIAR: 9, TOWN: 10, HOUSE: 11, MILL: 12, LUMBER: 13, MINE: 14, FARM: 15, BARR: 16, RANGE: 17, FLATS: 18, STABLE: 19, TREE: 20, GOLD: 21, BUSH: 22, DEER: 23, RIDER: 24, HARCH: 25, HSWORD: 26, WALL: 27, GATE: 28, TOWER: 29, CHAPEL: 30, SCHOOL: 31, AGE: 100 };
+const NAME = { 1: 'Villager', 2: 'Swordsman', 3: 'Axeman', 4: 'Slinger', 5: 'Longbowman', 6: 'Spy Balloon', 7: 'Knight', 8: 'Drummer', 9: 'Friar', 10: 'Town Centre', 11: 'House', 12: 'Goat Mill', 13: 'Lumber Camp', 14: 'Mining Camp', 15: 'Farm', 16: 'Barracks', 17: 'Archery Range', 18: 'Apartments', 19: 'Stable', 20: 'Tree', 21: 'Gold mine', 22: 'Berry bush', 23: 'Deer', 24: 'Light Rider', 25: 'Horse Archer', 26: 'Mounted Swordsman', 27: 'Wall', 28: 'Gate', 29: 'Tower', 30: 'Chapel', 31: 'School', 100: 'Second Age' };
 const BLURB = {
   1: 'Gathers, hunts, farms and builds.', 2: 'Heavy blade. Cuts through archers and buildings.', 3: 'Cheap fighter, good at breaking buildings. Becomes a swordsman in the Second Age.',
   4: 'Cheap stone-thrower. You start with one: send it scouting. Becomes a longbowman in the Second Age.', 5: 'Outranges the French crossbow. Useless against buildings.',
   6: 'Some 800 years early, and falling apart. Scouts by itself, steers badly and hardly ever hits anything. Archers shoot it down with ease. You get two a match, so use them wisely.',
   7: 'Plate armour and a sword for both hands. Slow and dear, but beats anyone face to face.', 8: 'Never fights. While there is a battle, soldiers near the drum strike a quarter faster.', 9: 'Never fights. Heals whoever is hurt nearby, soldiers and villagers alike, and walks over to them when idle.',
-  10: 'Trains villagers and friars, takes every resource, houses 10. You can have one.', 11: 'Room for 5 more people. Pick a block size to lay out a whole neighbourhood.', 18: 'Stacked houses with room for 10. Found in the middle of blocks of 6 × 6 and up.', 12: 'Drop-off for food. Needed before you can farm.', 13: 'Drop-off for wood. Put it against the trees.',
+  10: 'Trains villagers and friars, takes every resource, houses 10. You can have one.', 11: 'Room for 5 more people. Build houses side by side and they grow into a town, with apartments and now and then a chapel or a school.', 18: 'Stacked houses with room for 10, for the price of one. They come up where houses stand side by side.', 30: 'Comes up as a quarter grows. Room for 5, and the homes behind it get more floors.', 31: 'Comes up as a quarter grows. Room for 5, and the homes behind it get more floors.', 12: 'Drop-off for food. Needed before you can farm.', 13: 'Drop-off for wood. Put it against the trees.',
   14: 'Drop-off for gold. Put it by the mine.', 15: 'Endless food for one villager. Reseeds itself for 60 wood.', 16: 'Trains axemen and drummers, then swordsmen and knights.', 17: 'Trains slingers, then longbowmen.', 19: 'Trains light riders, then horse archers and mounted swordsmen.',
   24: 'A spear and a quick horse. Fast enough to scout, raid and run archers down, but no use against buildings. Becomes a mounted swordsman in the Second Age.', 25: 'Shoots from the saddle and is gone before anyone catches up. Shorter reach than a longbowman, and useless against buildings.', 26: 'Mail, shield and sword on a covered horse. Quick, tough and deadly to archers, but dear, and slow work against buildings.',
   27: 'Drag to lay a line; it turns one corner. A ladder goes up halfway along. Send archers onto it: they climb up, shoot further and are hard to hit.', 28: 'Opens for your own people and nobody else, and joins the walks on either side. Can be set into a wall.', 29: 'Shoots by itself. Five villagers, slingers or archers fit inside and shoot too. Has stairs up to the walls that meet it.',
@@ -38,8 +38,8 @@ let mod;
 const plans = {};
 const planOf = n => plans[n] ||= (() => { const c = X.game_plan(n, buf, 300), v = i32(buf, c * 3), cells = []; for (let i = 0; i < c; i++) cells.push([v[i * 3], v[i * 3 + 1], n > 1 ? v[i * 3 + 2] : K.HOUSE]); return { n, cells, w: Math.max(...cells.map(c => c[0])) + 2, h: Math.max(...cells.map(c => c[1])) + 2, wood: cells.reduce((s, c) => s + STATS[c[2]].wood, 0), beds: cells.reduce((s, c) => s + STATS[c[2]].beds, 0) }; })();
 // Every plot gets its own look, fixed by where it stands.
-const isHome = k => k === K.HOUSE || k === K.FLATS;
-const shape = (k, x, y) => k === K.FLATS ? 'tall' : ((x * 7 + y * 13 + x * y) >>> 0) % 6;
+const isHome = k => k === K.HOUSE || k === K.FLATS || k === K.CHAPEL || k === K.SCHOOL;
+const shape = (k, x, y) => k === K.FLATS ? 'tall' : k === K.CHAPEL ? 'chapel' : k === K.SCHOOL ? 'school' : ((x * 7 + y * 13 + x * y) >>> 0) % 6;
 // Walls: which piece stands on each tile, how it joins its neighbours, and which gates stand open.
 const forts = new Map(), doors = new Set(), tileOf = (x, y) => (y | 0) * N + (x | 0);
 const RISE = { [K.WALL]: 33, [K.GATE]: 48, [K.TOWER]: 33 }; // how high people stand on each, in pixels
@@ -84,7 +84,7 @@ function read() {
   const n = X.game_ents(H, buf, 100000), v = i32(buf, n * STRIDE), next = new Map(); list = [];
   for (let i = 0; i < n; i++) {
     const o = i * STRIDE, id = v[o], old = ents.get(id), x = v[o + 3] / 256, y = v[o + 4] / 256;
-    const e = { id, kind: v[o + 1], owner: v[o + 2], x, y, px: old ? old.x : x, py: old ? old.y : y, hp: v[o + 5], maxhp: v[o + 6], st: v[o + 7], dx: v[o + 8], dy: v[o + 9], carry: v[o + 10], ck: v[o + 11], prog: v[o + 12], built: v[o + 13], amount: v[o + 14], size: v[o + 15], q: v[o + 16], moving: v[o + 17], cd: v[o + 18], rally: v[o + 19], fork: v[o + 20], lift: v[o + 21], ladder: v[o + 22], swing: old ? old.swing : 0, tool: old ? old.tool : 0, food: old ? old.food : 3, flip: old ? old.flip : false, dead: v[o + 5] > 0 ? 0 : old && old.dead || clock, face: old ? old.face : id * 2.4 % 6.28 - 3.14 };
+    const e = { id, kind: v[o + 1], owner: v[o + 2], x, y, px: old ? old.x : x, py: old ? old.y : y, hp: v[o + 5], maxhp: v[o + 6], st: v[o + 7], dx: v[o + 8], dy: v[o + 9], carry: v[o + 10], ck: v[o + 11], prog: v[o + 12], built: v[o + 13], amount: v[o + 14], size: v[o + 15], q: v[o + 16], moving: v[o + 17], cd: v[o + 18], rally: v[o + 19], fork: v[o + 20], lift: v[o + 21], ladder: v[o + 22], era: v[o + 23], swing: old ? old.swing : 0, tool: old ? old.tool : 0, food: old ? old.food : 3, flip: old ? old.flip : false, dead: v[o + 5] > 0 ? 0 : old && old.dead || clock, face: old ? old.face : id * 2.4 % 6.28 - 3.14 };
     if (old && e.cd > old.cd) e.swing = clock;
     const sx = e.dx - e.dy; if (isMan(e.kind) && (e.dx || e.dy) || e.kind === K.DEER && e.moving && e.hp > 0) { // turn towards the heading: 0 faces the viewer, a quarter turn is screen right
       const to = Math.atan2(sx, e.dx + e.dy), by = Math.atan2(Math.sin(to - e.face), Math.cos(to - e.face)); e.face = old ? Math.atan2(Math.sin(e.face + by * .45), Math.cos(e.face + by * .45)) : to; e.flip = e.face < 0;
@@ -460,7 +460,7 @@ function draw(dt) {
   for (const [, t, e, x, y] of items) if (t < 2 || t === 4) {
     const s = sel.has(e.id), tall = e.size ? topOf(e) + 12 : e.kind === K.FLY ? bob(e) + 154 : 40;
     if (t !== 4 && (s || (e.built && e.hp < e.maxhp && (e.size || e.hp < e.maxhp * .99)))) bar(x, y - tall, e.size ? e.size * 18 : 20, e.hp / e.maxhp);
-    if (!e.built) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#e6c65e'); else if (e.size && e.owner === me && e.q) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#8fc4e6');
+    if (!e.built) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#e6c65e'); else if (e.size && e.owner === me && e.q) bar(x, y - tall + 7, e.size * 18, e.prog / 1000, '#8fc4e6'); if (e.era && e.owner === me) bar(x, y - tall + (e.q ? 15 : 7), e.size * 18, e.era / 1000, '#ffd95e');
     if (e.size && e.owner === me && e.built && e.carry) garrisonFlag(x - e.size * 20, y - tall * .5, e.carry);
   }
   if (playing) for (const id of sel) { const p = rallies.get(id); if (p) { const x = sx(p[0], p[1]), y = sy(p[0], p[1]); Art.seg(g, [x, y], [x, y - 20], '#4a3119', 2); Art.poly(g, [[x, y - 20], [x + 13, y - 16], [x, y - 11]], me ? '#2f55b0' : '#b3202c'); } }
@@ -486,6 +486,18 @@ const spot = () => { const n = STATS[placing].size, [x, y] = toWorld(mouse.x, mo
 // Where a line of wall goes: along the longer way first, then round the corner, as the sim lays it.
 let wallFrom = null;
 function wallLine([x, y], [a, b]) { const out = [], wide = Math.abs(a - x) >= Math.abs(b - y); for (let i = 0; i < 60; i++) { out.push([x, y]); if (x === a && y === b) break; if (x !== a && (wide || y === b)) x += Math.sign(a - x); else y += Math.sign(b - y); } return out; }
+// Rows of houses: a block of the size picked, or as many as fit between where the drag began and the pointer.
+let rowFrom = null;
+const PC = i => i * 2 + (i >> 1), PR = j => j * 2 + (j / 3 | 0), fitIn = (f, d) => { let n = 1; while (n < 10 && f(n) <= d) n++; return n; };
+function rowsAt() {
+  let x, y, cols, rows, block = 0; if (planN > 1) { const p = planOf(planN);[x, y] = corner(p); cols = rows = block = planN; }
+  else { [x, y] = spot(); cols = rows = 1; if (rowFrom) { const [a, b] = rowFrom; cols = fitIn(PC, Math.abs(x - a)); rows = fitIn(PR, Math.abs(y - b)); x = x < a ? a - PC(cols - 1) : a; y = y < b ? b - PR(rows - 1) : b; } }
+  const n = X.game_rows(H, cols, rows, x, y, block, buf, 400), v = i32(buf, n * 4), cells = []; for (let i = 0; i < n; i++) cells.push([v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3]]); return { x, y, cols, rows, cells };
+}
+function layRows() {
+  const p = rowsAt(); rowFrom = null; if (p.cols * p.rows < 2) return build(); const ids = mine().filter(e => e.kind === 1).map(e => e.id);
+  if (result(command(20, p.cols + 256 * p.rows, p.x, p.y, ids))) { Snd.play('hammer'); say(planClear ? 'Rows marked out. Villagers clear the trees and build as they go.' : 'Rows marked out. Villagers build them as you have the wood.'); if (!keys.Shift) placing = 0; } after();
+}
 function layWall() {
   const ids = mine().filter(e => e.kind === 1).map(e => e.id), [x, y] = spot(), [a, b] = wallFrom; wallFrom = null;
   if (result(command(18, a + b * N, x + y * N, 0, ids))) Snd.play('hammer'); after();
@@ -498,15 +510,15 @@ function ghost() {
     g.globalAlpha = .75; for (const [[a, b], good] of order) if (good) { const j = (u, v) => on.has((b + v) * N + a + u) || joins(a + u + .5, b + v + .5, me); Art.put(g, Art.fort('wa' + (j(1, 0) | j(-1, 0) << 1 | j(0, 1) << 2 | j(0, -1) << 3), me, 2), sx(a + .5, b + .5), sy(a + .5, b + .5)); } g.globalAlpha = 1;
     if (wallFrom) hover = { key: 'wall', t: null, how: { say: `${Math.min(n, can)} pieces, ${Math.min(n, can) * STATS[K.WALL].wood} wood`, sub: n > can ? 'Not enough wood for all of it' : 'Let go, or click, to build', c: n > can ? HOSTILE : KIND } }; return;
   }
-  if (placing === K.HOUSE && planN > 1) {
-    const p = planOf(planN), [ox, oy] = corner(p), cells = p.cells.map(([a, b, k]) => [a + ox, b + oy, k]).sort((a, b) => a[0] + a[1] - b[0] - b[1]); let fit = 0;
-    const ok = cells.map(([a, b, k]) => spots.some(s => Math.abs(s[0] - a) < 2 && Math.abs(s[1] - b) < 2) ? 0 : X.game_can_place(H, k, a, b)); plot(ox + p.w / 2, oy + p.h / 2, Math.max(p.w, p.h) + .4, 'rgba(255,246,223,.35)');
-    cells.forEach(([a, b], i) => plot(a + 1, b + 1, 1.9, ['#ff6b52', '#e9ffb8', '#ffd36b'][ok[i]], ['rgba(230,60,40,.3)', 'rgba(190,240,110,.3)', 'rgba(240,180,50,.34)'][ok[i]]));
-    planClear = ok.filter(v => v === 2).length;
-    g.globalAlpha = .7; cells.forEach(([a, b, k], i) => { if (ok[i]) { fit++; Art.put(g, Art.house(shape(k, a + 1, b + 1), me), sx(a + 1, b + 1), sy(a + 1, b + 1)); } }); g.globalAlpha = 1; planFit = fit; return;
+  if (placing === K.HOUSE) {
+    const p = rowsAt(), cells = p.cells.slice().sort((a, b) => a[0] + a[1] - b[0] - b[1]), good = cells.filter(c => c[3]), many = p.cols * p.rows > 1, tint = ['#ff6b52', '#e9ffb8', '#ffd36b'], wash = ['rgba(230,60,40,.3)', 'rgba(190,240,110,.3)', 'rgba(240,180,50,.34)'], blocked = c => !many && c[3] === 2 ? 0 : c[3];
+    for (const c of cells) plot(c[0] + 1, c[1] + 1, many ? 1.9 : 2, tint[blocked(c)], wash[blocked(c)]);
+    g.globalAlpha = .72; for (const c of cells) if (blocked(c) || !many) { const X = sx(c[0] + 1, c[1] + 1), Y = sy(c[0] + 1, c[1] + 1); Art.put(g, Art.house(shape(c[2], c[0] + 1, c[1] + 1), me), X, Y); } g.globalAlpha = 1;
+    planFit = good.length; planClear = good.filter(c => c[3] === 2).length; const beds = good.reduce((s, c) => s + STATS[c[2]].beds, 0), some = k => good.filter(c => c[2] === k).length, extra = [[K.FLATS, 'apartment house'], [K.CHAPEL, 'chapel'], [K.SCHOOL, 'school']].filter(([k]) => some(k)).map(([k, n]) => some(k) + ' ' + n + (some(k) > 1 ? 's' : '')).join(', ');
+    if (many ? good.length : blocked(cells[0]) && cells[0][2] !== K.HOUSE) hover = { key: 'home', t: null, how: { say: many ? `${good.length} homes for ${beds} people` : `${NAME[cells[0][2]]}, room for ${beds}`, sub: many ? (extra ? 'With ' + extra + '. ' : '') + `${good.length * STATS[K.HOUSE].wood} wood, paid house by house` : 'For the price of a house', c: KIND } }; return;
   }
   const [tx, ty, n] = spot(), ok = X.game_can_place(H, placing, tx, ty) === 1, c = [tx + n / 2, ty + n / 2], x = sx(...c), y = sy(...c);
-  plot(c[0], c[1], n, ok ? '#e9ffb8' : '#ff6b52', ok ? 'rgba(190,240,110,.3)' : 'rgba(230,60,40,.4)'); g.globalAlpha = .72; Art.put(g, placing === K.FARM ? Art.farm(1) : placing === K.HOUSE ? Art.house(shape(placing, c[0], c[1]), me) : isFort(placing) ? fort(placing, me, c[0], c[1], 2) : Art.building(placing, me), x, y); g.globalAlpha = 1;
+  plot(c[0], c[1], n, ok ? '#e9ffb8' : '#ff6b52', ok ? 'rgba(190,240,110,.3)' : 'rgba(230,60,40,.4)'); g.globalAlpha = .72; Art.put(g, placing === K.FARM ? Art.farm(1) : isFort(placing) ? fort(placing, me, c[0], c[1], 2) : Art.building(placing, me), x, y); g.globalAlpha = 1;
 }
 
 // ---- minimap ----
@@ -641,7 +653,7 @@ function build() {
     if (result(command(11, planN, x, y, ids))) { Snd.play('hammer'); say(planClear ? 'Block marked out. Villagers clear the trees and build as they go.' : 'Block marked out. Villagers build it as you have the wood.'); if (!keys.Shift) placing = 0; after(); } return;
   }
   const [tx, ty] = spot(), ids = mine().filter(e => e.kind === 1).map(e => e.id); if (result(command(4, placing, tx, ty, ids))) { Snd.play('hammer'); if (!keys.Shift || placing === K.TOWN) placing = 0; refresh(); } }
-function choose(ids, add) { if (!add) sel.clear(); for (const i of ids) add && sel.has(i) && ids.length === 1 ? sel.delete(i) : sel.add(i); aiming = false; placing = 0; forting = false; wallFrom = null; if (ids.length) Snd.play('pick1'); refresh(); }
+function choose(ids, add) { if (!add) sel.clear(); for (const i of ids) add && sel.has(i) && ids.length === 1 ? sel.delete(i) : sel.add(i); aiming = false; placing = 0; forting = false; wallFrom = rowFrom = null; if (ids.length) Snd.play('pick1'); refresh(); }
 let lastTap = { t: 0, id: 0 };
 function tap(px, py, add) {
   const e = pick(px, py), now = performance.now();
@@ -659,8 +671,9 @@ cv.addEventListener('pointerdown', e => {
   if (touchy) { fingers.set(e.pointerId, [e.clientX, e.clientY]); drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, pan: true, moved: fingers.size > 1 }; pinch = 0; return; }
   if (e.button === 1) { drag = { pan: true, moved: true, x: e.clientX, y: e.clientY }; return; }
   const second = e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac/.test(navigator.platform)); // Control-click is a Mac's other button
-  if (second) { if (wallFrom) { wallFrom = null; return; } if (placing || aiming) { placing = 0; aiming = false; refresh(); return; } if (e.altKey) return garrison(pick(e.clientX, e.clientY, true)); if (!mine().length) { drag = { pan: true, go: true, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; } const [x, y] = toWorld(e.clientX, e.clientY); order(x, y, aimed(e.clientX, e.clientY)); return; }
+  if (second) { if (wallFrom || rowFrom) { wallFrom = rowFrom = drag = null; return; } if (placing || aiming) { placing = 0; aiming = false; refresh(); return; } if (e.altKey) return garrison(pick(e.clientX, e.clientY, true)); if (!mine().length) { drag = { pan: true, go: true, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; } const [x, y] = toWorld(e.clientX, e.clientY); order(x, y, aimed(e.clientX, e.clientY)); return; }
   if (placing === K.WALL) { if (wallFrom) layWall(); else { wallFrom = spot().slice(0, 2); drag = { wall: true }; } return; }
+  if (placing === K.HOUSE && planN === 1) { rowFrom = spot().slice(0, 2); drag = { wall: true, rows: true }; return; }
   if (placing) return build();
   if (aiming) return aimAt(e.clientX, e.clientY);
   drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY };
@@ -668,6 +681,7 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   const dx = e.clientX - (drag ? drag.x : 0), dy = e.clientY - (drag ? drag.y : 0); mouse = { x: e.clientX, y: e.clientY, in: e.pointerType !== 'touch', on: true };
   if (fingers.has(e.pointerId)) { fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2) { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; if (drag) drag.moved = true; return; } }
+  if (drag && drag.wall && e.buttons & 2) { wallFrom = rowFrom = drag = null; return; } // a second button pressed during a drag comes as a move: it calls the drag off
   if (!drag || drag.wall) return;
   if (drag.pan) { if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < (drag.go ? 5 : 9)) return; drag.moved = true; cam.x -= dx / cam.z; cam.y -= dy / cam.z; clampCam(); }
   else if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 6) drag.box = true;
@@ -675,6 +689,7 @@ cv.addEventListener('pointermove', e => {
 });
 function lift(e) {
   fingers.delete(e.pointerId); const d = drag; if (fingers.size) return; drag = null; if (!d) return;
+  if (d.rows) { if (rowFrom && placing === K.HOUSE) layRows(); rowFrom = null; return; }
   if (d.wall) { const [x, y] = spot(); if (wallFrom && (x !== wallFrom[0] || y !== wallFrom[1])) layWall(); return; } // or a click at each end
   if (d.pan) {
     if (d.go && !d.moved) { const [x, y] = toWorld(e.clientX, e.clientY); slide = [x, y]; marks.push({ x, y, at: clock, c: PLAIN }); return; } // nobody to order about: go and look there
@@ -709,7 +724,7 @@ addEventListener('keydown', e => {
   if (/^arrow/.test(k) || k === ' ') e.preventDefault();
   if (/^\d$/.test(k)) { if (e.ctrlKey) { e.preventDefault(); groups[k] = [...sel]; say(`Group ${k} set`); } else if (groups[k]) { const v = groups[k].filter(i => ents.has(i)); if (v.length && v.every(i => sel.has(i))) { const u = ents.get(v[0]); lookAt(u.x, u.y); } choose(v); } return; }
   if (e.ctrlKey || e.repeat) return; const act = Menu.action(e.key);
-  if (k === 'escape') { if (wallFrom) wallFrom = null; else if (placing || aiming) { placing = 0; aiming = false; refresh(); } else { e.preventDefault(); Menu.open(); } }
+  if (k === 'escape') { if (wallFrom || rowFrom) wallFrom = rowFrom = drag = null; else if (placing || aiming) { placing = 0; aiming = false; refresh(); } else { e.preventDefault(); Menu.open(); } }
   else if (act) { if (act === 'scores') e.preventDefault(); ACTS[act](); }
   else if (k === 'delete') { const m = mine(); if (placing === K.HOUSE) { const [x, y] = toWorld(mouse.x, mouse.y); if (command(12, 0, Math.floor(x), Math.floor(y), m.map(x => x.id)) === 0) { say('Block cleared'); after(); } return; } if (m.length) { command(8, 0, 0, 0, m.map(x => x.id)); } }
   else { const c = commands.find(c => c.key.toLowerCase() === k); if (c) c.run(); }
@@ -748,8 +763,8 @@ function icon(c, k, o, w, h, look = 0) {
   if (k === 'back') { q.translate(w / 2, h / 2); q.fillStyle = '#f3d784'; q.strokeStyle = '#3a2413'; q.lineWidth = 2; q.beginPath(); for (const [x, y] of [[-20, 0], [-2, -15], [-2, -6], [18, -6], [18, 6], [-2, 6], [-2, 15]]) q.lineTo(x, y); q.closePath(); q.fill(); q.stroke(); return; }
   if (k === 'stop') { q.fillStyle = '#c94a35'; q.beginPath(); for (let i = 0; i < 8; i++) q.lineTo(w / 2 + Math.cos((i + .5) * .7854) * h * .34, h / 2 + Math.sin((i + .5) * .7854) * h * .34); q.fill(); return; }
   if (k === K.FLY) { const z = h / 168; q.translate(w / 2, h * .93); q.scale(z, z); Art.flight(q, o, 3, 0); return; }
-  const big = !isMan(k), s = k === K.FARM ? Art.farm(4) : k === K.TREE ? Art.tree(look) : k === K.GOLD ? Art.gold(0) : k === K.BUSH ? Art.bush(0) : k === K.DEER ? Art.deer(look % 5 < 2, 0, 0, 1) : isHome(k) ? Art.house(k === K.FLATS ? 'tall' : 0, o) : big ? Art.building(k, o) : Art.portrait(k, o, look);
-  const n = big && (k < 20 || isFort(k)) ? STATS[k].size : 0;
+  const big = !isMan(k), s = k === K.FARM ? Art.farm(4) : k === K.TREE ? Art.tree(look) : k === K.GOLD ? Art.gold(0) : k === K.BUSH ? Art.bush(0) : k === K.DEER ? Art.deer(look % 5 < 2, 0, 0, 1) : isHome(k) ? Art.house(k === K.HOUSE ? 0 : shape(k), o) : big ? Art.building(k, o) : Art.portrait(k, o, look);
+  const n = big && (k < 20 || isFort(k) || isHome(k)) ? STATS[k].size : 0;
   const top = k === K.FARM ? 61 : n ? Art.HEIGHT[k] : k === K.TREE ? Art.treeHeight(look) : k === K.DEER ? 44 : isRider(k) ? k === K.RIDER ? 72 : 62 : k >= 21 ? 26 : k >= 10 ? 35 : k === K.ARCH || k === K.FRIAR ? 42 : k === K.KNIGHT ? 44 : k === K.DRUM ? 47 : 39;
   const bottom = n ? n * 16 : isRider(k) ? 13 : 6;
   const width = n ? n * 61 : k === K.TREE ? 88 : k === K.DEER ? 58 : k === K.GOLD || k === K.BUSH ? 60 : isRider(k) ? 56 : 40;
@@ -801,7 +816,7 @@ const resIcon = r => $(r).parentNode.querySelector('svg').cloneNode(true);
 function tip(c) {
   if (String(c.k).startsWith('plan')) {
     const t = $('tip'), p = planOf(+c.k.slice(4)), a = document.createElement('h3'), b = document.createElement('p'), d = document.createElement('p'), w = document.createElement('span'), r = document.createElement('span'); a.textContent = `${p.n > 1 ? `${p.n} × ${p.n} block` : 'One house'} (${c.key})`;
-    w.append(resIcon('wood'), p.wood); r.append(resIcon('pop'), p.beds); b.append(w, r); const f = p.cells.filter(x => x[2] === K.FLATS).length; d.textContent = p.n > 1 ? `${p.cells.length - f} houses${f ? ` and ${f} apartment buildings` : ''}, with alleys. Marking it out is free; each house is paid for when a villager starts it.` : 'Room for 5 people.'; t.replaceChildren(a, b, d); t.hidden = false; return;
+    w.append(resIcon('wood'), p.wood); r.append(resIcon('pop'), p.n > 1 ? p.beds + '+' : p.beds); b.append(w, r); const f = p.cells.filter(x => x[2] === K.FLATS).length; d.textContent = p.n > 1 ? `${p.cells.length} homes with alleys. Side by side they grow into a town: apartments, and now and then a chapel or a school. Marking it out is free; each home is paid for when a villager starts it.` : 'Room for 5 people. Put it beside other houses and it may come up as something bigger. Drag to lay rows.'; t.replaceChildren(a, b, d); t.hidden = false; return;
   }
   const t = $('tip'); t.replaceChildren(); const h = document.createElement('h3'), p = document.createElement('p'), q = document.createElement('p');
   h.textContent = (nameOf(c.k) || { attack: 'Attack-move', stop: 'Stop', garrison: 'Garrison', release: 'Send out', walls: 'Walls, gates and towers', back: 'Back', ladder: 'Ladder' }[c.k]) + ` (${c.key})`; p.textContent = blurb(c.k) || { attack: 'Click a spot: soldiers march there and fight whatever they meet.', stop: 'Drop everything and stand still.', garrison: 'Shelter in the Town Centre, Barracks or Archery Range. Villagers inside throw rocks, or shoot arrows in the Second Age.', release: 'Everyone inside goes back to work.', walls: 'Keep raiders out. Archers can climb up and shoot from the top.', back: 'To the other buildings.', ladder: 'A way up this piece of wall, for 5 wood.' }[c.k];
@@ -835,26 +850,26 @@ function infoPanel() {
   else if (e.size) line = !e.built ? `Under construction, ${e.prog / 10 | 0}%` : e.kind === K.FARM ? `${e.amount} food until reseeding` : fr ? NATION[e.owner] : e.q ? '' : blurb(e.kind);
   if (e.size && !fr && e.built && st.room) chips = [['room', `${e.carry}/${st.room}`, 'Villagers inside']];
   if (!e.size && !e.res && e.kind !== K.DEER) { let job; const w = stat(e.kind, e.owner); job = ['Idle', 'On the move', 'Fighting', ['Gathering food', 'Chopping wood', 'Mining gold'][e.ck], 'Carrying goods home', 'Building', 'Running for shelter', 'Clearing trees'][e.st]; if (e.kind === K.DRUM && e.cd) job = 'Drumming'; if (e.kind === K.FRIAR && e.cd) job = 'Healing'; if (e.kind === K.FLY) job = e.st ? 'Drifting more or less where you asked' : 'Scouting'; line = fr ? NATION[e.owner] : job; chips = [e.kind === 1 ? e.fork ? ['fork', w.atk + 2, 'Attack with a pitchfork'] : ['dagger', w.atk, 'Attack with a dagger'] : ['atk', w.atk, 'Attack'], ['melee', w.melee, 'Armour against blades'], ['pierce', w.pierce, 'Armour against arrows and stones']]; if (isHelper(e.kind)) chips.shift(); if (w.range) chips.push(['range', w.range, 'Range']); if (e.carry) chips.push([['food', 'wood', 'gold'][e.ck], e.carry, 'Carrying']); }
-  const qn = e.size && !fr ? X.game_queue(H, e.id, small, 10) : 0, q = [...i32(small, qn)]; if (q.length) line = q[0] === K.AGE ? 'Advancing to the Second Age' : `Training ${nameOf(q[0]).toLowerCase()}`;
+  const qn = e.size && !fr ? X.game_queue(H, e.id, small, 11) : 0, q = [...i32(small, qn)], ages = q[qn - 1] === K.AGE; if (qn) line = [ages && 'Advancing to the Second Age', q[0] !== K.AGE && `${ages ? 'training' : 'Training'} ${nameOf(q[0]).toLowerCase()}`].filter(Boolean).join(' and ');
   const k = [e.id, e.kind, e.built, line, q, chips].join('|');
   if (k !== whoKey) {
     whoKey = k; icon(f, e.kind, Math.min(1, e.owner), 104, 104, e.kind === K.TREE ? e.v : e.kind === K.DEER ? e.id : lookOf(e.id)); film = filmOf(e); f.nextElementSibling.style.display = film ? '' : 'none'; crest(e.owner); who.innerHTML = '<h2></h2><p></p><div id="stats"></div><div id="queue"></div>'; $('stats').append(...chips.map(c => chip(...c))); who.children[0].textContent = nameOf(e.kind, e.owner); who.children[1].textContent = line;
-    q.forEach((u, i) => { const b = document.createElement('button'), c = document.createElement('canvas'); b.className = 'bevel'; icon(c, u, me, 44, 44); b.append(c); if (!i) b.append(document.createElement('s')); b.title = `${nameOf(u)}: click to cancel and get the cost back`; b.onclick = () => { command(6, i, 0, 0, [e.id]); after(); }; $('queue').append(b); });
+    q.forEach((u, i) => { const b = document.createElement('button'), c = document.createElement('canvas'); b.className = 'bevel'; icon(c, u, me, 44, 44); b.append(c); if (!i || u === K.AGE) { const s = document.createElement('s'); s.className = u === K.AGE ? 'era' : 'prog'; b.append(s); } b.title = `${nameOf(u)}: click to cancel and get the cost back`; b.onclick = () => { command(6, i, 0, 0, [e.id]); after(); }; u === K.AGE ? $('queue').prepend(b) : $('queue').append(b); });
   }
   showHp(e.res || e.kind === K.DEER ? null : e);
-  const s = who.querySelector('s'); if (s) s.style.width = (e.prog || 0) / 10 + '%';
+  for (const s of who.querySelectorAll('s')) s.style.width = (s.className === 'era' ? e.era : e.prog || 0) / 10 + '%';
 }
 let goalText = '', film = '';
 const FILMED = { [K.TOWN]: 'town', [K.MILL]: 'mill', [K.LUMBER]: 'lumber', [K.MINE]: 'mine', [K.BARR]: 'barr', [K.RANGE]: 'range', [K.STABLE]: 'stable', [K.WALL]: 'wall', [K.GATE]: 'gatex', [K.TOWER]: 'tower' };
 // The film that shows this very thing on the turntable.
-const filmOf = e => { const c = e.owner === 1 ? 'f' : 'b', look = lookOf(e.id); return e.kind === 1 ? 'v' + (c === 'f' ? 4 + look % 4 : look % 6) + c : e.kind === K.FLY ? '' : isMan(e.kind) ? 's' + e.kind + c : e.kind === K.TREE ? 'tree' + (e.v / 3 | 0) : e.kind === K.GOLD ? 'gold' : e.kind === K.BUSH ? 'bush' : e.kind === K.DEER ? e.id % 5 < 2 ? 'stag' : 'doe' : e.kind === K.FARM ? 'farm' : isHome(e.kind) ? 'h' + (e.kind === K.FLATS ? 6 : shape(e.kind, e.x | 0, e.y | 0)) + c : FILMED[e.kind] ? FILMED[e.kind] + c : ''; };
+const filmOf = e => { const c = e.owner === 1 ? 'f' : 'b', look = lookOf(e.id); return e.kind === 1 ? 'v' + (c === 'f' ? 4 + look % 4 : look % 6) + c : e.kind === K.FLY ? '' : isMan(e.kind) ? 's' + e.kind + c : e.kind === K.TREE ? 'tree' + (e.v / 3 | 0) : e.kind === K.GOLD ? 'gold' : e.kind === K.BUSH ? 'bush' : e.kind === K.DEER ? e.id % 5 < 2 ? 'stag' : 'doe' : e.kind === K.FARM ? 'farm' : isHome(e.kind) ? (e.kind === K.CHAPEL ? 'chapel' : e.kind === K.SCHOOL ? 'school' : 'h' + (e.kind === K.FLATS ? 6 : shape(e.kind, e.x | 0, e.y | 0))) + c : FILMED[e.kind] ? FILMED[e.kind] + c : ''; };
 const badge = (id, n) => { $(id).classList.toggle('off', !n); $(id).querySelector('em').textContent = n; };
 function hud() {
   const key = ` (${Menu.label('bell')})`; treaty();
   $('food').textContent = info[1]; $('wood').textContent = info[2]; $('gold').textContent = info[3]; $('pop').textContent = info[5] ? `${info[4]}/${info[5]}` : info[4]; $('popbox').classList.toggle('low', info[5] > 0 && info[4] >= info[5]);
   $('agename').textContent = info[6] ? 'Second Age' : info[15] ? 'Advancing…' : 'First Age'; badge('idle', info[8]); badge('touch', info[14]); $('gotown').classList.toggle('off', !info[24]); $('bell').classList.toggle('off', !info[24]); $('bell').classList.toggle('rung', !!info[25]); $('bell').title = info[25] ? 'Send everyone back to work' + key : 'Ring the town bell: every villager runs for shelter' + key; $('ageback').style.width = $('age').offsetWidth + 8 + 'px';
   if (over) { $('goal').hidden = true; return; }
-  const have = k => list.some(e => e.kind === k && e.owner === me), t = placing === K.HOUSE ? (planN > 1 ? `${planN} × ${planN} block: ${planFit} of ${planN * planN} houses fit here.${planClear ? ` Yellow ones need trees cleared first.` : ''}${planFit < planN * planN ? ' Red spots are left out.' : ''}${spots.length ? ' Delete clears a marked block.' : ''}` : 'Click to build one house, or pick a block size below') : placing ? (touchy ? 'Tap where to build' : `Click where to build the ${NAME[placing].toLowerCase()}. Right-click cancels.`) : aiming === 'garrison' ? 'Choose a Town Centre, Barracks, Archery Range or Stable to garrison' : aiming ? 'Choose where to attack' : !info[24] ? 'Select your villagers and build a Town Centre' : !have(K.TOWN) || !list.find(e => e.kind === K.TOWN && e.owner === me).built ? '' : info[17] < 1 && info[0] < 3000 ? 'Send villagers to berries, deer and trees, and your slinger out to scout' : info[4] >= info[5] && info[5] < 100 ? 'No room for more people: build a house' : '';
+  const have = k => list.some(e => e.kind === k && e.owner === me), t = placing === K.HOUSE ? (planN > 1 ? `${planN} × ${planN} block: ${planFit} of ${planN * planN} houses fit here.${planClear ? ` Yellow ones need trees cleared first.` : ''}${planFit < planN * planN ? ' Red spots are left out.' : ''}${spots.length ? ' Delete clears a marked block.' : ''}` : touchy ? 'Tap to build one house, or pick a block size below' : 'Click to build one house, drag to lay rows of them, or pick a block size below') : placing ? (touchy ? 'Tap where to build' : `Click where to build the ${NAME[placing].toLowerCase()}. Right-click cancels.`) : aiming === 'garrison' ? 'Choose a Town Centre, Barracks, Archery Range or Stable to garrison' : aiming ? 'Choose where to attack' : !info[24] ? 'Select your villagers and build a Town Centre' : !have(K.TOWN) || !list.find(e => e.kind === K.TOWN && e.owner === me).built ? '' : info[17] < 1 && info[0] < 3000 ? 'Send villagers to berries, deer and trees, and your slinger out to scout' : info[4] >= info[5] && info[5] < 100 ? 'No room for more people: build a house' : '';
   if (t !== goalText) { goalText = t; $('goal').textContent = t; $('goal').hidden = !t; }
 }
 function refresh() { setCommands(); infoPanel(); hud(); }
@@ -877,7 +892,7 @@ function treaty() {
 // old: a saved battle to take up. Its memory goes back exactly as it was, so the simulation notices nothing.
 function fresh(auto, again, old) {
   boot(); if (old) { const more = old.mem.byteLength - X.memory.buffer.byteLength; if (more > 0) X.memory.grow(more / 65536); new Uint8Array(X.memory.buffer).set(new Uint8Array(old.mem)); ({ H, buf, small, mapBuf, idBuf, seed } = old); }
-  else { if (!again) seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me, land); } terms = old ? old.terms : 0; warned = false; STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 24, 25, 26, 27, 28, 29, 100]) STATS[k] = stat(k, me);
+  else { if (!again) seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me, land); } terms = old ? old.terms : 0; warned = false; STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 24, 25, 26, 27, 28, 29, 30, 31, 100]) STATS[k] = stat(k, me);
   X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); X.game_map(H, 2, mapBuf, (N + 1) * (N + 1)); const rise = new Uint8Array(X.memory.buffer, mapBuf, (N + 1) * (N + 1)).slice(), woods = old ? old.timber : new Uint8Array(N * N), hills = []; timber = woods;
   if (!old) { const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); for (let i = 0; i < m; i++) if (r[i * 4 + 1] === K.TREE) woods[r[i * 4 + 3] * N + r[i * 4 + 2]] = 1; }
   if (ground && ground.drop) ground.drop(); ground = Ground.make(terrain, rise, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (rise[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills); Pets.clear(); Snd.calm(); wildAt = null;

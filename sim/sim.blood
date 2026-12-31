@@ -773,6 +773,10 @@ pub fn Game.kill(mut g: Game, id: u64) {
     let q = g.queues[id].clone()
     for k in q { g.pay(e.owner, k, 1) }
     g.queues[id].clear()
+    if e.era > 0 {
+        g.pay(e.owner, AGE_UP, 1)
+        g.ents[id].era = 0
+    }
     g.emit(EV_DEATH, (e.kind * 4 + e.owner).to_i32(), e.x, e.y)
 }
 
@@ -1329,6 +1333,7 @@ fn Game.construct(mut g: Game, id: u64) {
         g.ents[e.tgt].prog = 0 // from here on it counts training time
         if o.kind == TOWN { g.players[e.owner].settled = true }
         g.emit(EV_BUILT, (o.kind * 4 + o.owner).to_i32(), o.x, o.y)
+        if is_public(o.kind) { g.uplift(e.tgt) }
         g.after_build(id, e.tgt)
     }
 }
@@ -1574,35 +1579,117 @@ pub fn Game.mason_next(mut g: Game, id: u64) {
     if g.alive(w) && g.ents[w].amount > 0 { g.order_gather(id, w) } else { g.next_work(id) }
 }
 
-/// Mark out an n by n block of houses, and the trees to fell for its plots, alleys and the street around it.
-/// Spots on water, gold, berries or buildings are left out. Returns how many were marked.
-pub fn Game.mark_block(mut g: Game, n: i32, x: i32, y: i32) -> i32 {
+/// Every home of a side, and for the player the plots marked out too, as (x, y, kind).
+fn Game.homes(g: Game, o: u32) -> Vec<(i32, i32, u32)> {
+    let all: Vec<(i32, i32, u32)> = []
+    for id in g.live {
+        let e = g.ents[id]
+        if e.alive && e.owner == o && is_home(e.kind) { all.push((e.tx, e.ty, e.kind)) }
+    }
+    if o == g.me {
+        for s in g.spots { all.push((s.tx, s.ty, s.kind)) }
+    }
+    all
+}
+
+/// Homes with no more than an alley between them belong to one quarter.
+fn neighbours(ax: i32, ay: i32, bx: i32, by: i32) -> bool { iabs(ax - bx) <= 3 && iabs(ay - by) <= 3 }
+
+/// What comes up on a plot. Homes side by side grow into a quarter: every fourth is an apartment house, and now and
+/// then one is a chapel or a school, with taller homes behind it. Those in front stay low, so that it can be seen.
+/// A house by itself stays a house.
+fn next_home(homes: [(i32, i32, u32)], tx: i32, ty: i32) -> u32 {
+    let seen = Vec.filled<bool>(homes.len(), false)
+    let walk: Vec<(i32, i32)> = [(tx, ty)]
+    let public: i32 = 0
+    let behind = false
+    let before = false
+    let at: u64 = 0
+    while at < walk.len() {
+        let (x, y) = walk[at]
+        for i in 0..homes.len() {
+            let (hx, hy, kind) = homes[i]
+            if seen[i] || !neighbours(x, y, hx, hy) { continue }
+            seen[i] = true
+            walk.push((hx, hy))
+            if is_public(kind) {
+                public += 1
+                if at == 0 { if tx + ty > hx + hy { before = true } else { behind = true } }
+            }
+        }
+        at += 1
+    }
+    let n = walk.len().to_i32()
+    if public < (n + 2) / 10 { return if public % 2 == 0 { CHAPEL } else { SCHOOL } }
+    if !before && (behind || n % 4 == 0) { APARTMENT } else { HOUSE }
+}
+
+/// What a new house of this side becomes here.
+pub fn Game.home_at(g: Game, o: u32, tx: i32, ty: i32) -> u32 { next_home(g.homes(o), tx, ty) }
+
+/// A chapel or school is finished: up to two houses behind it get more floors.
+fn Game.uplift(mut g: Game, id: u64) {
+    let c = g.ents[id]
+    let left: i32 = 2
+    for t in g.live.clone() {
+        let e = g.ents[t]
+        if left == 0 { return }
+        if !e.alive || e.owner != c.owner || e.kind != HOUSE || !e.built || e.tx + e.ty > c.tx + c.ty || !neighbours(c.tx, c.ty, e.tx, e.ty) { continue }
+        left -= 1
+        let more = stats(APARTMENT).hp - e.maxhp
+        g.ents[t].kind = APARTMENT
+        g.ents[t].maxhp += more
+        g.ents[t].hp += more
+        g.emit(EV_BUILT, (APARTMENT * 4 + e.owner).to_i32(), e.x, e.y)
+    }
+}
+
+/// Rows of houses with alleys between, as (x, y, kind, fit): 0 no room, 1 free, 2 free once trees are felled.
+/// `block`: a square of that many a side, with apartments in the middle of the big ones. 0 for dragged rows.
+pub fn Game.lay_out(g: Game, cols: i32, rows: i32, x: i32, y: i32, block: i32) -> Vec<(i32, i32, u32, i32)> {
+    let homes = g.homes(g.me)
+    let out: Vec<(i32, i32, u32, i32)> = []
+    for j in 0..rows {
+        for i in 0..cols {
+            let tx = x + plan_col(i)
+            let ty = y + plan_row(j)
+            let fit: i32 = if g.can_place(HOUSE, tx, ty, g.me) { 1 } else if g.fits(HOUSE, tx, ty, g.me, true) { 2 } else { 0 }
+            for o in g.spots {
+                if iabs(o.tx - tx) < 2 && iabs(o.ty - ty) < 2 { fit = 0 }
+            }
+            let kind = if plan_kind(block, i, j) == APARTMENT { APARTMENT } else if fit == 0 { HOUSE } else { next_home(homes, tx, ty) }
+            if fit != 0 { homes.push((tx, ty, kind)) }
+            out.push((tx, ty, kind, fit))
+        }
+    }
+    out
+}
+
+/// Mark out an n by n block of houses. Returns how many were marked.
+pub fn Game.mark_block(mut g: Game, n: i32, x: i32, y: i32) -> i32 { g.mark_rows(n, n, x, y, n) }
+
+/// Mark out rows of houses, and the trees to fell for their plots, alleys and the street around them.
+/// Plots on water, gold, berries or buildings are left out. Returns how many were marked.
+pub fn Game.mark_rows(mut g: Game, cols: i32, rows: i32, x: i32, y: i32, block: i32) -> i32 {
     let marked: i32 = 0
     g.plans += 1
-    for j in 0..n {
-        for i in 0..n {
-            let s = Spot { tx: x + plan_col(i), ty: y + plan_row(j), kind: plan_kind(n, i, j), plan: g.plans }
-            if !g.fits(s.kind, s.tx, s.ty, g.me, true) { continue }
-            let clash = false
-            for o in g.spots {
-                if iabs(o.tx - s.tx) < 2 && iabs(o.ty - s.ty) < 2 { clash = true }
-            }
-            if clash { continue }
-            g.spots.push(s)
-            marked += 1
-            for ty in s.ty - 1..s.ty + 3 {
-                for tx in s.tx - 1..s.tx + 3 {
-                    if !inside(tx, ty) || g.fog[at(tx, ty)] == 0 { continue }
-                    let t = g.occ[at(tx, ty)].to_u64()
-                    if !g.alive(t) || g.ents[t].kind != TREE { continue }
-                    let known = false
-                    for f in g.fells {
-                        if f.id == t { known = true }
-                    }
-                    if known { continue }
-                    let edge = tx < x || ty < y || tx >= x + plan_col(n - 1) + 2 || ty >= y + plan_row(n - 1) + 2
-                    g.fells.push(Fell { id: t, plan: g.plans, edge })
+    for (px, py, kind, fit) in g.lay_out(cols, rows, x, y, block) {
+        if fit == 0 { continue }
+        let s = Spot { tx: px, ty: py, kind, plan: g.plans }
+        g.spots.push(s)
+        marked += 1
+        for ty in s.ty - 1..s.ty + 3 {
+            for tx in s.tx - 1..s.tx + 3 {
+                if !inside(tx, ty) || g.fog[at(tx, ty)] == 0 { continue }
+                let t = g.occ[at(tx, ty)].to_u64()
+                if !g.alive(t) || g.ents[t].kind != TREE { continue }
+                let known = false
+                for f in g.fells {
+                    if f.id == t { known = true }
                 }
+                if known { continue }
+                let edge = tx < x || ty < y || tx >= x + plan_col(cols - 1) + 2 || ty >= y + plan_row(rows - 1) + 2
+                g.fells.push(Fell { id: t, plan: g.plans, edge })
             }
         }
     }
@@ -1632,12 +1719,17 @@ pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     if kind == AGE_UP {
         if g.players[e.owner].feudal { return 9 }
         for t in g.live {
-            if g.ents[t].owner == e.owner && g.ents[t].alive && g.queues[t].contains(AGE_UP) { return 9 }
+            if g.ents[t].owner == e.owner && g.ents[t].alive && g.ents[t].era > 0 { return 9 }
         }
     }
     if kind == BALLOON && g.players[e.owner].balloons >= BALLOONS { return 11 }
     let s = g.short_of(e.owner, kind)
     if s != 0 { return s }
+    if kind == AGE_UP {
+        g.pay(e.owner, kind, -1)
+        g.ents[b].era = 1
+        return 0
+    }
     if g.queues[b].len() >= 10 { return 7 }
     g.pay(e.owner, kind, -1)
     g.queues[b].push(kind)
@@ -1668,6 +1760,14 @@ fn Game.run_building(mut g: Game, id: u64) {
             }
         }
     }
+    // The advance to the next age runs beside the training, not in line with it.
+    if e.era > stats(AGE_UP).time {
+        g.ents[id].era = 0
+        g.reach_second_age(e.owner)
+        g.emit(EV_AGE, e.owner.to_i32(), e.x, e.y)
+    } else if e.era > 0 {
+        g.ents[id].era += 1
+    }
     if g.queues[id].len() == 0 { return }
     let kind = g.queues[id][0]
     let need = stats(kind).time
@@ -1677,21 +1777,14 @@ fn Game.run_building(mut g: Game, id: u64) {
     }
     if e.prog == 0 {
         // Starting a unit needs a roof for it.
-        if kind != AGE_UP {
-            let p = g.players[e.owner]
-            if p.pop >= p.cap { return }
-            g.players[e.owner].pop += 1
-        }
+        let p = g.players[e.owner]
+        if p.pop >= p.cap { return }
+        g.players[e.owner].pop += 1
         g.ents[id].prog = 1
         return
     }
     g.ents[id].prog = 0
     let _ = g.queues[id].remove(0) ?? 0
-    if kind == AGE_UP {
-        g.reach_second_age(e.owner)
-        g.emit(EV_AGE, e.owner.to_i32(), e.x, e.y)
-        return
-    }
     let half = e.size.to_f32() * 0.5
     let ox: f32 = e.x
     let oy: f32 = e.y + half + 0.5
@@ -1738,7 +1831,12 @@ pub fn Game.reach_second_age(mut g: Game, o: u32) {
     }
 }
 
+/// Call off one of the queue, or with the slot just past its end the advance to the next age. The cost comes back.
 pub fn Game.dequeue(mut g: Game, b: u64, slot: u64) {
+    if slot == g.queues[b].len() && g.ents[b].era > 0 {
+        g.pay(g.ents[b].owner, AGE_UP, 1)
+        g.ents[b].era = 0
+    }
     if slot >= g.queues[b].len() { return }
     let k = g.queues[b][slot]
     let owner = g.ents[b].owner
@@ -1764,7 +1862,7 @@ fn Game.census(mut g: Game) {
             if e.built { cap += beds(e.kind) }
             if is_unit(e.kind) || (e.built && e.kind != FARM && e.kind != GATE) { left[o] += worth(e.kind) }
             if is_building(e.kind) && e.kind != FARM && e.kind != WALL && e.kind != GATE { standing[o] += 1 }
-            if g.queues[id].len() > 0 && e.prog > 0 && e.built && g.queues[id][0] != AGE_UP { pop += 1 }
+            if g.queues[id].len() > 0 && e.prog > 0 && e.built { pop += 1 }
         }
         g.players[o].pop = pop
         g.players[o].cap = std.num.min(cap, if o == g.me { POP_PLAYER } else { POP_MAX })
