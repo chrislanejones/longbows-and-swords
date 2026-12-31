@@ -1297,7 +1297,7 @@ fn Game.lookout(mut g: Game, id: u64) {
     let e = g.ents[id]
     let best: f32 = 99999.0
     // The computer keeps no map of what it has seen, so its spy wanders.
-    let tries: i32 = if e.owner == g.me { 24 } else { 1 }
+    let tries: i32 = if e.owner == g.me { 24 } else if e.rest > 0 { 6 } else { 1 }
     for _i in 0..tries {
         let x = 4 + g.rand(N - 8)
         let y = 4 + g.rand(N - 8)
@@ -1305,12 +1305,78 @@ fn Game.lookout(mut g: Game, id: u64) {
         let fy = y.to_f32() + 0.5
         let seen = g.fog[at(x, y)]
         let score = dist(e.x, e.y, fx, fy) + (if seen == 0 { 0.0 } else if seen == 1 { 60.0 } else { 120.0 })
+        if e.rest > 0 && dist(e.ax, e.ay, fx, fy) < 16.0 { score += 400.0 }
+        if g.under_fire(id, fx, fy) { score += 800.0 }
         if score < best {
             best = score
             g.ents[id].gx = fx
             g.ents[id].gy = fy
         }
     }
+}
+
+/// How far from `t` a balloon is safe, or 0 when it has nothing to fear from it. Blades cannot reach that high.
+fn Game.menace(g: Game, id: u64, t: u64) -> f32 {
+    let e = g.ents[id]
+    let o = g.ents[t]
+    if o.owner == e.owner || o.owner > 1 || !o.alive || o.hold != 0 || !o.built || o.kind == BALLOON { return 0.0 }
+    if is_building(o.kind) {
+        let far = reach_of(o.kind, o.owner)
+        if o.held > 0 {
+            let (r, _) = shelter_shot(g.players[o.owner].feudal)
+            far = std.f32.max(far, r)
+        }
+        return if far > 0.0 { far + WARY * 0.6 } else { 0.0 }
+    }
+    if !can_hit(o.kind, BALLOON) || !is_army(o.kind) { return 0.0 }
+    reach_of(o.kind, o.owner) + (if o.up { WALL_REACH } else { 0.0 }) + WARY
+}
+
+/// Whether anyone this pilot knows of could shoot at him there: whoever he sees now, and for the player every building seen before.
+fn Game.under_fire(g: Game, id: u64, x: f32, y: f32) -> bool {
+    if !g.at_war() { return false }
+    let e = g.ents[id]
+    for t in g.live {
+        let far = g.menace(id, t)
+        if far <= 0.0 { continue }
+        let o = g.ents[t]
+        if g.gap(e.x, e.y, t) > stats(BALLOON).los && !(e.owner == g.me && o.size > 0 && o.seen) { continue }
+        if g.gap(x, y, t) < far { return true }
+    }
+    false
+}
+
+/// Which way is out: away from all who could shoot him where he hangs, the nearest first. (0, 0) when nobody could.
+fn Game.way_out(mut g: Game, id: u64) -> (f32, f32) {
+    if !g.at_war() { return (0.0, 0.0) }
+    let e = g.ents[id]
+    let ox: f32 = 0.0
+    let oy: f32 = 0.0
+    let worst: f32 = 0.0
+    for t in g.live {
+        let far = g.menace(id, t)
+        if far <= 0.0 { continue }
+        let d = g.gap(e.x, e.y, t)
+        if d >= far { continue }
+        let o = g.ents[t]
+        let l = std.f32.max(dist(e.x, e.y, o.x, o.y), 0.1)
+        let w = 1.0 - d / far + 0.1
+        ox += (e.x - o.x) / l * w
+        oy += (e.y - o.y) / l * w
+        if w > worst {
+            worst = w
+            g.ents[id].ax = o.x
+            g.ents[id].ay = o.y
+        }
+    }
+    if worst <= 0.0 { return (0.0, 0.0) }
+    // Not off the edge of the map: along it, then.
+    let edge = N.to_f32() - 3.0
+    if (e.x < 3.0 && ox < 0.0) || (e.x > edge && ox > 0.0) { ox = 0.0 }
+    if (e.y < 3.0 && oy < 0.0) || (e.y > edge && oy > 0.0) { oy = 0.0 }
+    let l = (ox * ox + oy * oy).sqrt()
+    if l < 0.05 { return (-e.dy, e.dx) }
+    (ox / l, oy / l)
 }
 
 /// Drift over anything, scout without being told to, and now and then lob a stone at somebody below.
@@ -1342,6 +1408,15 @@ fn Game.fly(mut g: Game, id: u64) {
         g.drift(id)
         return
     }
+    // Bows ahead: forget about going there, whoever gave the order, and look somewhere else.
+    if g.tick % 10 == 0 && g.under_fire(id, g.ents[id].gx, g.ents[id].gy) {
+        if g.ents[id].st != IDLE { g.reset_order(id, IDLE) }
+        g.ents[id].rest = SHAKEN
+        g.ents[id].ax = g.ents[id].gx
+        g.ents[id].ay = g.ents[id].gy
+        g.lookout(id)
+        g.ents[id].timer = 1
+    }
     let near = dist(g.ents[id].x, g.ents[id].y, g.ents[id].gx, g.ents[id].gy) < 2.5
     if g.ents[id].st != IDLE && (near || g.ents[id].timer > 1400) { g.reset_order(id, IDLE) }
     if g.ents[id].st == IDLE && (near || g.ents[id].timer == 0 || g.ents[id].timer > 700) {
@@ -1359,6 +1434,18 @@ fn Game.drift(mut g: Game, id: u64) {
     let wind = (g.tick.to_f32() * 0.017 + id.to_f32() * 1.7).sin() * GUST
     let vx = e.dx + (e.gx - e.x) / d * HELM - e.dy * wind
     let vy = e.dy + (e.gy - e.y) / d * HELM + e.dx * wind
+    let (ox, oy) = g.way_out(id)
+    if ox != 0.0 || oy != 0.0 {
+        vx += ox * FRIGHT
+        vy += oy * FRIGHT
+        if e.rest <= 0 && e.st == IDLE && e.prog >= PARADE {
+            // Seen enough here.
+            g.ents[id].rest = SHAKEN
+            g.lookout(id)
+            g.ents[id].timer = 1
+        }
+        g.ents[id].rest = SHAKEN
+    }
     let l = (vx * vx + vy * vy).sqrt()
     if l > 0.01 {
         vx = vx / l

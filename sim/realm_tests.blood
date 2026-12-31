@@ -773,6 +773,39 @@ test "bows bring a balloon down in two or three shots, and blades cannot touch i
     assert !g.alive(b)
 }
 
+test "a balloon keeps out of reach of bows and towers, and scouts elsewhere" (seed: u64) {
+    let (g, _) = workshop(seed.to_u32() + 1)
+    let b = g.spawn(BALLOON, BRITISH, 30.0, 40.0)
+    g.ents[b].prog = PARADE
+    // Told to fly right over them: it sees them, turns away, and takes no notice of the order.
+    let t = g.place(TOWER, FRENCH, 48, 39)
+    for i in 0..4i32 {
+        let a = g.spawn(ARCHER, FRENCH, 46.5, 37.5 + i.to_f32())
+        g.ents[a].hp = 9999
+    }
+    g.order_move(b, 48.0, 40.0)
+    let near: f32 = 99.0
+    for _i in 0..1600 {
+        // The bowmen hold their ground.
+        for a in g.live.clone() { if g.ents[a].kind == ARCHER { g.order_stop(a) } }
+        g.step()
+        near = std.f32.min(near, g.gap(g.ents[b].x, g.ents[b].y, t))
+    }
+    assert g.alive(b) && near > 5.0 && g.ents[b].st == IDLE
+}
+
+test "a balloon has no fear of blades, nor of anyone at peace" {
+    let (g, _) = workshop(5)
+    let b = g.spawn(BALLOON, BRITISH, 40.0, 40.0)
+    let axe = g.spawn(AXEMAN, FRENCH, 41.0, 40.0)
+    let bow = g.spawn(ARCHER, FRENCH, 42.0, 40.0)
+    assert g.menace(b, axe) == 0.0 && g.menace(b, bow) > 0.0
+    let (x, _) = g.way_out(b)
+    assert x < 0.0 && g.under_fire(b, 43.0, 40.0) && !g.under_fire(b, 20.0, 40.0)
+    let _ = g.command(15, FRIENDS, 0, 0, [])
+    if !g.at_war() { assert !g.under_fire(b, 43.0, 40.0) }
+}
+
 test "the spy mostly misses" {
     let (g, _) = workshop(5)
     let v = g.spawn(AXEMAN, FRENCH, 40.0, 40.0)

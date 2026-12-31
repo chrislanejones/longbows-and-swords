@@ -262,6 +262,11 @@ pub const SPY_AIM: i32 = 5
 /// How sharply a balloon turns towards its goal each tick, and how hard the wind shoves it sideways.
 pub const HELM: f32 = 0.04
 pub const GUST: f32 = 0.028
+/// A frightened pilot pulls every rope at once and turns quicker.
+pub const FRIGHT: f32 = 0.16
+/// How far beyond their reach he likes to stay from people with bows, and how long he keeps away from where he saw them.
+pub const WARY: f32 = 4.0
+pub const SHAKEN: i32 = 900
 /// The computer sends its first balloon up after this tick, and its second well after that.
 pub const AI_LAUNCH: i32 = 7200
 
