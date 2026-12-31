@@ -21,10 +21,11 @@ Open `web/index.html` in a browser. No server needed.
 - Every battle opens by asking which map and which side you want. The computer takes the other side.
 - **Two Rivers** has open country between the towns and a river across each far corner. **The Great River** runs between
   the towns, and its three fords are the only way across. Each battle lays the land out afresh:
-  rivers, fords, lakes, hills, woods, the road, gold and berries all move. **Restart** keeps the same land.
+  rivers, fords, lakes, hills, woods, the road, gold, stone and berries all move. **Restart** keeps the same land.
 - Start with five villagers, a slinger to scout with, and no buildings. Build the Town Centre first, then houses for population.
   Your settlers can see all the land round their camp until the Town Centre stands. It stays on the map after that.
-- Food comes from berries, deer and farms; wood from trees; gold from mines.
+- Food comes from berries, deer and farms; wood from trees; gold from mines; stone from
+  the pale rocks near each town. A mining camp takes both gold and stone.
 - The land has hills to cross, cliffs that block the way and rivers with fords less than a foot deep.
   Wading is slow. Buildings need nearly level ground.
 - Villagers struck at work fight back, then return to it: farmers with pitchforks, everyone else with a dagger.
@@ -40,7 +41,7 @@ Open `web/index.html` in a browser. No server needed.
   (5 wood a piece); it turns one corner, fells the trees in its way, and has a ladder halfway along. Wherever a wall turns, a round tower stands on the corner. Any piece can have another for 5 wood.
   Right-click a wall to send people up: everyone on foot can climb and walk along the top, archers and slingers shoot further from there,
   and those above are harder to hurt. Horses cannot climb. Whoever stands on a piece that falls comes down with it, and is hurt.
-- A **gate** opens for its own side and nobody else. A **tower** shoots by itself, holds five villagers, slingers or archers, and has stairs
+- A **gate** opens for its own side and nobody else. A **tower** is built from stone (100, and 50 wood; you start with 100), shoots by itself, holds five villagers, slingers or archers, and has stairs
   to the walls that meet it. Both can be set into a wall that is already there. Soldiers shut out by a wall break through it.
   The computer builds towers, but no walls.
 - Drummers (barracks) and monks march with the army but strike nobody. Soldiers near a drummer strike a quarter faster in battle.

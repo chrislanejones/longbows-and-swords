@@ -204,12 +204,25 @@ fn Game.on_trail(g: Game, x: i32, y: i32) -> bool {
     false
 }
 
+/// Trees keep away from stone, which is low and would vanish behind them.
+fn Game.by_stone(g: Game, x: i32, y: i32) -> bool {
+    for cy in y - 3..y + 4 {
+        for cx in x - 3..x + 4 {
+            if !inside(cx, cy) { continue }
+            // Water and cliffs carry marks that are nobody's number.
+            let o = g.occ[at(cx, cy)].to_u64()
+            if o != 0 && o < g.ents.len() && g.ents[o].kind == QUARRY { return true }
+        }
+    }
+    false
+}
+
 /// Resources go down in point-mirrored pairs, so neither side gets the better land.
 fn Game.twin(mut g: Game, kind: u32, x: i32, y: i32) {
     let mx = N - 1 - x
     let my = N - 1 - y
     if !inside(x, y) || (x == mx && y == my) { return }
-    if g.occ[at(x, y)] != 0 || g.occ[at(mx, my)] != 0 { return }
+    if g.occ[at(x, y)] != 0 || g.occ[at(mx, my)] != 0 || (kind == TREE && g.by_stone(x, y)) { return }
     if g.terrain[at(x, y)] == 3 || g.terrain[at(mx, my)] == 3 || g.by_ford(x, y) || g.on_trail(x, y) { return }
     let _ = g.place(kind, GAIA, x, y)
     let _ = g.place(kind, GAIA, mx, my)
@@ -553,6 +566,10 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
     g.seam(GOLD, 26, s - 2, 8, 11, 5)
     g.seam(GOLD, 14, s - 34, 16, 14, 6)
     g.seam(BERRIES, 28, s - 12, 8, 14, 6)
+    // Stone lies on the other side of the road from the berries, with more of it out in the country.
+    let (qx, qy) = beside_home(52 - turn * (12 + g.rand(6)), 9.6)
+    g.clump(QUARRY, qx, qy, 5)
+    g.seam(QUARRY, 18, s - 22, 14, 12, 5)
     let (wx1, wy1) = beside_home(third, 11.5)
     g.clump(TREE, wx1, wy1, 38)
     for _i in 0..3 {
@@ -880,7 +897,7 @@ pub fn Game.update_fog(mut g: Game) {
             }
         }
     }
-    // The settlers know the land they came to: what grows there, where the gold is, where a town would fit.
+    // The settlers know the land they came to: what grows there, where the gold and stone are, where a town would fit.
     if !g.settled {
         let hx = if g.me == BRITISH { HOME } else { N - HOME }
         let hy = N - hx

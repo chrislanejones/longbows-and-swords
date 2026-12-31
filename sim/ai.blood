@@ -99,12 +99,16 @@ fn Game.drop_distance(g: Game, o: u32, res: u32, x: f32, y: f32) -> f32 {
     bd
 }
 
+/// How many towers the computer keeps standing.
+const AI_TOWERS: i32 = 3
+
 fn Game.assign(mut g: Game, o: u32, v: u64, res: u32) -> bool {
     let hx = g.ais[o].hx
     let hy = g.ais[o].hy
     let t: u64 = 0
     if res == R_WOOD { t = g.find_resource(TREE, hx, hy, 40.0, o) }
     if res == R_GOLD { t = g.find_resource(GOLD, hx, hy, 40.0, o) }
+    if res == R_STONE { t = g.find_resource(QUARRY, hx, hy, 40.0, o) }
     if res == R_FOOD {
         t = g.find_resource(BERRIES, hx, hy, 14.0, o)
         if t == 0 { t = g.find_resource(DEER, hx, hy, 16.0, o) }
@@ -161,7 +165,7 @@ pub fn Game.think(mut g: Game, o: u32) {
     }
 
     // Who does what.
-    let jobs: [i32; 3] = [0, 0, 0]
+    let jobs: [i32; 4] = [0, 0, 0, 0]
     let builders: i32 = 0
     for id in g.live {
         let e = g.ents[id]
@@ -279,8 +283,8 @@ pub fn Game.think(mut g: Game, o: u32) {
         if !done && feudal && vills >= 26 && p.wood > 300 && g.count(o, BARRACKS, false) < 2 {
             done = g.ai_muster(o, BARRACKS, 14)
         }
-        // A watchtower on the side the enemy comes from, then a second.
-        if !done && feudal && vills >= 22 && p.wood > 220 && g.count(o, STABLE, false) > 0 && g.count(o, TOWER, false) < 2 {
+        // A watchtower on the side the enemy comes from, then more as the stone comes in.
+        if !done && feudal && vills >= 22 && p.wood > 150 && p.stone >= stats(TOWER).stone && g.count(o, STABLE, false) > 0 && g.count(o, TOWER, false) < AI_TOWERS {
             done = g.ai_muster(o, TOWER, 12)
         }
         // Farms once the berries thin out: as many as there should be farmers.
@@ -311,16 +315,28 @@ pub fn Game.think(mut g: Game, o: u32) {
     }
 
     // Idle hands go wherever the plan is furthest behind.
-    let share: [i32; 3] = [60, 40, 0]
-    if barracks > 0 { share = [48, 34, 18] }
-    if feudal { share = [42, 34, 24] }
+    let share: [i32; 4] = [60, 40, 0, 0]
+    if barracks > 0 { share = [48, 34, 18, 0] }
+    if feudal { share = [42, 34, 24, 0] }
+    // A few cut stone while there are towers to build, and go back to other work once there is enough.
+    let masonry = feudal && vills >= 20 && g.players[o].stone < stats(TOWER).stone && g.count(o, TOWER, false) < AI_TOWERS && g.find_resource(QUARRY, hx, hy, 40.0, o) != 0
+    if masonry { share = [38, 32, 22, 8] }
+    if !masonry && jobs[R_STONE] > 0 {
+        for v in g.live.clone() {
+            let e = g.ents[v]
+            if e.owner == o && e.kind == VILLAGER && e.alive && e.st == GATHER && e.ckind == R_STONE && e.carry == 0 {
+                g.reset_order(v, IDLE)
+                jobs[R_STONE] -= 1
+            }
+        }
+    }
     for v in g.live.clone() {
         let e = g.ents[v]
         if e.owner != o || e.kind != VILLAGER || !e.alive || e.st != IDLE { continue }
-        let total = jobs[0] + jobs[1] + jobs[2] + 1
+        let total = jobs[0] + jobs[1] + jobs[2] + jobs[3] + 1
         let pick: u32 = 0
         let worst: i32 = -99999
-        for r in 0..3u32 {
+        for r in 0..4u32 {
             let lack = share[r] * total - jobs[r] * 100
             if lack > worst {
                 worst = lack
@@ -335,11 +351,11 @@ pub fn Game.think(mut g: Game, o: u32) {
     }
     // Rebalance one villager when a stockpile overflows while another is dry.
     if g.tick % 200 < 20 {
-        for r in 0..3u32 {
-            if share[r] == 0 || jobs[r] * 100 >= share[r] * (jobs[0] + jobs[1] + jobs[2]) - 100 { continue }
+        for r in 0..4u32 {
+            if share[r] == 0 || jobs[r] * 100 >= share[r] * (jobs[0] + jobs[1] + jobs[2] + jobs[3]) - 100 { continue }
             for v in g.live.clone() {
                 let e = g.ents[v]
-                if e.owner == o && e.kind == VILLAGER && e.alive && e.st == GATHER && e.ckind != r && e.carry == 0 && jobs[e.ckind] * 100 > share[e.ckind] * (jobs[0] + jobs[1] + jobs[2]) {
+                if e.owner == o && e.kind == VILLAGER && e.alive && e.st == GATHER && e.ckind != r && e.carry == 0 && jobs[e.ckind] * 100 > share[e.ckind] * (jobs[0] + jobs[1] + jobs[2] + jobs[3]) {
                     let _ = g.assign(o, v, r)
                     break
                 }
