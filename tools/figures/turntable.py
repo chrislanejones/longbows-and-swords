@@ -1,10 +1,10 @@
 """Film every model on a turntable: turntable.py <work dir> <web dir> [names...]. Needs g++, ffmpeg with VP9, Pillow and numpy.
-Each film is one full turn in 96 pictures, or one round of the goat's mill in 128. Takes about half an hour on 4 cores."""
+Each film is one full turn in 192 pictures, 24 a second, or one round of the goat's mill in 128. Takes about an hour and a half on 4 cores."""
 import os, struct, subprocess, sys
 from multiprocessing import Pool
 import numpy as np
 from PIL import Image
-work, web, *only = sys.argv[1:]; here = os.path.dirname(os.path.abspath(__file__)); out = web + '/art/turn'; N, SIDE = 96, 432
+work, web, *only = sys.argv[1:]; here = os.path.dirname(os.path.abspath(__file__)); out = web + '/art/turn'; N, SIDE = 192, 576  # pictures in a turn, and pixels across
 os.makedirs(work, exist_ok=True); os.makedirs(out, exist_ok=True)
 
 # name: (program, what to draw, how many world pixels fit across, how many of them lie above the feet)
@@ -27,7 +27,7 @@ def place(im, foot_x, foot_y, up):  # put the picture on the meadow, feet where 
 
 def frame(job):
     name, i = job; prog, what, side, up = FILMS[name]; k = SIDE / side; f = f'{work}/{name}.{i}.raw'
-    if what.startswith('bird'): what += f' {i % 8}'  # one beat of the wings in eight pictures
+    if what.startswith('bird'): what += f' {i // 2 % 8}'  # one beat of the wings in eight pictures
     cmd = [*what.split(), f, k, i * 360 / N]
     subprocess.run([f'{work}/{prog}', *map(str, cmd)], check=True); d = open(f, 'rb').read(); os.remove(f)
     w, h, half, above = struct.unpack('4i', d[:16]); o = 20
@@ -46,6 +46,6 @@ if __name__ == '__main__':
     with Pool(int(os.environ.get('JOBS', os.cpu_count()))) as pool:
         for name in only or FILMS:
             if not only and os.path.exists(f'{out}/{name}.webm'): continue
-            enc = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{SIDE}x{SIDE}', '-r', '16', '-i', '-', '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuv420p', '-crf', '33', '-b:v', '0', '-g', '16', '-row-mt', '1', '-threads', '4', f'{work}/{name}.webm'], stdin=subprocess.PIPE)
+            enc = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{SIDE}x{SIDE}', '-r', '16' if name == 'goatmill' else '24', '-i', '-', '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuv420p', '-crf', os.environ.get('CRF', '35'), '-b:v', '0', '-g', '24', '-row-mt', '1', '-threads', '4', f'{work}/{name}.webm'], stdin=subprocess.PIPE)
             for pic in pool.imap(figure if FILMS[name][0] == 'render' else frame, [(name, i) for i in range(128 if name == 'goatmill' else N)]): enc.stdin.write(pic)
             enc.stdin.close(); assert enc.wait() == 0; os.replace(f'{work}/{name}.webm', f'{out}/{name}.webm'); print(name, os.path.getsize(f'{out}/{name}.webm') // 1024, 'kB', flush=True)
