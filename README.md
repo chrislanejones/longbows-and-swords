@@ -53,6 +53,9 @@ Open `web/index.html` in a browser. No server needed.
 - Whoever stands behind a tree or a building shows through it, outlined in their side's colour.
 - Villagers can garrison the Town Centre (15), barracks, archery range and stable (10 each), and towers (5). From inside they throw rocks,
   or shoot arrows in the Second Age. The computer does the same when raided.
+- The Town Centre can also work out four upgrades for your villagers: steel axes, sickles and iron picks make them a third faster at wood,
+  food and gold, and a wheelbarrow lets them carry 15 instead of 10 and walk a little faster. It does one at a time, and none while
+  it advances to the next age, but villagers can be trained all the while. The computer uses them too.
 - Homes built side by side grow into a town, each for the price of a house. Every fourth one is an apartment house with room
   for 10. Now and then one is a chapel or a school, and the homes behind it get more floors. Drag with the house in hand to
   lay rows, up to 10 by 10.

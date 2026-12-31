@@ -65,6 +65,13 @@ pub const CHAPEL: u32 = 30
 pub const SCHOOL: u32 = 31
 /// Queue entry for the one upgrade in the game: axemen become swordsmen, slingers archers, riders mounted swordsmen.
 pub const AGE_UP: u32 = 100
+/// What a Town Centre can work out for its villagers: faster chopping, faster harvests, faster mining, bigger loads.
+/// It does one at a time, and none while it advances to the next age.
+pub const AXES: u32 = 101
+pub const SICKLES: u32 = 102
+pub const PICKS: u32 = 103
+pub const BARROW: u32 = 104
+pub fn is_tech(k: u32) -> bool { k >= AXES && k <= BARROW }
 
 pub const R_FOOD: u32 = 0
 pub const R_WOOD: u32 = 1
@@ -97,6 +104,8 @@ pub const EV_HEAL: i32 = 13
 pub const EV_DRUM: i32 = 14
 /// An arrow or stone lands.
 pub const EV_LAND: i32 = 15
+/// A side has worked out a tech.
+pub const EV_TECH: i32 = 16
 /// Added to the detail of a blow, shot or landing: the target is a building, or what flies is a stone.
 pub const ON_WALL: i32 = 64
 pub const STONE: i32 = 128
@@ -166,6 +175,10 @@ pub fn stats(kind: u32) -> Stats {
         30 => Stats { hp: 700, los: 5.0, size: 2, wood: 30, time: 320 },
         31 => Stats { hp: 560, los: 5.0, size: 2, wood: 30, time: 300 },
         100 => Stats { hp: 0, food: 500, time: 900 },
+        101 => Stats { hp: 0, food: 100, wood: 50, time: 400 },
+        102 => Stats { hp: 0, food: 50, wood: 100, time: 400 },
+        103 => Stats { hp: 0, food: 100, wood: 75, time: 400 },
+        104 => Stats { hp: 0, food: 150, wood: 100, time: 600 },
         _ => Stats { hp: 1 },
     }
 }
@@ -397,7 +410,8 @@ pub struct Ent {
     pub up: bool = false
     pub gtop: bool = false
     pub lift: f32 = 0.0
-    /// A Town Centre on the way to the Second Age: ticks spent on it, 0 when it is not. Training goes on beside it.
+    /// A Town Centre at work on the next age or on a tech, and the ticks spent on it. Training goes on beside it.
+    pub study: u32 = 0
     pub era: i32 = 0
     /// This piece of wall has a ladder.
     pub ladder: bool = false
@@ -424,6 +438,8 @@ pub struct Player {
     pub wood: i32 = 475
     pub gold: i32 = 100
     pub feudal: bool = false
+    /// The techs worked out so far, from AXES on.
+    pub techs: [bool; 4] = [false, false, false, false]
     pub pop: i32 = 0
     pub cap: i32 = 0
     /// Has ever finished a Town Centre: from then on, losing every building loses the match.

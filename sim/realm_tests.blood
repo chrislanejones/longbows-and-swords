@@ -134,6 +134,47 @@ test "a Town Centre trains villagers while it advances to the next age" {
     assert g.players[0].feudal && g.ents[town].era == 0
 }
 
+test "a tech and the next age wait for each other, and villagers are trained all the while" {
+    let g = Game.new(9, false)
+    let town = settle(mut g)
+    let _ = g.place(HOUSE, BRITISH, tile(g.ents[town].x) + 6, tile(g.ents[town].y))
+    g.players[0].food = 3000
+    g.players[0].wood = 1000
+    let before = g.count(BRITISH, VILLAGER, true)
+    assert g.enqueue(town, AXES) == 0 && g.enqueue(town, AXES) == 9
+    assert g.enqueue(town, AGE_UP) == 13 && g.enqueue(town, PICKS) == 13
+    assert g.enqueue(town, VILLAGER) == 0
+    for _i in 0..stats(AXES).time + 5 { g.step() }
+    assert g.knows(BRITISH, AXES) && !g.knows(FRENCH, AXES) && !g.knows(BRITISH, PICKS)
+    assert g.count(BRITISH, VILLAGER, true) == before + 1 && g.enqueue(town, AXES) == 9
+    // The other way round, and a tech called off is paid back.
+    assert g.enqueue(town, AGE_UP) == 0 && g.enqueue(town, PICKS) == 13
+    g.dequeue(town, 0)
+    let food = g.players[0].food
+    assert g.enqueue(town, BARROW) == 0 && g.players[0].food == food - stats(BARROW).food
+    g.dequeue(town, 0)
+    assert g.players[0].food == food && !g.knows(BRITISH, BARROW)
+}
+
+test "steel axes and a wheelbarrow bring in more wood" {
+    let got: [i32; 3] = [0, 0, 0]
+    for round in 0..3u64 {
+        let g = field()
+        let _ = g.place(TOWN, BRITISH, 20, 20)
+        let _ = g.place(TREE, GAIA, 27, 21)
+        let _ = g.place(TREE, GAIA, 27, 22)
+        let _ = g.place(TREE, GAIA, 27, 23)
+        let v = g.spawn(VILLAGER, BRITISH, 25.5, 21.5)
+        g.players[0].techs[0] = round > 0
+        g.players[0].techs[3] = round > 1
+        g.players[0].wood = 0
+        for id in g.res.clone() { if g.ents[id].kind == TREE && g.ents[id].ty == 21 { g.order_gather(v, id) } }
+        for _i in 0..3000 { g.step() }
+        got[round] = g.players[0].wood
+    }
+    assert got[1] * 10 > got[0] * 11 && got[2] > got[1]
+}
+
 test "razing the last building ends the match" {
     let g = Game.new(3, false)
     for _i in 0..600 { g.step() }

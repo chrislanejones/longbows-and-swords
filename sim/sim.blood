@@ -7,7 +7,7 @@ pub fn Game.emit(mut g: Game, ev: i32, a: i32, x: f32, y: f32) {
     let tx = tile(x)
     let ty = tile(y)
     if !inside(tx, ty) { return }
-    let always = ev == EV_ALARM || ev == EV_AGE || ev == EV_FARM_GONE
+    let always = ev == EV_ALARM || ev == EV_AGE || ev == EV_FARM_GONE || ev == EV_TECH
     if !always && g.fog[at(tx, ty)] != 2 { return }
     g.events.push(ev)
     g.events.push(a)
@@ -43,6 +43,11 @@ pub fn Game.pay(mut g: Game, owner: u32, kind: u32, sign: i32) {
     g.players[owner].gold += s.gold * sign
     if kind == BALLOON { g.players[owner].balloons -= sign }
 }
+
+pub fn Game.knows(g: Game, owner: u32, tech: u32) -> bool { owner < 2 && g.players[owner].techs[(tech - AXES).to_u64()] }
+
+/// How much a villager brings home at a time.
+pub fn Game.load_of(g: Game, owner: u32) -> i32 { if g.knows(owner, BARROW) { 15 } else { 10 } }
 
 // ---- movement ------------------------------------------------------------------------------
 
@@ -106,6 +111,7 @@ fn Game.walk(mut g: Game, id: u64) -> bool {
         wy = e.gy
     }
     let step = stats(e.kind).speed / TPS.to_f32()
+    if e.kind == VILLAGER && g.knows(e.owner, BARROW) { step = step * 1.1 }
     if g.terrain[at(tile(e.x), tile(e.y))] == T_FORD { step = step * WADE }
     let d = dist(e.x, e.y, wx, wy)
     if high != e.up {
@@ -332,7 +338,7 @@ pub fn Game.order_gather(mut g: Game, id: u64, t: u64) {
     g.ents[id].wx = g.ents[t].x
     g.ents[id].wy = g.ents[t].y
     if g.ents[t].kind == FARM { g.ents[t].tgt = id }
-    if g.ents[id].carry >= 10 {
+    if g.ents[id].carry >= g.load_of(g.ents[id].owner) {
         g.send_home(id)
         return
     }
@@ -774,7 +780,7 @@ pub fn Game.kill(mut g: Game, id: u64) {
     for k in q { g.pay(e.owner, k, 1) }
     g.queues[id].clear()
     if e.era > 0 {
-        g.pay(e.owner, AGE_UP, 1)
+        g.pay(e.owner, e.study, 1)
         g.ents[id].era = 0
     }
     g.emit(EV_DEATH, (e.kind * 4 + e.owner).to_i32(), e.x, e.y)
@@ -1220,7 +1226,10 @@ fn Game.gather(mut g: Game, id: u64) {
         if o.kind == TREE { g.emit(EV_CHOP, 0, e.x, e.y) }
         if o.kind == GOLD { g.emit(EV_MINE, 0, e.x, e.y) }
     }
+    // Ticks for each one picked up, a quarter fewer with the right tool.
     let pace: i32 = if o.kind == FARM { 32 } else if o.kind == BERRIES || o.kind == DEER { 25 } else { 28 }
+    let tool = if o.kind == TREE { AXES } else if o.kind == GOLD { PICKS } else { SICKLES }
+    if g.knows(e.owner, tool) { pace = pace * 3 / 4 }
     if g.ents[id].timer % pace != 0 { return }
     g.ents[id].carry += 1
     g.ents[e.tgt].amount -= 1
@@ -1238,7 +1247,7 @@ fn Game.gather(mut g: Game, id: u64) {
             g.kill(e.tgt)
         }
     }
-    if g.ents[id].carry >= 10 {
+    if g.ents[id].carry >= g.load_of(e.owner) {
         g.send_home(id)
     } else if o.kind == FARM && g.ents[id].timer % 96 == 0 && g.alive(e.tgt) {
         g.walk_to_work(id)
@@ -1706,27 +1715,32 @@ pub fn Game.plan_at(g: Game, x: i32, y: i32) -> i32 {
 
 // ---- buildings -----------------------------------------------------------------------------
 
-/// 0 ok, 1-3 short of food/wood/gold, 6 needs the Feudal Age, 7 queue full, 9 already done, 11 no balloons left.
+/// 0 ok, 1-3 short of food/wood/gold, 6 needs the Feudal Age, 7 queue full, 9 already done, 11 no balloons left,
+/// 13 busy with an age or a tech.
 pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     let e = g.ents[b]
-    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || kind == BALLOON || kind == FRIAR)) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind))
+    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || is_tech(kind) || kind == BALLOON || kind == FRIAR)) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind))
     if !e.alive || !e.built || !fits { return 5 }
     // Each age trains its own soldiers.
     if kind == SWORDSMAN || kind == ARCHER || kind == KNIGHT || kind == HORSE_ARCHER || kind == HORSEMAN {
         if !g.players[e.owner].feudal { return 6 }
     }
     if (kind == AXEMAN || kind == SLINGER || kind == RIDER) && g.players[e.owner].feudal { return 9 }
-    if kind == AGE_UP {
-        if g.players[e.owner].feudal { return 9 }
+    let study = kind == AGE_UP || is_tech(kind)
+    if study {
+        if if kind == AGE_UP { g.players[e.owner].feudal } else { g.knows(e.owner, kind) } { return 9 }
+        // An age or a tech, one at a time.
         for t in g.live {
-            if g.ents[t].owner == e.owner && g.ents[t].alive && g.ents[t].era > 0 { return 9 }
+            let o = g.ents[t]
+            if o.owner == e.owner && o.alive && o.era > 0 { return if o.study == kind { 9 } else { 13 } }
         }
     }
     if kind == BALLOON && g.players[e.owner].balloons >= BALLOONS { return 11 }
     let s = g.short_of(e.owner, kind)
     if s != 0 { return s }
-    if kind == AGE_UP {
+    if study {
         g.pay(e.owner, kind, -1)
+        g.ents[b].study = kind
         g.ents[b].era = 1
         return 0
     }
@@ -1760,11 +1774,16 @@ fn Game.run_building(mut g: Game, id: u64) {
             }
         }
     }
-    // The advance to the next age runs beside the training, not in line with it.
-    if e.era > stats(AGE_UP).time {
+    // The next age, or a tech, runs beside the training, not in line with it.
+    if e.era > stats(e.study).time {
         g.ents[id].era = 0
-        g.reach_second_age(e.owner)
-        g.emit(EV_AGE, e.owner.to_i32(), e.x, e.y)
+        if e.study == AGE_UP {
+            g.reach_second_age(e.owner)
+            g.emit(EV_AGE, e.owner.to_i32(), e.x, e.y)
+        } else {
+            g.players[e.owner].techs[(e.study - AXES).to_u64()] = true
+            g.emit(EV_TECH, (e.study * 4 + e.owner).to_i32(), e.x, e.y)
+        }
     } else if e.era > 0 {
         g.ents[id].era += 1
     }
@@ -1831,10 +1850,10 @@ pub fn Game.reach_second_age(mut g: Game, o: u32) {
     }
 }
 
-/// Call off one of the queue, or with the slot just past its end the advance to the next age. The cost comes back.
+/// Call off one of the queue, or with the slot just past its end the age or tech being worked on. The cost comes back.
 pub fn Game.dequeue(mut g: Game, b: u64, slot: u64) {
     if slot == g.queues[b].len() && g.ents[b].era > 0 {
-        g.pay(g.ents[b].owner, AGE_UP, 1)
+        g.pay(g.ents[b].owner, g.ents[b].study, 1)
         g.ents[b].era = 0
     }
     if slot >= g.queues[b].len() { return }
