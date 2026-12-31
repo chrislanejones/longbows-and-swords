@@ -69,16 +69,18 @@ const Art = (() => {
 
   // ---- sheets: big pictures with many frames each ----
   // Unpacked they come to over half a gigabyte, far more than a browser will keep on the graphics card, and it stalls
-  // when asked to. So a frame is cut from its sheet when first drawn, and only frames go to the card. Sheets that are
-  // not always wanted are unpacked as needed; those and the frames idle longest are let go beyond a fixed allowance.
-  const files = {}, SHEETS = 160e6, CUTS = 96e6, frames = new Set(), bench = new OffscreenCanvas(1, 1), knife = bench.getContext('2d', { willReadFrequently: true });
+  // when asked to. So a frame is cut from its sheet when first drawn, and only frames go to the card. Only the few sheets
+  // that others fall back on stay unpacked for good. The rest are unpacked when first seen, and those out of sight longest
+  // are let go beyond a fixed allowance, or a long battle would fill the memory and the browser close the page.
+  const files = {}, SMALL = navigator.deviceMemory <= 4 || matchMedia('(pointer: coarse)').matches, SHEETS = SMALL ? 90e6 : 160e6, CUTS = 96e6, frames = new Set(), bench = new OffscreenCanvas(1, 1), knife = bench.getContext('2d', { willReadFrequently: true });
   let held = 0, cutting = 0, direct = true;
   const picture = src => { const i = new Image(); i.src = src; return i.decode().then(() => i); };
   // Fetched, a sheet is unpacked off the main thread. Straight from disk fetching is not allowed, and an image has to do.
   const get = src => direct ? fetch(src).then(r => { if (!r.ok) throw r.status; return r.blob(); }).catch(() => { direct = false; return picture(src); }) : picture(src);
   function need(name) { // asked for the first time, a sheet is fetched; those always in use are unpacked too
     let s = files[name]; if (s) return s;
-    s = files[name] = { src: 'art/' + name + '.webp', raw: null, img: null, ok: false, busy: false, at: 0, keep: !/-(work|load|fall)$|\/[bf][013456]$/.test(name), whole: /^nature\/(trees|land|birds|shade|shadows)|flags|buildings\/shadows|portraits|fire/.test(name), done: null };
+    s = files[name] = { src: 'art/' + name + '.webp', raw: null, img: null, ok: false, busy: false, at: 0, keep: false, whole: /^nature\/(trees|land|birds|shade|shadows|logshadows)|flags|buildings\/shadows|portraits|fire/.test(name), done: null };
+    s.keep = s.whole || /\/([bf]2|farm|logs|v\d[bf]-base|s[34][bf]-base)$/.test(name);
     s.raw = get(s.src); if (s.keep) wake(s); else s.raw.catch(() => { s.raw = null; }); return s;
   }
   function wake(s) {
@@ -89,6 +91,7 @@ const Art = (() => {
     if (held <= SHEETS) return; const now = performance.now();
     for (const s of Object.values(files).filter(s => s.ok && !s.keep && now - s.at > 1000).sort((a, b) => a.at - b.at)) { held -= s.img.width * s.img.height * 4; s.img.close(); s.img = null; s.ok = false; if (held <= SHEETS * .8) break; }
   }
+  setInterval(tidy, 3000);
   function trim() { for (const f of [...frames].sort((a, b) => a.at - b.at)) { cutting -= f.pw * f.ph * 4; f.cut.close(); f.cut = null; frames.delete(f); if (cutting <= CUTS * .75) break; } }
   // Whether a frame can be drawn now. If not, its sheet is on the way.
   const here = f => !!f.cut || f.img.ok || (wake(f.img), false);
@@ -98,7 +101,7 @@ const Art = (() => {
       if (!s.ok) return wake(s); if (s.whole) return g.drawImage(s.img, f.x + px, f.y + py, pw, ph, x, y, w, h);
       s.at = performance.now(); if ((cutting += f.pw * f.ph * 4) > CUTS) trim(); bench.width = f.pw; bench.height = f.ph; knife.drawImage(s.img, f.x, f.y, f.pw, f.ph, 0, 0, f.pw, f.ph); f.cut = bench.transferToImageBitmap(); frames.add(f);
     }
-    f.at = performance.now(); g.drawImage(f.cut, px, py, pw, ph, x, y, w, h);
+    f.at = s.at = performance.now(); g.drawImage(f.cut, px, py, pw, ph, x, y, w, h);
   }
 
   // ---- buildings: rendered from 3D models by tools/figures, one sheet for each side and stage ----
@@ -200,5 +203,5 @@ const Art = (() => {
   }
   const goatMill = f => beast('goatmill', f & 127); // once round in 128 steps
 
-  return { ready: Promise.all([Ground.load(), ...first.map(n => need(n).done)]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n of ['logs', 'logshadows', 'dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat', 'balloonb', 'balloonf']) need('nature/' + n); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, flight, portrait, building, fort, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, stone, bush, thing, bird, deer, pet, goatMill, log, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready: Promise.all([Ground.load(), ...first.map(n => { const s = need(n); wake(s); return s.done; })]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n of ['logs', 'logshadows', 'dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat', 'balloonb', 'balloonf']) need('nature/' + n); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, flight, portrait, building, fort, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, stone, bush, thing, bird, deer, pet, goatMill, log, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();
