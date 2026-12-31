@@ -196,8 +196,9 @@ pub fn Game.think(mut g: Game, o: u32) {
             }
         }
     }
-    // Every mine is empty: sell what there is too much of to passing merchants, at a poor price, so that the war can go on.
-    if feudal && g.players[o].gold < 60 && g.players[o].food + g.players[o].wood > 1600 && g.tick % 100 < 20 && g.find_resource(GOLD, hx, hy, 60.0, o) == 0 {
+    // Gold is short while other goods pile up, whether the mines are empty, too far off or across the water: sell what there
+    // is too much of to passing merchants, at a poor price, so that the war can go on.
+    if feudal && g.players[o].gold < 60 && g.players[o].food + g.players[o].wood > 900 && g.tick % 100 < 20 {
         if g.players[o].food > g.players[o].wood { g.players[o].food -= 200 } else { g.players[o].wood -= 200 }
         g.players[o].gold += 40
     }

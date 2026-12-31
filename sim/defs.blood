@@ -239,6 +239,8 @@ pub const DRUM_BEAT: i32 = 20
 /// How near a monk has to be, and how much he heals at once.
 pub const HEAL_REACH: f32 = 3.5
 pub const HEAL: i32 = 4
+/// Ticks it takes someone resting inside a building to get one point of health back.
+pub const MEND: i32 = 20
 /// From how far a monk can win someone over, how many ticks he has to preach for it, longer to a knight or a rider,
 /// and how many he then rests before the next.
 pub const PREACH_REACH: f32 = 5.5
