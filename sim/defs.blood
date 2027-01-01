@@ -70,6 +70,9 @@ pub const MONASTERY: u32 = 32
 /// Third Age. Stone from top to bottom, and it looses three arrows at a time at three different enemies.
 pub const CASTLE: u32 = 34
 pub const VOLLEY: i32 = 3
+/// Fourth Age. A cathedral that nobody can overlook: once it has stood for so long, its side has won.
+pub const WONDER: u32 = 40
+pub const WONDER_TIME: i32 = 12000
 /// Second Age. Trains nobody: works out better weapons and armour for the whole army.
 pub const SMITHY: u32 = 35
 /// Second Age. Puts together the machines that bring walls down.
@@ -171,6 +174,8 @@ pub const FELL_AT: i32 = 5
 /// A monk preaches to someone, and has won them over.
 pub const EV_PREACH: i32 = 17
 pub const EV_CONVERT: i32 = 18
+/// A Wonder is finished; plus 4 it has fallen, plus 8 a minute is left.
+pub const EV_WONDER: i32 = 19
 /// Added to the detail of a blow, shot or landing: the target is a building, or what flies is a stone.
 pub const ON_WALL: i32 = 64
 pub const STONE: i32 = 128
@@ -252,6 +257,7 @@ pub fn stats(kind: u32) -> Stats {
         37 => Stats { hp: 190, atk: 40, pierce: 20, speed: 0.95, cd: 60, los: 7.0, wood: 140, gold: 50, time: 500 },
         38 => Stats { hp: 70, atk: 15, pierce: 4, range: 7.0, speed: 0.95, cd: 110, los: 9.0, burst: 1.2, wood: 150, gold: 90, time: 560 },
         39 => Stats { hp: 110, atk: 75, pierce: 5, range: 11.5, speed: 0.75, cd: 190, los: 13.0, burst: 0.9, wood: 220, gold: 150, time: 800 },
+        40 => Stats { hp: 4800, los: 10.0, size: 5, wood: 800, gold: 400, stone: 400, time: 3000 },
         100 => Stats { hp: 0, food: 500, time: 900 },
         105 => Stats { hp: 0, food: 800, gold: 150, time: 1200 },
         101 => Stats { hp: 0, food: 100, wood: 50, time: 400 },
@@ -283,7 +289,7 @@ pub fn is_unit(k: u32) -> bool { (k >= 1 && k <= 9) || is_mounted(k) || is_siege
 pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT || is_mounted(k) || is_siege(k) }
 /// Marches with the army but never strikes a blow.
 pub fn is_support(k: u32) -> bool { k == DRUMMER || k == MONK }
-pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) || is_public(k) || k == MONASTERY || k == CASTLE || k == SMITHY || k == WORKSHOP }
+pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) || is_public(k) || k == MONASTERY || k == CASTLE || k == SMITHY || k == WORKSHOP || k == WONDER }
 pub fn is_public(k: u32) -> bool { k == CHAPEL || k == SCHOOL }
 /// Whatever stands on a house's plot.
 pub fn is_home(k: u32) -> bool { k == HOUSE || k == APARTMENT || is_public(k) }

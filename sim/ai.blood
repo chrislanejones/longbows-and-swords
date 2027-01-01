@@ -210,10 +210,12 @@ pub fn Game.think(mut g: Game, o: u32) {
             break
         }
     }
+    // At last a Wonder, once the Fourth Age is some way along. Gold and stone are put by for it.
+    let crown = fourth && vills >= 18 && g.tick > (if easy { mood.fourth + 9600 } else { 36000 }) && g.count(o, WONDER, false) == 0
     // Then the monastery comes before more soldiers, and gold is put by for the first monk, though never for long.
     let abbeys = g.count(o, MONASTERY, false)
     let abbey = third && ((abbeys == 0 && g.players[o].wood < 175) || (abbeys > 0 && g.count(o, MONK, false) == 0 && g.players[o].gold < 50 && g.tick % 2400 < 1200))
-    let thrift = abbey || (ripe && g.players[o].food >= 500 && g.players[o].gold < 190) || (grand && (g.players[o].food < 1000 || g.players[o].gold < 400) && (!easy || g.tick < mood.fourth + 9600) && (g.tick % 3600 < 2400 || easy))
+    let thrift = abbey || (ripe && g.players[o].food >= 500 && g.players[o].gold < 190) || (grand && (g.players[o].food < 1000 || g.players[o].gold < 400) && (!easy || g.tick < mood.fourth + 9600) && (g.tick % 3600 < 2400 || easy)) || (crown && g.short_of(o, WONDER) != 0 && (army >= 10 || g.tick % 3600 < 2400))
     // Better tools, early on or once the next age is reached, so that they never hold it up.
     if town != 0 && g.ents[town].era == 0 && vills >= 8 && (feudal || vills < 14 || (easy && g.tick < 9500)) {
         for tech in [AXES, SICKLES, BARROW, PICKS] {
@@ -237,9 +239,9 @@ pub fn Game.think(mut g: Game, o: u32) {
     // Gold is short while other goods pile up, whether the mines are empty, too far off or across the water: sell what there
     // is too much of to passing merchants, at a poor price, so that the war can go on.
     // A gentler rival does so more slowly.
-    let spare: i32 = if grand { 1900 } else { 900 }
-    if feudal && g.players[o].gold < (if grand { 400 } else { 60 }) && g.players[o].food + g.players[o].wood > spare && g.tick % (if easy && g.ais[o].level < STERN { 400 } else if easy && g.ais[o].level < HARD { 200 } else { 100 }) < 20 {
-        if g.players[o].food > g.players[o].wood + (if grand { 1000 } else { 0 }) { g.players[o].food -= 200 } else { g.players[o].wood -= 200 }
+    let spare: i32 = if grand { 1900 } else if crown { 1500 } else { 900 }
+    if feudal && g.players[o].gold < (if grand || crown { 400 } else { 60 }) && g.players[o].food + g.players[o].wood > spare && g.tick % (if easy && g.ais[o].level < STERN { 400 } else if easy && g.ais[o].level < HARD { 200 } else { 100 }) < 20 {
+        if g.players[o].food > g.players[o].wood + (if grand { 1000 } else { 0 }) || (crown && g.players[o].food >= 400 && g.players[o].wood < 1100) { g.players[o].food -= 200 } else { g.players[o].wood -= 200 }
         g.players[o].gold += 40
     }
     // A spy goes up once the town can spare the cloth. The second is kept for later.
@@ -342,6 +344,9 @@ pub fn Game.think(mut g: Game, o: u32) {
         if !done && third && (!g.ais[o].easy || g.ais[o].level >= HARD) && p.stone >= stats(CASTLE).stone && g.count(o, CASTLE, false) == 0 {
             done = g.ai_muster(o, CASTLE, 16)
         }
+        if !done && crown && g.short_of(o, WONDER) == 0 {
+            done = g.ai_build(o, WONDER, hx, hy, 5, 22, 1) || g.ai_build(o, WONDER, hx, hy, 5, 26, 0)
+        }
         // Farms once the berries thin out: as many as there should be farmers.
         let berries = g.find_resource(BERRIES, hx, hy, 14.0, o)
         let farms = g.count(o, FARM, false)
@@ -357,13 +362,17 @@ pub fn Game.think(mut g: Game, o: u32) {
         if e.owner != o || !e.alive || e.built || !is_building(e.kind) || e.kind == TOWN { continue }
         g.ents[b].timer += 1
         let crewed = false
+        let hands: i32 = 0
         for v in g.live {
-            if g.ents[v].st == BUILD && g.ents[v].tgt == b { crewed = true }
+            if g.ents[v].st == BUILD && g.ents[v].tgt == b {
+                crewed = true
+                hands += 1
+            }
         }
-        if e.timer > 90 {
+        if e.timer > (if e.kind == WONDER { 400 } else { 90 }) {
             g.pay(o, e.kind, 1)
             g.kill(b)
-        } else if !crewed && e.timer % 6 == 5 {
+        } else if (!crewed || (e.kind == WONDER && hands < 4)) && e.timer % 6 == 5 {
             let v = g.pick_builder(o, e.x, e.y)
             if v != 0 { g.order_build(v, b) }
         }
@@ -374,7 +383,7 @@ pub fn Game.think(mut g: Game, o: u32) {
     if barracks > 0 { share = [48, 34, 18, 0] }
     if feudal { share = [42, 34, 24, 0] }
     // A few cut stone while there are towers to build, and go back to other work once there is enough.
-    let masonry = feudal && vills >= 20 && g.players[o].stone < stats(TOWER).stone && g.count(o, TOWER, false) < AI_TOWERS && g.find_resource(QUARRY, hx, hy, 40.0, o) != 0
+    let masonry = ((feudal && vills >= 20 && g.players[o].stone < stats(TOWER).stone && g.count(o, TOWER, false) < AI_TOWERS) || (crown && g.players[o].stone < stats(WONDER).stone)) && g.find_resource(QUARRY, hx, hy, 40.0, o) != 0
     if masonry { share = [38, 32, 22, 8] }
     if !masonry && jobs[R_STONE] > 0 {
         for v in g.live.clone() {
@@ -459,6 +468,9 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
             front = id
         }
     }
+    // A Wonder that counts down comes before anything else.
+    let wonder = g.first(1 - o, WONDER)
+    if g.at_war() && wonder != 0 && g.ents[wonder].built { front = wonder }
     let launch = front != 0 && army >= g.ais[o].wave && g.tick >= g.ais[o].next_wave && !under_attack
     // Unless it plays hard, only as many march as the raid calls for. The rest stay to guard the town.
     let party = if g.ais[o].easy && g.ais[o].level < HARD { g.ais[o].wave } else { 9999 }

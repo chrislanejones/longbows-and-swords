@@ -3,8 +3,8 @@
 {
 const $ = id => document.getElementById(id);
 const N = 88, HOME = 16, STRIDE = 24, TICK = 50;
-const K = { VIL: 1, SWORD: 2, AXE: 3, SLING: 4, ARCH: 5, FLY: 6, KNIGHT: 7, DRUM: 8, MONK: 9, TOWN: 10, HOUSE: 11, MILL: 12, LUMBER: 13, MINE: 14, FARM: 15, BARR: 16, RANGE: 17, FLATS: 18, STABLE: 19, TREE: 20, GOLD: 21, BUSH: 22, DEER: 23, RIDER: 24, HARCH: 25, HSWORD: 26, WALL: 27, GATE: 28, TOWER: 29, CASTLE: 34, CHAPEL: 30, SCHOOL: 31, AGE: 100, AXES: 101, SICKLES: 102, PICKS: 103, BARROW: 104, AGE3: 105, AGE4: 114, CHAMPS: 115, MARKS: 116, BARD: 117, MASON: 118, ENGIN: 119, FERVOUR: 120, BLADES: 106, ARROWS: 108, MAIL: 110, SHIELDS: 112, SMITHY: 35, SHOP: 36, RAM: 37, CAT: 38, TREB: 39, ABBEY: 32, STONE: 33 };
-const NAME = { 1: 'Villager', 2: 'Swordsman', 3: 'Axeman', 4: 'Slinger', 5: 'Longbowman', 6: 'Spy Balloon', 7: 'Knight', 8: 'Drummer', 9: 'Monk', 10: 'Town Centre', 11: 'House', 12: 'Goat Mill', 13: 'Lumber Camp', 14: 'Mining Camp', 15: 'Farm', 16: 'Barracks', 17: 'Archery Range', 18: 'Apartments', 19: 'Stable', 20: 'Tree', 21: 'Gold mine', 22: 'Berry bush', 23: 'Deer', 24: 'Light Rider', 25: 'Horse Archer', 26: 'Mounted Swordsman', 27: 'Wall', 28: 'Gate', 29: 'Tower', 30: 'Chapel', 31: 'School', 32: 'Monastery', 33: 'Stone', 34: 'Castle', 35: 'Blacksmith', 36: 'Siege Workshop', 37: 'Battering Ram', 38: 'Catapult', 39: 'Trebuchet', 105: 'Third Age', 114: 'Fourth Age', 115: 'Champions', 116: 'Marksmen', 117: 'Barding', 118: 'Masonry', 119: 'Siege Engineers', 120: 'Fervour', 106: 'Sharpened Blades', 107: 'Steel Blades', 108: 'Fletching', 109: 'Bodkin Points', 110: 'Chain Mail', 111: 'Plate Armour', 112: 'Studded Shields', 113: 'Iron Shields', 100: 'Second Age', 101: 'Steel Axes', 102: 'Sickles', 103: 'Iron Picks', 104: 'Wheelbarrow' };
+const K = { VIL: 1, SWORD: 2, AXE: 3, SLING: 4, ARCH: 5, FLY: 6, KNIGHT: 7, DRUM: 8, MONK: 9, TOWN: 10, HOUSE: 11, MILL: 12, LUMBER: 13, MINE: 14, FARM: 15, BARR: 16, RANGE: 17, FLATS: 18, STABLE: 19, TREE: 20, GOLD: 21, BUSH: 22, DEER: 23, RIDER: 24, HARCH: 25, HSWORD: 26, WALL: 27, GATE: 28, TOWER: 29, CASTLE: 34, WONDER: 40, CHAPEL: 30, SCHOOL: 31, AGE: 100, AXES: 101, SICKLES: 102, PICKS: 103, BARROW: 104, AGE3: 105, AGE4: 114, CHAMPS: 115, MARKS: 116, BARD: 117, MASON: 118, ENGIN: 119, FERVOUR: 120, BLADES: 106, ARROWS: 108, MAIL: 110, SHIELDS: 112, SMITHY: 35, SHOP: 36, RAM: 37, CAT: 38, TREB: 39, ABBEY: 32, STONE: 33 };
+const NAME = { 1: 'Villager', 2: 'Swordsman', 3: 'Axeman', 4: 'Slinger', 5: 'Longbowman', 6: 'Spy Balloon', 7: 'Knight', 8: 'Drummer', 9: 'Monk', 10: 'Town Centre', 11: 'House', 12: 'Goat Mill', 13: 'Lumber Camp', 14: 'Mining Camp', 15: 'Farm', 16: 'Barracks', 17: 'Archery Range', 18: 'Apartments', 19: 'Stable', 20: 'Tree', 21: 'Gold mine', 22: 'Berry bush', 23: 'Deer', 24: 'Light Rider', 25: 'Horse Archer', 26: 'Mounted Swordsman', 27: 'Wall', 28: 'Gate', 29: 'Tower', 30: 'Chapel', 31: 'School', 32: 'Monastery', 33: 'Stone', 34: 'Castle', 40: 'Wonder', 35: 'Blacksmith', 36: 'Siege Workshop', 37: 'Battering Ram', 38: 'Catapult', 39: 'Trebuchet', 105: 'Third Age', 114: 'Fourth Age', 115: 'Champions', 116: 'Marksmen', 117: 'Barding', 118: 'Masonry', 119: 'Siege Engineers', 120: 'Fervour', 106: 'Sharpened Blades', 107: 'Steel Blades', 108: 'Fletching', 109: 'Bodkin Points', 110: 'Chain Mail', 111: 'Plate Armour', 112: 'Studded Shields', 113: 'Iron Shields', 100: 'Second Age', 101: 'Steel Axes', 102: 'Sickles', 103: 'Iron Picks', 104: 'Wheelbarrow' };
 const BLURB = {
   1: 'Gathers, hunts, farms and builds.', 2: 'Heavy blade. Cuts through archers and buildings.', 3: 'Cheap fighter, good at breaking buildings. Becomes a swordsman in the Second Age.',
   4: 'Cheap stone-thrower. You start with one: send it scouting. Becomes a longbowman in the Second Age.', 5: 'Outranges the French crossbow. Useless against buildings.',
@@ -20,7 +20,8 @@ const BLURB = {
   106: 'Everyone who fights with a blade or a spear hits 1 harder, on foot or on horseback.', 107: 'Blades and spears hit 1 harder again.', 108: 'Arrows and stones hit 1 harder, from your archers, slingers, Town Centre, towers and castles.', 109: 'Arrows and stones hit 1 harder again.',
   110: 'Every soldier takes 1 less from blades.', 111: 'Every soldier takes 1 less again from blades.', 112: 'Every soldier takes 1 less from arrows and stones.', 113: 'Every soldier takes 1 less again from arrows and stones.',
   32: 'The first building of the Third Age. Trains monks, who heal your people and convert the enemy.', 34: 'Shoots three enemies at once, further than any archer. Twenty villagers, slingers or archers fit inside and shoot too.', 105: 'Lets your villagers build a castle, and a monastery where monks are trained, and your blacksmith do finer work.',
-  114: 'The last and dearest step. Every kind of building can then work out one thing more: champions, marksmen, barding, masonry, siege engineers and fervour.',
+  40: 'Keep it standing for ten minutes and you win the battle. The enemy will see it, and come for it. You can have one.',
+  114: 'The last and dearest step. Your villagers can build a Wonder, and every kind of building can then work out one thing more: champions, marksmen, barding, masonry, siege engineers and fervour.',
   115: 'Swordsmen and knights have a quarter more health, also those already in the field.', 116: 'Archers shoot a quarter faster, on foot and on horseback.', 117: 'Everyone on horseback has a quarter more health, also those already in the field.',
   118: 'All your buildings and walls take a quarter less harm.', 119: 'Rams, catapults and trebuchets strike a quarter harder.', 120: 'Monks convert in two thirds of the time, and need less rest afterwards.',
   100: 'The big step: every axeman becomes a swordsman, every slinger a longbowman and every light rider a mounted swordsman.',
@@ -89,7 +90,7 @@ function foodJob(e, now) {
 let seenHigh = new Map(); // how high everyone on a wall or a ladder stood a moment ago
 const lookOf = id => (id * 5 + (id >> 3)) % 8; // who a villager is; odd ones are women
 function read() {
-  X.game_info(H, small, 45); info = i32(small, 45).slice();
+  X.game_info(H, small, 48); info = i32(small, 48).slice();
   const n = X.game_ents(H, buf, 100000), v = i32(buf, n * STRIDE), next = new Map(); list = [];
   for (let i = 0; i < n; i++) {
     const o = i * STRIDE, id = v[o], old = ents.get(id), x = v[o + 3] / 256, y = v[o + 4] / 256;
@@ -136,10 +137,13 @@ function events() {
     if (t === 12) { // 0 felled and gone, 1 felled and left lying, 2 the last of the trunk is used up
       const v = treeAt(x, y), id = a >> 2, how = a & 3; if (how < 2) { fx.push({ t: 'fell', v, x, y, left: id & 1, at: clock, life: 1500 }); Birds.startle(x, y); Snd.play('fell', from); } if (how === 1) falling.set(id, clock); else { falling.delete(id); fx.push({ t: 'stump', v, x, y, at: clock, life: 60000 }); } }
     if (t === 4 && a === me) { const quiet = alarmAt && clock - alarmAt[3] < 20000; alarmAt = [x, y, clock, quiet ? alarmAt[3] : clock]; if (quiet) continue; say('You are under attack! ' + Menu.label('alarm') + ' takes you there.', 1); Snd.play('alarm'); }
-    if (t === 5 && (a & 3) === me) { say(`${NAME[a >> 2]} finished`); Snd.play('built'); }
+    if (t === 5 && (a & 3) === me && a >> 2 !== K.WONDER) { say(`${NAME[a >> 2]} finished`); Snd.play('built'); }
     if (t === 6 && (a & 3) === me) { Snd.play('ready'); if (a >> 2 === K.FLY) say('Your spy balloon is up! It circles the town, then scouts by itself. Nobody below has any idea what it is.'); }
-    if (t === 7 && a > 7) { say(a - 8 !== me ? `The ${NATION[a - 8]} have reached the Fourth Age` : 'Fourth Age! Each kind of building has something new to work out, under Upgrades.', a - 8 !== me); Snd.play('horn'); }
+    if (t === 7 && a > 7) { say(a - 8 !== me ? `The ${NATION[a - 8]} have reached the Fourth Age` : 'Fourth Age! Your villagers can build a Wonder (under Village), and each kind of building has something new to work out, under Upgrades.', a - 8 !== me); Snd.play('horn'); }
     if (t === 7 && a > 3 && a < 8) { say(a - 4 !== me ? `The ${NATION[a - 4]} have reached the Third Age` : 'Third Age! Your villagers can build a castle (under Defence), and a monastery whose monks heal and convert.', a - 4 !== me); Snd.play('horn'); }
+    if (t === 19) { // a Wonder: 0 finished, 1 fallen, 2 a minute left
+      const own = (a & 3) === me, foe = NATION[1 - me], what = a >> 2;
+      say(what === 0 ? own ? 'Your Wonder is finished! Keep it standing for ten minutes and you win.' : `The ${foe} have finished a Wonder! Destroy it within ten minutes, or they win.` : what === 1 ? own ? 'Your Wonder has fallen!' : `The Wonder of the ${foe} has fallen!` : own ? 'One more minute, and your Wonder wins the battle!' : `One minute left to destroy the Wonder of the ${foe}!`, own === (what === 1)); Snd.play(what === 1 ? own ? 'alarm' : 'built' : own ? 'horn' : 'alarm'); }
     if (t === 17) { if (near) for (let k = 0; k < 4; k++) fx.push({ t: 'spark', x, y, dx: Math.random() * 20 - 10, up: Math.random() * 18, at: clock + k * 80, life: 1000 }); Snd.play('chant', from); }
     if (t === 18) { const k = a >> 2, o = a & 3, who = nameOf(k, o).toLowerCase(); if (near) for (let i = 0; i < 16; i++) fx.push({ t: 'spark', x, y, dx: Math.cos(i * .8) * 16, up: Math.random() * 26, at: clock + i * 35, life: 1100 }); say(o === me ? `Your monk has converted a ${NATION[1 - me]} ${who}` : `A ${NATION[1 - me]} monk has converted your ${who}`, o !== me); Snd.play(o === me ? 'heal' : 'no', from); }
     if (t === 7 && a < 2) { say(a !== me ? `The ${NATION[a]} have reached the Second Age` : `Second Age! Your soldiers take up swords and ${me ? 'crossbows' : 'longbows'}. A blacksmith can make them better, and a siege workshop builds machines to break walls.`, a !== me); Snd.play('horn'); }
@@ -675,7 +679,7 @@ function garrison(b) {
   if (result(command(9, 0, 0, b.id, ids))) { marks.push({ x: b.x, y: b.y, at: clock, c: '#ffe07a' }); Snd.play('ok'); }
 }
 const aimAt = (px, py) => { if (aiming === 'garrison') garrison(pick(px, py, true)); else order(...toWorld(px, py), null, true); aiming = false; refresh(); };
-const WHY = { 10: 'That building is full', 1: 'Not enough food', 2: 'Not enough wood', 3: 'Not enough gold', 4: 'Not enough stone', 5: 'Cannot build there', 7: 'The queue is full', 8: 'Build a mill before farming', 11: 'Only two balloons a match, and you have used both', 9: 'Already done', 6: 'That has to wait for a later age', 13: 'One at a time: wait until this one is done, or click it to cancel', 14: 'The first step has to be done before the second', 12: 'You are at peace with them. To attack, end it in the menu under Diplomacy' };
+const WHY = { 10: 'That building is full', 1: 'Not enough food', 2: 'Not enough wood', 3: 'Not enough gold', 4: 'Not enough stone', 5: 'Cannot build there', 7: 'The queue is full', 8: 'Build a mill before farming', 11: 'Only two balloons a match, and you have used both', 9: 'Already done', 6: 'That has to wait for a later age', 13: 'One at a time: wait until this one is done, or click it to cancel', 14: 'The first step has to be done before the second', 16: 'You can have one Wonder', 12: 'You are at peace with them. To attack, end it in the menu under Diplomacy' };
 function result(c) { if (c > 0) { say(WHY[c] || 'Not possible', 1); Snd.play('no'); } return c === 0; }
 let planFit = 0, planClear = 0;
 function build() {
@@ -836,7 +840,7 @@ function icon(c, k, o, w, h, look = 0) {
   if (k === 'stop') { q.fillStyle = '#c94a35'; q.beginPath(); for (let i = 0; i < 8; i++) q.lineTo(w / 2 + Math.cos((i + .5) * .7854) * h * .34, h / 2 + Math.sin((i + .5) * .7854) * h * .34); q.fill(); return; }
   if (k === K.FLY) { const z = h / 168; q.translate(w / 2, h * .93); q.scale(z, z); Art.flight(q, o, 3, 0); return; }
   const big = !isMan(k), s = k === K.FARM ? Art.farm(4) : k === K.TREE ? Art.tree(look) : k === K.GOLD ? Art.gold(0) : k === K.STONE ? Art.stone(0) : k === K.BUSH ? Art.bush(0) : k === K.DEER ? Art.deer(look % 5 < 2, 0, 0, 1) : isHome(k) ? Art.house(k === K.HOUSE ? 0 : shape(k), o) : big ? Art.building(k, o) : Art.portrait(k, o, look);
-  const n = big && (k < 20 || isFort(k) || isHome(k) || k === K.ABBEY || k === K.CASTLE || k === K.SMITHY || k === K.SHOP) ? STATS[k].size : 0;
+  const n = big && (k < 20 || isFort(k) || isHome(k) || k === K.ABBEY || k === K.CASTLE || k === K.WONDER || k === K.SMITHY || k === K.SHOP) ? STATS[k].size : 0;
   if (isSiege(k)) { const z = Math.min((h - 4) / s.h, (w - 4) / s.w); q.translate(w / 2 + (s.ox - s.w / 2) * z, h / 2 + (s.oy - s.h / 2) * z); q.scale(z, z); Art.put(q, s, 0, 0, true); return; }
   const top = k === K.FARM ? 61 : n ? Art.HEIGHT[k] : k === K.TREE ? Art.treeHeight(look) : k === K.DEER ? 44 : isRider(k) ? k === K.RIDER ? 72 : 62 : k >= 21 ? 26 : k >= 10 ? 35 : k === K.ARCH || k === K.MONK ? 42 : k === K.KNIGHT ? 44 : k === K.DRUM ? 47 : 39;
   const bottom = n ? n * 16 : isRider(k) ? 13 : 6;
@@ -861,8 +865,9 @@ const smiths = () => list.filter(e => e.kind === K.SMITHY && e.owner === me && e
 // What still stands in the way of building or learning something, in a word or two for its button and in a sentence.
 function lock(k) {
   if (k === K.FARM && !info[22]) return ['Mill first', WHY[8]];
-  if (!info[24] && [K.STABLE, K.SMITHY, K.SHOP, K.ABBEY, K.WALL, K.GATE, K.TOWER, K.CASTLE].includes(k)) return ['Town first', 'Build a Town Centre first'];
+  if (!info[24] && [K.STABLE, K.SMITHY, K.SHOP, K.ABBEY, K.WALL, K.GATE, K.TOWER, K.CASTLE, K.WONDER].includes(k)) return ['Town first', 'Build a Town Centre first'];
   if (info[6] < 1 && (k === K.SMITHY || k === K.SHOP || k === K.KNIGHT || k === K.ABBEY || k === K.CASTLE)) return [k === K.SMITHY || k === K.SHOP || k === K.KNIGHT ? '2nd Age' : '3rd Age', WHY[6]];
+  if (k === K.WONDER) return info[6] < 3 ? ['4th Age', WHY[6]] : list.some(e => e.kind === k && e.owner === me) ? ['Built', WHY[16]] : null;
   if (isElite(k)) return info[6] < 3 ? ['4th Age', WHY[6]] : null;
   if (isCraft(k) && !smiths().length) return info[6] < 1 ? ['2nd Age', WHY[6]] : ['Smith first', 'Build a blacksmith first'];
   if (info[6] < 2 && (k === K.ABBEY || k === K.TREB || k === K.CASTLE || isCraft(k) && k & 1)) return ['3rd Age', WHY[6]];
@@ -886,7 +891,7 @@ function setCommands() {
     [1, 3, 4, 5, 6, 7, 8, 9].forEach(n => put('plan' + n, n > 1 ? `${n} × ${n}` : 'One house', () => { planN = n; refresh(); }, [[planOf(n).wood, 'wood', 2]]));
   } else if (open === 'village') {
     if (!info[24]) builds([[K.TOWN, 'Town Centre']]);
-    builds([[K.HOUSE, 'House'], [K.LUMBER, 'Lumber'], [K.MILL, 'Mill'], [K.MINE, 'Mining'], [K.FARM, 'Farm']]); if (info[24]) builds([[K.ABBEY, 'Monastery']]);
+    builds([[K.HOUSE, 'House'], [K.LUMBER, 'Lumber'], [K.MILL, 'Mill'], [K.MINE, 'Mining'], [K.FARM, 'Farm']]); if (info[24]) builds([[K.ABBEY, 'Monastery'], [K.WONDER, 'Wonder']]);
   } else if (open === 'army') builds([[K.BARR, 'Barracks'], [K.RANGE, 'Range'], [K.STABLE, 'Stable'], [K.SMITHY, 'Blacksmith'], [K.SHOP, 'Siege']]);
   else if (open === 'defence') {
     builds([[K.WALL, 'Wall'], [K.GATE, 'Gate'], [K.TOWER, 'Tower'], [K.CASTLE, 'Castle']]);
@@ -968,15 +973,21 @@ function infoPanel() {
   for (const s of who.querySelectorAll('s')) s.style.width = (s.className === 'era' ? e.era : e.prog || 0) / 10 + '%';
 }
 let goalText = '', film = '';
-const FILMED = { [K.TOWN]: 'town', [K.MILL]: 'mill', [K.LUMBER]: 'lumber', [K.MINE]: 'mine', [K.BARR]: 'barr', [K.RANGE]: 'range', [K.STABLE]: 'stable', [K.ABBEY]: 'monast', [K.CASTLE]: 'castle', [K.SMITHY]: 'smith', [K.SHOP]: 'siege', [K.WALL]: 'wall', [K.GATE]: 'gatex', [K.TOWER]: 'tower' };
+const FILMED = { [K.TOWN]: 'town', [K.MILL]: 'mill', [K.LUMBER]: 'lumber', [K.MINE]: 'mine', [K.BARR]: 'barr', [K.RANGE]: 'range', [K.STABLE]: 'stable', [K.ABBEY]: 'monast', [K.CASTLE]: 'castle', [K.WONDER]: 'wonder', [K.SMITHY]: 'smith', [K.SHOP]: 'siege', [K.WALL]: 'wall', [K.GATE]: 'gatex', [K.TOWER]: 'tower' };
 // The film that shows this very thing on the turntable.
 const filmOf = e => { const c = e.owner === 1 ? 'f' : 'b', look = lookOf(e.id); return e.kind === 1 ? 'v' + (c === 'f' ? 4 + look % 4 : look % 6) + c : e.kind === K.FLY ? '' : isMan(e.kind) ? 's' + e.kind + c : e.kind === K.TREE ? 'tree' + (e.v / 3 | 0) : e.kind === K.GOLD ? 'gold' : e.kind === K.STONE ? 'stone' : e.kind === K.BUSH ? 'bush' : e.kind === K.DEER ? e.id % 5 < 2 ? 'stag' : 'doe' : e.kind === K.FARM ? 'farm' : isHome(e.kind) ? (e.kind === K.CHAPEL ? 'chapel' : e.kind === K.SCHOOL ? 'school' : 'h' + (e.kind === K.FLATS ? 6 : shape(e.kind, e.x | 0, e.y | 0))) + c : FILMED[e.kind] ? FILMED[e.kind] + c : ''; };
 const AGES = ['First Age', 'Second Age', 'Third Age', 'Fourth Age'];
+// A Wonder's countdown, for each side that has one. A click goes there.
+function wonders() {
+  for (const [id, left, o] of [['wonder0', info[45], me], ['wonder1', info[46], 1 - me]]) { const b = $(id); b.hidden = !left || !playing || over; if (b.hidden) continue; const sec = Math.ceil(left / 20), t = `${sec / 60 | 0}:${String(sec % 60).padStart(2, '0')}`; b.querySelector('b').textContent = t; b.classList.toggle('soon', left <= 1200); const c = b.querySelector('canvas'); if (b.dataset.o !== String(o)) { b.dataset.o = o; icon(c, K.WONDER, o, 44, 44); } b.querySelector('span').textContent = o === me ? 'You win in' : `The ${NATION[o]} win in`; }
+}
+for (const [id, own] of [['wonder0', 1], ['wonder1', 0]]) $(id).onclick = e => { const w = list.find(u => u.kind === K.WONDER && (u.owner === me) === !!own); if (w) lookAt(w.x, w.y); e.currentTarget.blur(); };
 const badge = (id, n) => { $(id).classList.toggle('off', !n); $(id).querySelector('em').textContent = n; };
 function hud() {
   const key = ` (${Menu.label('bell')})`; treaty();
   $('food').textContent = info[1]; $('wood').textContent = info[2]; $('gold').textContent = info[3]; $('stone').textContent = info[39]; $('pop').textContent = info[5] ? `${info[4]}/${info[5]}` : info[4]; $('popbox').classList.toggle('low', info[5] > 0 && info[4] >= info[5]);
   $('agename').textContent = info[15] ? `Advancing… ${Math.floor((list.find(e => e.kind === K.TOWN && e.owner === me)?.era || 0) / 10)}%` : AGES[info[6]]; const sec = info[0] / 20 | 0, two = n => String(n).padStart(2, '0'); $('clock').textContent = sec < 3600 ? `${sec / 60 | 0}:${two(sec % 60)}` : `${sec / 3600 | 0}:${two((sec / 60 | 0) % 60)}:${two(sec % 60)}`; badge('idle', info[8]); badge('touch', info[14]); $('gotown').classList.toggle('off', !info[24]); $('bell').classList.toggle('off', !info[24]); $('bell').classList.toggle('rung', !!info[25]); $('bell').title = info[25] ? 'Send everyone back to work' + key : 'Ring the town bell: every villager runs for shelter' + key; $('ageback').style.width = $('age').offsetWidth + 8 + 'px';
+  wonders();
   if (over) { $('goal').hidden = true; return; }
   const have = k => list.some(e => e.kind === k && e.owner === me), t = placing === K.HOUSE ? (planN > 1 ? `${planN} × ${planN} block: ${planFit} of ${planN * planN} houses fit here.${planClear ? ` Yellow ones need trees cleared first.` : ''}${planFit < planN * planN ? ' Red spots are left out.' : ''}${spots.length ? ' Delete clears a marked block.' : ''}` : touchy ? 'Tap to build one house, or pick a block size below' : 'Click to build one house, drag to lay rows of them, or pick a block size below') : placing ? (touchy ? 'Tap where to build' : `Click where to build the ${NAME[placing].toLowerCase()}. Right-click cancels.`) : aiming === 'garrison' ? 'Choose a Town Centre, Barracks, Archery Range or Stable to garrison' : aiming ? 'Choose where to attack' : !info[24] ? 'Select your villagers and build a Town Centre' : !have(K.TOWN) || !list.find(e => e.kind === K.TOWN && e.owner === me).built ? '' : info[17] < 1 && info[0] < 3000 ? 'Send villagers to berries, deer and trees, and your slinger out to scout' : info[4] >= info[5] && info[5] < 100 ? 'No room for more people: build a house' : '';
   if (t !== goalText) { goalText = t; $('goal').textContent = t; $('goal').hidden = !t; }
@@ -1001,7 +1012,7 @@ function treaty() {
 // old: a saved battle to take up. Its memory goes back exactly as it was, so the simulation notices nothing.
 function fresh(auto, again, old) {
   boot(); if (old) { const more = old.mem.byteLength - X.memory.buffer.byteLength; if (more > 0) X.memory.grow(more / 65536); new Uint8Array(X.memory.buffer).set(new Uint8Array(old.mem)); ({ H, buf, small, mapBuf, idBuf, seed } = old); }
-  else { if (!again) seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me, land); } terms = old ? old.terms : 0; warned = false; STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 37, 38, 39, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 100, 101, 102, 103, 104]) STATS[k] = stat(k, me);
+  else { if (!again) seed = (Math.random() * 1e9 | 0) + 1; H = X.game_new(seed, auto ? 1 : 0, me, land); } terms = old ? old.terms : 0; warned = false; STATS = {}; for (const k of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 37, 38, 39, 40, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 100, 101, 102, 103, 104]) STATS[k] = stat(k, me);
   X.game_map(H, 0, mapBuf, N * N); terrain = new Uint8Array(X.memory.buffer, mapBuf, N * N).slice(); X.game_map(H, 2, mapBuf, (N + 1) * (N + 1)); const rise = new Uint8Array(X.memory.buffer, mapBuf, (N + 1) * (N + 1)).slice(), woods = old ? old.timber : new Uint8Array(N * N), hills = []; timber = woods;
   if (!old) { const m = X.game_resources(H, buf, 100000), r = i32(buf, m * 4); for (let i = 0; i < m; i++) if ((r[i * 4 + 1] & 255) === K.TREE) woods[r[i * 4 + 3] * N + r[i * 4 + 2]] = 1; }
   if (ground && ground.drop) ground.drop(); ground = Ground.make(terrain, rise, N, seed, woods); layFog(); for (let y = 2; y < N; y += 3) for (let x = 2; x < N; x += 3) if (rise[y * (N + 1) + x] > 26) hills.push([x, y]); Birds.start(N, hills); Pets.clear(); Snd.calm(); wildAt = null;
@@ -1020,7 +1031,7 @@ function answer(quit) { if (!asking) return; asking = false; $('yield').hidden =
 $('fighton').onclick = () => answer(false); $('forfeit').onclick = () => answer(true);
 addEventListener('keydown', e => { if (!asking) return; e.stopImmediatePropagation(); if (e.key === 'Escape') answer(false); else if (e.key === 'Tab') { e.preventDefault(); $(document.activeElement === $('fighton') ? 'forfeit' : 'fighton').focus(); } }, true);
 function finish() {
-  over = true; Menu.ended(); const win = info[7] === me + 1, foe = NATION[1 - me], m = info[0] / 1200; Snd.play(win ? 'win' : 'lose'); $('endh').textContent = win ? 'Victory' : 'Defeat'; $('endp').textContent = win ? info[26] ? `The ${foe} surrendered after ${m.toFixed(0)} minutes.` : `The last ${foe} building fell after ${m.toFixed(0)} minutes.` : info[26] ? `You yielded after ${m.toFixed(0)} minutes.` : `Your town lasted ${m.toFixed(0)} minutes.`; arms($('endarm'), win ? me : 1 - me);
+  over = true; Menu.ended(); const win = info[7] === me + 1, foe = NATION[1 - me], m = info[0] / 1200; Snd.play(win ? 'win' : 'lose'); $('endh').textContent = win ? 'Victory' : 'Defeat'; $('endp').textContent = info[47] ? win ? `Your Wonder stood for ten minutes. Nobody will forget it.` : `The Wonder of the ${foe} stood for ten minutes.` : win ? info[26] ? `The ${foe} surrendered after ${m.toFixed(0)} minutes.` : `The last ${foe} building fell after ${m.toFixed(0)} minutes.` : info[26] ? `You yielded after ${m.toFixed(0)} minutes.` : `Your town lasted ${m.toFixed(0)} minutes.`; arms($('endarm'), win ? me : 1 - me);
   $('tally').innerHTML = '<tr><th></th><th>' + NATION[me] + '</th><th>' + foe + '</th></tr>' + [['Enemies killed', info[11], info[12]], ['Buildings razed', info[16], info[19]], ['People trained', info[17], info[20]], ['Resources gathered', info[18], info[21]]].map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
   setTimeout(() => { $('end').hidden = false; $('again').focus(); }, 1600);
 }

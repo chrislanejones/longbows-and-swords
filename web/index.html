@@ -78,6 +78,7 @@ button:focus-visible{outline:3px solid #fff3c9;outline-offset:2px}
 #say div{animation:fade 5s forwards}@keyframes fade{0%,75%{opacity:1}100%{opacity:0}}#say .bad{color:var(--bad)}
 #goal{position:fixed;left:50%;top:86px;transform:translateX(-50%);padding:7px 22px;font-weight:700;font-size:18px;text-align:center;width:max-content;max-width:calc(100vw - 24px);pointer-events:none}
 #tip{position:fixed;left:16px;bottom:258px;padding:10px 16px 12px;max-width:340px;pointer-events:none;z-index:3}#tip h3{margin:0;font:600 24px/1.1 "Grenze Gotisch",serif;color:#5d1210}#tip p{margin:3px 0 0}#tip span{display:inline-flex;gap:5px;align-items:center;margin-right:14px;font-weight:800;font-variant-numeric:lining-nums}#tip svg{width:22px;height:22px}#tip .short{color:#a51c26}
+#wonders{position:fixed;right:12px;top:86px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;z-index:2}#wonders button{display:flex;align-items:center;gap:8px;padding:4px 16px 4px 8px;border:0;font:700 17px/1.1 "Alegreya",serif;color:var(--ink,#2f1c0b);cursor:pointer}#wonders canvas{width:44px;height:44px}#wonders b{font:600 28px/1 "Grenze Gotisch",serif;font-variant-numeric:lining-nums tabular-nums;color:#2f5a1c;min-width:58px;text-align:right}#wonders .foe b,#wonders .soon b{color:#8e1518}#wonders .soon{animation:beat 1s ease-in-out infinite alternate}@keyframes beat{to{filter:brightness(1.18)}}@media(prefers-reduced-motion:reduce){#wonders .soon{animation:none}}#wonders button[hidden]{display:none}
 #tip[hidden],#goal[hidden],.veil[hidden]{display:none}
 .veil{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(18,12,6,.5);z-index:5;overflow:auto;touch-action:auto}
 .rim{width:min(680px,100%);padding:20px;background:linear-gradient(rgba(255,240,205,.08),rgba(20,12,4,.35)),var(--stone);box-shadow:0 0 0 2px #2a1804,0 0 0 5px #c4943a,0 0 0 7px #2a1804,0 14px 40px rgba(0,0,0,.7)}
@@ -133,12 +134,12 @@ table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:19px}th{c
 @media (pointer:coarse){.cmd b{display:none}}
 @media(max-width:1180px){:root{--mw:220px;--mh:110px}#crest{display:none}#bar{gap:28px}#cmds{grid-template-columns:repeat(4,72px)}.res{min-width:78px;padding-right:8px}#facebox,#face{width:92px}#face{height:92px}.orb{width:42px;height:42px}.orb canvas,.orb svg{left:6px;top:5px;width:28px;height:28px}}
 @media(max-width:1500px){#age,#ageback{left:66%}}
-@media(max-width:1060px){#age{position:static;transform:none;clip-path:none;height:36px;padding:0 10px;font-size:20px}#age canvas,#ageback{display:none}#goal{top:64px}}
+@media(max-width:1060px){#age{position:static;transform:none;clip-path:none;height:36px;padding:0 10px;font-size:20px}#age canvas,#ageback{display:none}#goal{top:64px}#wonders{top:64px}}
 @media(max-width:760px){
  #top{height:auto;flex-wrap:wrap;gap:4px;padding:4px 6px 10px}.res{font-size:16px;gap:4px;min-width:0;height:32px;padding:0 7px 0 4px}.res svg{width:19px;height:19px}#menu button{padding:0 9px}
  #bar{grid-template-columns:minmax(0,1fr);height:auto;padding:36px 8px 8px;gap:8px}#well{order:2}#well::after,#map::before,#frame{display:none}#cmds{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:78px}#cats{position:static;height:36px;margin-bottom:7px}#cats button{height:34px;margin-top:2px}#cats button[aria-selected=true]{height:36px}#cats b{display:none}.slot{display:none}.cmd canvas{margin-left:-28px;top:1px;width:56px;height:43px}
  :root{--mw:168px;--mh:84px}#map{position:fixed;right:6px;bottom:var(--barh,170px);width:168px;height:134px}#mini{left:0;top:50px}#info{height:auto;min-height:84px;padding:8px 10px}#facebox,#face{width:50px}#face{height:50px}#who h2{font-size:22px}#who p{font-size:14px;line-height:1.2}
- #say{bottom:calc(var(--barh,170px) + 140px);font-size:15px}#goal{top:var(--toph,60px);font-size:15px}.keys{grid-template-columns:1fr}.card{padding:16px}.rim{padding:10px}#tip{display:none}}
+ #say{bottom:calc(var(--barh,170px) + 140px);font-size:15px}#goal{top:var(--toph,60px);font-size:15px}#wonders{top:calc(var(--toph,60px) + 44px);right:8px;gap:5px}#wonders button{font-size:14px;padding:2px 10px 2px 5px}#wonders canvas{width:30px;height:30px}#wonders b{font-size:21px;min-width:44px}.keys{grid-template-columns:1fr}.card{padding:16px}.rim{padding:10px}#tip{display:none}}
 @media (prefers-reduced-motion:reduce){#say div{animation:none}}
 </style>
 </head>
@@ -154,7 +155,7 @@ table{width:100%;border-collapse:collapse;margin:12px 0 20px;font-size:19px}th{c
   <div id="ageback"></div><div id="age"><canvas class="arm" data-c="0"></canvas><span id="agename">First Age</span><canvas class="arm" data-c="0"></canvas></div>
   <div id="menu"><button id="scores" class="orb" title="Show scores" aria-label="Show scores" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v6a5 5 0 0 1-10 0z" fill="#f3d784" stroke="#4b2f08"/><path d="M7 5H3c0 4 2 5 4 5M17 5h4c0 4-2 5-4 5" fill="none" stroke="#e6b52e" stroke-width="2"/><path d="M12 14v4" stroke="#b98a2c" stroke-width="3"/><path d="M7 21c0-4 10-4 10 0z" fill="#d2a340" stroke="#4b2f08"/></svg></button><button id="menubtn" class="bevel" title="Menu (Esc)" aria-haspopup="dialog"><i></i>Menu</button></div>
 </header>
-<button id="halt" class="scroll" hidden>Paused<span>Carry on (<b data-keys="pause">P</b>)</span></button><div id="goal" class="scroll" hidden></div><div id="say" aria-live="polite"></div><div id="tip" class="scroll" hidden></div>
+<button id="halt" class="scroll" hidden>Paused<span>Carry on (<b data-keys="pause">P</b>)</span></button><div id="wonders"><button id="wonder0" class="scroll" title="Go to your Wonder" hidden><canvas></canvas><span></span><b></b></button><button id="wonder1" class="scroll foe" title="Go to their Wonder" hidden><canvas></canvas><span></span><b></b></button></div><div id="goal" class="scroll" hidden></div><div id="say" aria-live="polite"></div><div id="tip" class="scroll" hidden></div>
 <section id="bar" style="visibility:hidden">
   <div id="well"><div id="cats" role="tablist" aria-label="What to build" hidden></div><div id="cmds"></div></div>
   <div id="info" class="scroll"><div id="facebox"><canvas id="face" width="208" height="208"></canvas><em>Turn</em><div id="hp"><div><u></u></div><span></span></div></div><div id="who"></div><canvas id="crest"></canvas></div>

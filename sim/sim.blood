@@ -1764,7 +1764,43 @@ fn Game.construct(mut g: Game, id: u64) {
         if o.kind == TOWN { g.players[e.owner].settled = true }
         g.emit(EV_BUILT, (o.kind * 4 + o.owner).to_i32(), o.x, o.y)
         if is_public(o.kind) { g.uplift(e.tgt) }
+        if o.kind == WONDER { g.unveil(e.tgt) }
         g.after_build(id, e.tgt)
+    }
+}
+
+/// A Wonder is finished: both sides know where it stands, and no peace outlasts it.
+fn Game.unveil(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    g.ents[id].seen = true
+    for y in e.ty - 2..e.ty + e.size + 2 {
+        for x in e.tx - 2..e.tx + e.size + 2 {
+            if inside(x, y) && g.fog[at(x, y)] == 0 { g.fog[at(x, y)] = 1 }
+        }
+    }
+    if !g.at_war() { g.end_peace() }
+    // The other side does not wait for its next raid to fall due.
+    let foe = 1 - e.owner
+    if g.ais[foe].on { g.ais[foe].next_wave = std.num.min(g.ais[foe].next_wave, g.tick + 2400) }
+    g.emit(EV_WONDER, e.owner.to_i32(), e.x, e.y)
+}
+
+/// How long each Wonder has stood. The first to last wins the battle.
+fn Game.watch_wonders(mut g: Game) {
+    for o in 0..2u32 {
+        let w = g.first(o, WONDER)
+        if w == 0 || !g.ents[w].built {
+            if g.stood[o] > 0 { g.emit(EV_WONDER, o.to_i32() + 4, 0.0, 0.0) }
+            g.stood[o] = 0
+            continue
+        }
+        g.stood[o] += 1
+        if g.stood[o] == WONDER_TIME - 1200 { g.emit(EV_WONDER, o.to_i32() + 8, g.ents[w].x, g.ents[w].y) }
+        if g.stood[o] >= WONDER_TIME && g.over == 0 {
+            g.over = if o == BRITISH { 1 } else { 2 }
+            g.crowned = true
+            g.update_fog()
+        }
     }
 }
 
@@ -2376,6 +2412,7 @@ pub fn Game.step(mut g: Game) {
     g.tick += 1
     if g.over != 0 { return }
     g.census()
+    g.watch_wonders()
     g.watch_peace()
     // Index loop on purpose: units trained this tick join the list as we go.
     let k: u64 = 0
