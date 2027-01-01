@@ -90,7 +90,33 @@ pub const PICKS: u32 = 103
 pub const BARROW: u32 = 104
 /// The advance from the Second Age to the Third.
 pub const THIRD_AGE: u32 = 105
-pub fn is_age(k: u32) -> bool { k == AGE_UP || k == THIRD_AGE }
+/// The advance from the Third Age to the Fourth, and what it opens: one thing to work out in each kind of building.
+pub const FOURTH_AGE: u32 = 114
+/// Barracks: swordsmen and knights have a quarter more health.
+pub const CHAMPIONS: u32 = 115
+/// Archery range: archers, also those on horseback, shoot a quarter sooner again.
+pub const MARKSMEN: u32 = 116
+/// Stable: everyone on horseback has a quarter more health.
+pub const BARDING: u32 = 117
+/// Town Centre: every building takes a quarter less harm.
+pub const MASONRY: u32 = 118
+/// Siege workshop: the machines strike a quarter harder.
+pub const ENGINEERS: u32 = 119
+/// Monastery: monks convert in two thirds of the time, and rest only as long.
+pub const FERVOUR: u32 = 120
+pub fn is_elite(k: u32) -> bool { k >= CHAMPIONS && k <= FERVOUR }
+/// The building that works it out.
+pub fn school_of(k: u32) -> u32 {
+    match k {
+        115 => BARRACKS,
+        116 => RANGE,
+        117 => STABLE,
+        119 => WORKSHOP,
+        120 => MONASTERY,
+        _ => if is_craft(k) { SMITHY } else { TOWN },
+    }
+}
+pub fn is_age(k: u32) -> bool { k == AGE_UP || k == THIRD_AGE || k == FOURTH_AGE }
 /// What a blacksmith can work out, in two steps each: the second waits for the first and for the Third Age.
 /// Blades for everyone who strikes by hand, arrows for bows, slings, towers and castles, and for every soldier
 /// mail against blades and shields against arrows.
@@ -99,12 +125,12 @@ pub const ARROWS: u32 = 108
 pub const MAIL: u32 = 110
 pub const SHIELDS: u32 = 112
 /// How many things there are to work out in all.
-pub const TECHS: u64 = 12
+pub const TECHS: u64 = 18
 pub fn is_craft(k: u32) -> bool { k >= BLADES && k <= SHIELDS + 1 }
-pub fn is_tech(k: u32) -> bool { (k >= AXES && k <= BARROW) || is_craft(k) }
+pub fn is_tech(k: u32) -> bool { (k >= AXES && k <= BARROW) || is_craft(k) || is_elite(k) }
 pub fn is_second(k: u32) -> bool { is_craft(k) && k % 2 == 1 }
 /// Where a tech is kept among those a side knows.
-pub fn tech_slot(k: u32) -> u64 { if is_craft(k) { (k - BLADES + 4).to_u64() } else { (k - AXES).to_u64() } }
+pub fn tech_slot(k: u32) -> u64 { if is_elite(k) { (k - CHAMPIONS + 12).to_u64() } else if is_craft(k) { (k - BLADES + 4).to_u64() } else { (k - AXES).to_u64() } }
 
 pub const R_FOOD: u32 = 0
 pub const R_WOOD: u32 = 1
@@ -240,6 +266,13 @@ pub fn stats(kind: u32) -> Stats {
         111 => Stats { hp: 0, food: 250, gold: 130, time: 800 },
         112 => Stats { hp: 0, wood: 120, gold: 40, time: 500 },
         113 => Stats { hp: 0, wood: 220, gold: 110, time: 800 },
+        114 => Stats { hp: 0, food: 1000, gold: 400, time: 1500 },
+        115 => Stats { hp: 0, food: 350, gold: 200, time: 900 },
+        116 => Stats { hp: 0, wood: 350, gold: 200, time: 900 },
+        117 => Stats { hp: 0, food: 350, gold: 200, time: 900 },
+        118 => Stats { hp: 0, wood: 250, time: 900, stone: 150 },
+        119 => Stats { hp: 0, wood: 350, gold: 250, time: 900 },
+        120 => Stats { hp: 0, food: 200, gold: 250, time: 900 },
         _ => Stats { hp: 1 },
     }
 }
@@ -374,7 +407,11 @@ pub fn shelter_shot(feudal: bool) -> (f32, i32) { if feudal { (6.0, 5) } else { 
 pub const FIRST_RAID: i32 = 9000
 
 /// How hard the computer presses the player: 0 easy, 1 normal, 2 hard.
-pub const HARD: u32 = 2
+pub const HARD: u32 = 4
+/// From here on the rival learns the finer things: second steps, catapults, the Fourth Age.
+pub const STERN: u32 = 3
+/// Plays gently in everything, and builds neither blacksmith nor siege workshop.
+pub const MILD: u32 = 0
 /// How long a gentler rival's raid lasts, the march included: about a minute of fighting.
 pub const RAID_TIME: i32 = 2400
 @derive(Copy)
@@ -391,12 +428,18 @@ pub struct Temper {
     pub crowd: i32
     pub second: i32
     pub third: i32
+    pub fourth: i32
+    /// Siege machines it has at a time.
+    pub engines: i32
 }
+pub const NEVER: i32 = 1000000000
 pub fn temper(level: u32) -> Temper {
     match level {
-        0 => Temper { first: 14400, gap: 7200, start: 3, more: 1, most: 8, vills: 15, crowd: 18, second: 16800, third: 32000 },
-        1 => Temper { first: 12000, gap: 6000, start: 4, more: 1, most: 12, vills: 17, crowd: 24, second: 13200, third: 24000 },
-        _ => Temper { first: FIRST_RAID, gap: 3600, start: 4, more: 2, most: 18, vills: 17, crowd: 24, second: 10800, third: 17000 },
+        0 => Temper { first: 14400, gap: 7200, start: 3, more: 1, most: 8, vills: 15, crowd: 18, second: 16800, third: 32000, fourth: NEVER, engines: 0 },
+        1 => Temper { first: 13200, gap: 6600, start: 3, more: 1, most: 10, vills: 16, crowd: 21, second: 15000, third: 28000, fourth: NEVER, engines: 0 },
+        2 => Temper { first: 12000, gap: 6000, start: 4, more: 1, most: 12, vills: 17, crowd: 24, second: 13200, third: 24000, fourth: NEVER, engines: 1 },
+        3 => Temper { first: 10500, gap: 4800, start: 4, more: 1, most: 15, vills: 17, crowd: 24, second: 12000, third: 20400, fourth: 36000, engines: 2 },
+        _ => Temper { first: FIRST_RAID, gap: 3600, start: 4, more: 2, most: 18, vills: 17, crowd: 24, second: 10800, third: 17000, fourth: 28800, engines: 4 },
     }
 }
 
@@ -567,8 +610,9 @@ pub struct Player {
     pub stone: i32 = 100
     pub feudal: bool = false
     pub third: bool = false
+    pub fourth: bool = false
     /// The techs worked out so far, by tech_slot().
-    pub techs: [bool; 12] = [false, false, false, false, false, false, false, false, false, false, false, false]
+    pub techs: [bool; 18] = [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]
     pub pop: i32 = 0
     pub cap: i32 = 0
     /// Has ever finished a Town Centre: from then on, losing every building loses the match.

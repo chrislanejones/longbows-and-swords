@@ -196,10 +196,24 @@ pub fn Game.think(mut g: Game, o: u32) {
     let third = g.players[o].third
     let ripe = feudal && !third && !ageing && vills >= 20 && army >= 12 && g.tick > (if easy { mood.third } else { 13000 })
     if town != 0 && ripe { let _ = g.enqueue(town, THIRD_AGE) }
+    // The Fourth, late, and only for a rival that plays hard. After it one thing at a time, when there is plenty to spare.
+    let fourth = g.players[o].fourth
+    let grand = third && !fourth && !ageing && vills >= 20 && army >= 8 && g.tick > (if easy { mood.fourth } else { 24000 })
+    if town != 0 && grand { let _ = g.enqueue(town, FOURTH_AGE) }
+    if fourth {
+        for tech in [CHAMPIONS, MASONRY, MARKSMEN, BARDING, ENGINEERS, FERVOUR] {
+            if g.knows(o, tech) { continue }
+            let b = g.first(o, school_of(tech))
+            if b == 0 || !g.ents[b].built { continue }
+            let s = stats(tech)
+            if g.ents[b].era == 0 && g.players[o].food >= s.food + 100 && g.players[o].wood >= s.wood + 100 && g.players[o].gold >= s.gold + 60 { let _ = g.enqueue(b, tech) }
+            break
+        }
+    }
     // Then the monastery comes before more soldiers, and gold is put by for the first monk, though never for long.
     let abbeys = g.count(o, MONASTERY, false)
     let abbey = third && ((abbeys == 0 && g.players[o].wood < 175) || (abbeys > 0 && g.count(o, MONK, false) == 0 && g.players[o].gold < 50 && g.tick % 2400 < 1200))
-    let thrift = abbey || (ripe && g.players[o].food >= 500 && g.players[o].gold < 190)
+    let thrift = abbey || (ripe && g.players[o].food >= 500 && g.players[o].gold < 190) || (grand && (g.players[o].food < 1000 || g.players[o].gold < 400) && (!easy || g.tick < mood.fourth + 9600) && (g.tick % 3600 < 2400 || easy))
     // Better tools, early on or once the next age is reached, so that they never hold it up.
     if town != 0 && g.ents[town].era == 0 && vills >= 8 && (feudal || vills < 14 || (easy && g.tick < 9500)) {
         for tech in [AXES, SICKLES, BARROW, PICKS] {
@@ -211,7 +225,7 @@ pub fn Game.think(mut g: Game, o: u32) {
     }
     // The blacksmith goes through his list as the gold allows. The second steps are only for a rival that plays hard.
     let smith = g.first(o, SMITHY)
-    let keen = !easy || g.ais[o].level >= HARD
+    let keen = !easy || g.ais[o].level >= STERN
     if smith != 0 && g.ents[smith].built && g.ents[smith].era == 0 && !thrift {
         for tech in [BLADES, MAIL, ARROWS, SHIELDS, BLADES + 1, MAIL + 1, ARROWS + 1, SHIELDS + 1] {
             if g.knows(o, tech) { continue }
@@ -223,8 +237,9 @@ pub fn Game.think(mut g: Game, o: u32) {
     // Gold is short while other goods pile up, whether the mines are empty, too far off or across the water: sell what there
     // is too much of to passing merchants, at a poor price, so that the war can go on.
     // A gentler rival does so more slowly.
-    if feudal && g.players[o].gold < 60 && g.players[o].food + g.players[o].wood > 900 && g.tick % (if easy && g.ais[o].level < HARD { 400 } else { 100 }) < 20 {
-        if g.players[o].food > g.players[o].wood { g.players[o].food -= 200 } else { g.players[o].wood -= 200 }
+    let spare: i32 = if grand { 1900 } else { 900 }
+    if feudal && g.players[o].gold < (if grand { 400 } else { 60 }) && g.players[o].food + g.players[o].wood > spare && g.tick % (if easy && g.ais[o].level < STERN { 400 } else if easy && g.ais[o].level < HARD { 200 } else { 100 }) < 20 {
+        if g.players[o].food > g.players[o].wood + (if grand { 1000 } else { 0 }) { g.players[o].food -= 200 } else { g.players[o].wood -= 200 }
         g.players[o].gold += 40
     }
     // A spy goes up once the town can spare the cloth. The second is kept for later.
@@ -256,7 +271,7 @@ pub fn Game.think(mut g: Game, o: u32) {
 
     // A few machines to go with the army, and for a gentler rival a single ram.
     let shop = g.first(o, WORKSHOP)
-    if shop != 0 && !saving && !thrift && !enough && g.queues[shop].len() == 0 && engines < (if keen { std.num.min(army / 6, 4) } else { 1 }) {
+    if shop != 0 && !saving && !thrift && !enough && g.queues[shop].len() == 0 && engines < std.num.min(army / 6, if easy { mood.engines } else { 4 }) {
         let kind = if !keen || g.count(o, RAM, false) == 0 { RAM } else if third && g.count(o, TREBUCHET, false) == 0 { TREBUCHET } else { CATAPULT }
         let _ = g.enqueue(shop, kind)
     }
@@ -312,11 +327,11 @@ pub fn Game.think(mut g: Game, o: u32) {
             done = g.ai_muster(o, BARRACKS, 14)
         }
         // A blacksmith once the army is on its way. The gentlest rival does without.
-        if !done && feudal && vills >= 20 && army >= 5 && p.wood > 220 && (!easy || mood.vills > 15) && g.count(o, SMITHY, false) == 0 && g.count(o, STABLE, false) > 0 {
+        if !done && feudal && vills >= 20 && army >= 5 && p.wood > 220 && (!easy || g.ais[o].level > MILD) && g.count(o, SMITHY, false) == 0 && g.count(o, STABLE, false) > 0 {
             done = g.ai_muster(o, SMITHY, 14)
         }
         // Machines against the enemy's walls. The gentlest rival does without these too.
-        if !done && feudal && vills >= 20 && army >= 6 && p.wood > 270 && (!easy || mood.vills > 15) && g.count(o, WORKSHOP, false) == 0 && g.count(o, SMITHY, false) > 0 {
+        if !done && feudal && vills >= 20 && army >= 6 && p.wood > 270 && (!easy || mood.engines > 0) && g.count(o, WORKSHOP, false) == 0 && g.count(o, SMITHY, false) > 0 {
             done = g.ai_muster(o, WORKSHOP, 14)
         }
         // A watchtower on the side the enemy comes from, then more as the stone comes in.

@@ -19,7 +19,7 @@ Open `web/index.html` in a browser. No server needed.
 ## Rules
 
 - Every battle opens by asking which map and which side you want, then how hard the computer should play. It takes the other side.
-  Easy: a handful of raiders about every six minutes. Medium: small raids every five, and they go home again. Hard: everyone it has, every three.
+  There are five steps. Easy: a handful of raiders about every six minutes. Moderately Easy: a few more, a little sooner. Medium: small raids every five, and they go home again. Moderately Hard: bigger ones every four, with a catapult or two. Hard: everyone it has, every three.
   You can change this in the menu in the middle of a battle.
 - **Two Rivers** has open country between the towns and a river across each far corner. **The Great River** runs between
   the towns, and its three fords are the only way across. Each battle lays the land out afresh:
@@ -50,14 +50,19 @@ Open `web/index.html` in a browser. No server needed.
 - A tree comes down after five strokes of the axe. Its wood is then cut from the trunk where it lies.
 - The Second Age brings the **Blacksmith** (150 wood). He works out better weapons and armour for the whole army, one thing at a time and
   without holding up the Town Centre: blades, arrows (for towers and castles as well), mail against blades, and shields against arrows.
-  Each adds 1, and 1 more with a second step in the Third Age. An easy rival never builds one, a medium one learns the first steps, a hard one everything.
+  Each adds 1, and 1 more with a second step in the Third Age. An easy rival never builds one, the next two learn the first steps, the hardest two everything.
 - The Second Age also brings the **Siege Workshop** (200 wood), for both sides. Its **Battering Ram** (140 wood, 50 gold) breaks any building
   and hardly feels arrows, but cannot touch people, and swords make short work of it. Its **Catapult** (150 wood, 90 gold) throws a stone that
   hurts every enemy where it lands and none of your own, but not anyone right beside it. The **Trebuchet** (220 wood, 150 gold) waits for the
   Third Age: it outranges every tower and castle, and throws at buildings only. All three are slow, cannot climb, shelter or be converted, and
-  villagers mend them for wood. An easy rival builds none, a medium one a ram at a time, a hard one a few of each.
+  villagers mend them for wood. The two easiest rivals build none, a medium one a ram at a time, a moderately hard one two machines, a hard one up to four.
 - The Third Age (800 food, 150 gold) brings the **Castle** (250 stone, 100 wood). It shoots three arrows at a time at three different enemies,
   further than any archer, and shelters twenty villagers, slingers or archers, who shoot too. Only a hard rival builds one.
+- The **Fourth Age** (1000 food, 400 gold) is the last step. It brings no new building, but one thing more to work out in each kind you have, all
+  beside one another: **Champions** in the barracks and **Barding** in the stable give swordsmen and knights, and everyone on horseback, a quarter
+  more health; **Marksmen** in the archery range shoot a quarter faster; **Masonry** in the Town Centre spares all your buildings a quarter of
+  the harm; **Siege Engineers** make the machines strike a quarter harder; and **Fervour** has monks convert in two thirds of the time. Only
+  the two hardest rivals get this far, and late.
 - The Third Age also brings the **Monastery**. Its monks heal whoever is hurt nearby, and convert
   enemies: right-click one, or let a monk see to those who come close. It takes 5 seconds of preaching, longer for knights and
   riders, and he then rests for half a minute. Buildings, balloons, other monks and people on a wall cannot be converted.

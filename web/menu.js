@@ -4,7 +4,7 @@
 const Menu = (() => {
   const $ = id => document.getElementById(id), box = $('gamemenu'), all = (s, el = box) => [...el.querySelectorAll(s)], M = { shown: false };
   const KEYS = { pause: 'p', sound: 'm', scores: 'F4', town: 'h', bell: 'b', idle: '.', army: ',', alarm: ' ' };
-  const KEEP = 'longbows.settings', set = { volume: 100, music: 70, battle: 100, work: 100, calls: 100, sound: true, tunes: true, stereo: true, hush: true, speed: 1, scroll: 1, edges: true, scores: false, auto: true, level: 1, keys: { ...KEYS } };
+  const KEEP = 'longbows.settings', set = { volume: 100, music: 70, battle: 100, work: 100, calls: 100, sound: true, tunes: true, stereo: true, hush: true, speed: 1, scroll: 1, edges: true, scores: false, auto: true, level: 1, five: false, keys: { ...KEYS } };
   try { const old = JSON.parse(localStorage.getItem(KEEP)) || {}; for (const k in set) if (k !== 'keys' && typeof old[k] === typeof set[k]) set[k] = old[k]; for (const k in KEYS) if (typeof old.keys?.[k] === 'string') set.keys[k] = old.keys[k]; } catch {}
   const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(set)); } catch {} };
   const RES = ['food', 'wood', 'gold', 'stone'], ours = k => match.info[k > 2 ? 39 : 1 + k], theirs = k => match.info[k > 2 ? 40 : 32 + k], pic = r => $(r).previousElementSibling.outerHTML, foe = () => match.foe;
@@ -72,19 +72,21 @@ const Menu = (() => {
   for (const host of all('[data-switches]')) host.dataset.switches.split(' ').forEach(k => lever(k, host));
 
   // ---- how strong the computer plays: asked before a battle, and open to change in the middle of one ----
-  const LEVELS = [['Easy', 'Small raids, far apart. Time to build in peace.'], ['Medium', 'A raid every five minutes, and never the whole army.'], ['Hard', 'Raids every three minutes, with everyone it has.']];
+  const LEVELS = [['Easy', 'Raids · Every 6 minutes', 'A handful at a time, and they go home again. Time to build in peace.'], ['Moderately Easy', 'Raids · Every 5½ minutes', 'Few raiders, a little sooner. It looks after its weapons, but builds no siege machines.'], ['Medium', 'Raids · Every 5 minutes', 'Small raids that slowly grow. Never the whole army.'], ['Moderately Hard', 'Raids · Every 4 minutes', 'Bigger raids, better weapons and a catapult or two. Some always stay at home.'], ['Hard', 'Raids · Every 3 minutes', 'Everyone it has, again and again, until one of you falls.']];
   function levels() {
-    all('[data-levels]', document).forEach(host => { host.querySelector('p').textContent = LEVELS[set.level][1]; all('button', host).forEach((b, k) => { b.setAttribute('aria-checked', k === set.level); b.classList.toggle('on', k === set.level); b.tabIndex = k === set.level ? 0 : -1; }); });
+    const [name, type, text] = LEVELS[set.level], card = $('lvcard'); card.dataset.k = set.level; card.querySelector('b').textContent = name; card.querySelector('.ptype').textContent = type; card.querySelector('.ptext').textContent = text; card.querySelector('img').src = `art/cards/level${set.level}.webp`;
+    all('[data-levels]', document).forEach(host => { const p = host.querySelector('p'); if (p) p.textContent = `${type.replace(' · Every', ' every')}. ${text}`; all('button', host).forEach((b, k) => { b.setAttribute('aria-checked', k === set.level); b.classList.toggle('on', k === set.level); b.tabIndex = k === set.level ? 0 : -1; }); });
   }
-  if (!LEVELS[set.level]) set.level = 1;
+  // There used to be three steps. The middle and the hardest have moved up.
+  if (!set.five) { set.level *= 2; set.five = true; }
+  if (!LEVELS[set.level]) set.level = 2;
   all('[data-levels]', document).forEach(host => {
-    host.innerHTML = `<b>The computer plays</b><div class="pick" role="radiogroup" aria-label="The computer plays">${LEVELS.map(l => `<button role="radio" class="bevel">${l[0]}</button>`).join('')}</div><p aria-live="polite"></p>`;
+    const bare = host.dataset.levels === 'bare', rail = `<div class="rail" role="radiogroup" aria-label="The computer plays">${LEVELS.map(l => `<button role="radio">${l[0]}</button>`).join('')}</div>`; host.innerHTML = bare ? rail : `<b>The computer plays</b>${rail}<p aria-live="polite"></p>`;
     all('button', host).forEach((b, k, row) => {
       b.onclick = () => { set.level = k; keep(); levels(); if (match.info && host.closest('#gamemenu')) match.order(21, k); };
-      b.onkeydown = e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); const to = row[(k + d + 3) % 3]; to.focus(); to.click(); } };
+      b.onkeydown = e => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); const to = row[Math.max(0, Math.min(row.length - 1, k + d))]; to.focus(); to.click(); } };
     });
   });
-  M.level = k => { set.level = k; keep(); levels(); };
   levels();
 
   // ---- keys ----

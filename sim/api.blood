@@ -26,7 +26,8 @@ pub fn game_step(h: u64, n: u32) -> i32 {
 /// The player's resources, population and age, the result (1 the British won, 2 the French), and the rival's tallies, plus the end-of-game tallies.
 /// From 29: terms with the rival, ticks of peace left, goodwill, their food, wood and gold (-1 in war: nobody tells an enemy),
 /// the best terms they would agree to, and what they give for 100. From 37: techs, what the Town Centre is
-/// studying, stone, their stone, how strong the rival plays, what the blacksmith is working on, and the rival's techs.
+/// studying, stone, their stone, how strong the rival plays, what the blacksmith is working on, the rival's techs,
+/// and what the other buildings are working on, one bit each from CHAMPIONS on.
 @export("game_info")
 pub fn game_info(h: u64, mut out: [i32]) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
@@ -40,6 +41,7 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
     let known: i32 = 0
     let theirs: i32 = 0
     let craft: i32 = 0
+    let works: i32 = 0
     let bit: i32 = 1
     for i in 0..TECHS {
         if p.techs[i] { known += bit }
@@ -58,26 +60,28 @@ pub fn game_info(h: u64, mut out: [i32]) -> u32 {
         if e.kind == MILL && e.built { mill = 1 }
         if e.kind == TOWN { town = 1 }
         if e.era > 0 {
-            if is_craft(e.study) { craft = e.study.to_i32() } else { study = e.study.to_i32() }
+            if is_elite(e.study) && e.kind != TOWN { works += 1 << (e.study - CHAMPIONS).to_i32() } else if is_craft(e.study) { craft = e.study.to_i32() } else { study = e.study.to_i32() }
             if is_age(e.study) { ageing = 1 }
         }
     }
     let calm = !g.at_war()
-    let row: [i32; 44] = [
-        g.tick, p.food, p.wood, p.gold, p.pop, p.cap, if p.third { 2 } else if p.feudal { 1 } else { 0 }, g.over,
-        idle, g.res_ver, if f.third { 2 } else if f.feudal { 1 } else { 0 }, p.kills, p.lost, foes, army, ageing,
+    let row: [i32; 45] = [
+        g.tick, p.food, p.wood, p.gold, p.pop, p.cap, age_of(p), g.over,
+        idle, g.res_ver, age_of(f), p.kills, p.lost, foes, army, ageing,
         p.razed, p.trained, p.gathered, f.razed, f.trained, f.gathered, mill, f.pop, town, if g.rung { 1 } else { 0 },
         if g.yielded { 1 } else { 0 }, if p.ruin > HOLD_OUT / 2 { 1 } else { 0 },
         BALLOONS - p.balloons,
         g.stance, if calm { g.peace_end - g.tick } else { 0 }, g.goodwill,
         if calm { f.food } else { -1 }, if calm { f.wood } else { -1 }, if calm { f.gold } else { -1 },
         g.terms(), g.price(), known, study, p.stone, if calm { f.stone } else { -1 },
-        g.ais[1 - g.me].level.to_i32(), craft, theirs,
+        g.ais[1 - g.me].level.to_i32(), craft, theirs, works,
     ]
-    for i in 0..std.num.min(44u64, out.len()) { out[i] = row[i] }
+    for i in 0..std.num.min(45u64, out.len()) { out[i] = row[i] }
     std.hot.box_put<Game>(h, move g)
-    44
+    45
 }
+
+fn age_of(p: Player) -> i32 { if p.fourth { 3 } else if p.third { 2 } else if p.feudal { 1 } else { 0 } }
 
 fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
     let e = g.ents[id]
