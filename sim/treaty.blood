@@ -35,7 +35,8 @@ fn Game.might(g: Game, o: u32) -> i32 {
 
 /// The best terms the rival would agree to now.
 pub fn Game.terms(g: Game) -> i32 {
-    if g.tick < g.grudge { return WAR }
+    // Nobody makes peace while a Wonder is counting down.
+    if g.tick < g.grudge || g.stood[0] > 0 || g.stood[1] > 0 { return WAR }
     if g.goodwill >= LOVE { return FRIENDS }
     if g.stance != WAR || g.goodwill >= TRUST || g.might(g.me) >= g.might(1 - g.me) { TRUCE } else { WAR }
 }

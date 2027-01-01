@@ -58,11 +58,14 @@ Open `web/index.html` in a browser. No server needed.
   villagers mend them for wood. The two easiest rivals build none, a medium one a ram at a time, a moderately hard one two machines, a hard one up to four.
 - The Third Age (800 food, 150 gold) brings the **Castle** (250 stone, 100 wood). It shoots three arrows at a time at three different enemies,
   further than any archer, and shelters twenty villagers, slingers or archers, who shoot too. Only a hard rival builds one.
-- The **Fourth Age** (1000 food, 400 gold) is the last step. It brings no new building, but one thing more to work out in each kind you have, all
+- The **Fourth Age** (1000 food, 400 gold) is the last step. It opens the Wonder, and one thing more to work out in each kind you have, all
   beside one another: **Champions** in the barracks and **Barding** in the stable give swordsmen and knights, and everyone on horseback, a quarter
   more health; **Marksmen** in the archery range shoot a quarter faster; **Masonry** in the Town Centre spares all your buildings a quarter of
   the harm; **Siege Engineers** make the machines strike a quarter harder; and **Fervour** has monks convert in two thirds of the time. Only
   the two hardest rivals get this far, and late.
+- The **Wonder** (800 wood, 400 gold, 400 stone) is a cathedral, one to a side. Once it has stood for ten minutes, its side has won. Both sides
+  see it and the time left, no peace outlasts it, and the rival marches on it. If it falls, the next one starts from nothing. The two hardest
+  rivals raise one of their own after some fifty minutes.
 - The Third Age also brings the **Monastery**. Its monks heal whoever is hurt nearby, and convert
   enemies: right-click one, or let a monk see to those who come close. It takes 5 seconds of preaching, longer for knights and
   riders, and he then rests for half a minute. Buildings, balloons, other monks and people on a wall cannot be converted.

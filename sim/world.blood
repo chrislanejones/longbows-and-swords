@@ -30,6 +30,9 @@ pub struct Game {
     pub over: i32 = 0
     /// How it ended: 0 by the sword, 1 the loser gave up.
     pub yielded: bool = false
+    /// It ended because a Wonder stood long enough, and for how many ticks each side's has stood.
+    pub crowned: bool = false
+    pub stood: [i32; 2]
     /// Where the shallows lie along the river, and the seed their trails wind by. Two Rivers counts along x - y.
     /// The Great River counts along x + y, and has a third ford where the road crosses.
     pub fords: [f32; 2]
@@ -432,7 +435,7 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
         terrain: Vec.filled<u8>(cells, 0)
         land: Vec.filled<u8>(((N + 1) * (N + 1)).to_u64(), 0)
         fog: Vec.filled<u8>(cells, 0)
-        fords: [0.0, 0.0]
+        fords: [0.0, 0.0], stood: [0, 0]
         players: [], ais: [], shots: [], events: [], spots: [], fells: []
         heap: []
         cost: Vec.filled<u32>(cells * 2, 0)

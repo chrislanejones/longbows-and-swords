@@ -1859,3 +1859,55 @@ test "drilled archers shoot more often, engineers hit harder and fervent monks a
     }
     assert took[1] < took[0] * 3 / 4
 }
+
+test "a Wonder wins the battle once it has stood for ten minutes, and starts from nothing when it falls" {
+    let g = field()
+    g.ais[1].on = false
+    let town = g.place(TOWN, BRITISH, 20, 20)
+    let hands: Vec<u32> = []
+    for i in 0..5i32 { hands.push(g.spawn(VILLAGER, BRITISH, 29.5 + i.to_f32(), 31.5).to_u32()) }
+    g.players[0].wood = 3000
+    g.players[0].gold = 3000
+    g.players[0].stone = 3000
+    g.players[0].settled = true
+    g.players[0].third = true
+    assert g.command(4, WONDER.to_i32(), 30, 33, hands) == 6
+    g.players[0].fourth = true
+    g.goodwill = 100
+    assert g.ask_for(FRIENDS) == 0 && !g.at_war()
+    assert g.command(4, WONDER.to_i32(), 30, 33, hands) == 0 && g.players[0].stone == 2600
+    assert g.command(4, WONDER.to_i32(), 40, 40, hands) == 16
+    for _i in 0..1600 { if g.stood[0] == 0 { g.step() } }
+    let w = g.first(0, WONDER)
+    // It is there for all to see, and peace is over.
+    assert w != 0 && g.stood[0] == 1 && g.at_war() && g.ents[w].seen && g.ask_for(TRUCE) == 13
+    for _i in 0..500 { g.step() }
+    assert g.stood[0] == 501 && g.stood[1] == 0 && g.over == 0
+    g.kill(w)
+    g.step()
+    assert g.stood[0] == 0 && g.over == 0
+    let theirs = g.place(WONDER, FRENCH, 50, 30)
+    g.stood[1] = WONDER_TIME - 3
+    g.step()
+    g.step()
+    assert g.over == 0
+    g.step()
+    assert g.ents[theirs].alive && g.over == 2 && g.crowned && !g.yielded
+}
+
+test "the rival marches on a Wonder and can raise one itself" {
+    let (g, _town) = workshop(5)
+    let w = g.place(WONDER, BRITISH, 24, 30)
+    g.ais[1].on = true
+    g.ais[1].easy = false
+    g.ais[1].wave = 4
+    g.ais[1].next_wave = 0
+    let hx = g.ais[1].hx
+    let hy = g.ais[1].hy
+    let men: Vec<u64> = []
+    for i in 0..6i32 { men.push(g.spawn(KNIGHT, FRENCH, hx + i.to_f32() * 0.5, hy)) }
+    g.command_army(1, 6)
+    let bound: i32 = 0
+    for m in men { if g.ents[m].amove && dist(g.ents[m].gx, g.ents[m].gy, g.ents[w].x, g.ents[w].y) < 6.0 { bound += 1 } }
+    assert bound == 6
+}
