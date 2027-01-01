@@ -52,6 +52,10 @@ const Snd = (() => {
     // A horse screams, or a few of them set off.
     whinny: [1.3, 5, .3, d => { const f = between(620, 800), len = between(.8, 1.1), run = []; for (let i = 0; i <= 18; i++) { const u = i / 18; run.push([u, f * (1 + .9 * Math.sin(Math.min(1, u * 2.4) * 1.6) - .95 * u) * (i & 1 ? 1.13 : .92)]); } voice(d, 0, len, run, 'i', 'a', .5, .45, .3); hiss(d, len, .16, 900, 420, 1.2, .6, .02); }],
     hooves: [.95, 5, .5, d => { for (let i = 0; i < 9; i++) { const t = (i / 3 | 0) * .27 + i % 3 * .075 + between(0, .012), v = i % 3 === 2 ? 1 : .65; thump(d, t, .08, between(150, 200), 72, v); hiss(d, t, .025, 1300, 500, 1.2, .5 * v); } }],
+    // A catapult or trebuchet lets go: the catch, the arm round, and the beam thumping into its stop.
+    fling: [1.1, 4, .8, d => { hiss(d, 0, .04, 2600, 1500, 1.4, .9); hiss(d, .03, .3, 260, 900, 1.3, 1, .12, .8); thump(d, .24, .3, 130, 45, 1.1); hiss(d, .24, .09, 900, 400, 1.2, .8); for (let i = 0; i < 4; i++) hiss(d, .4 + i * .1, .05, between(700, 1100), 500, 5, .35 - i * .07); }],
+    boulder: [1.2, 4, .95, d => { thump(d, 0, .5, 110, 30, 1.3); hiss(d, 0, .3, 700, 160, .9, 1.1, .005, 1.2); for (let i = 0; i < 9; i++) { const t = between(.04, .7); hiss(d, t, .04, between(900, 2400), 600, 2, .45 * (1 - t)); } }],
+    ram: [.9, 4, .9, d => { thump(d, 0, .42, 105, 36, 1.3); hiss(d, 0, .07, 1300, 420, 1, 1); ring(d, 0, between(240, 300), [[1, 1, 1], [2.3, .5, .5]], .22, .25); for (let i = 0; i < 5; i++) hiss(d, between(.05, .4), .04, between(700, 1900), 500, 2, .3); hiss(d, .5, .16, 520, 700, 8, .18, .05); }],
     crash: [2.6, 3, 1, d => { hiss(d, 0, 1.6, 340, 90, .8, 1.4, .03, 1.6); thump(d, 0, .7, 95, 30, 1.2); thump(d, .28, .6, 80, 28, 1); for (let i = 0; i < 26; i++) { const t = between(0, 1.7) ** 1.2; hiss(d, t, between(.02, .08), between(500, 2600), 400, 2, between(.2, .7) * (1 - t / 2.6)); if (i % 3 === 0) thump(d, t, .12, between(150, 300), 80, .35); } }],
     heal: [1.8, 3, .22, d => { const f = [392, 440, 523.25][R() * 3 | 0]; [1, 1.5, 2].forEach((m, i) => ring(d, i * .09, f * m, [[1, 1, 1], [2.01, .3, .7], [3.9, .1, .3]], 1.5, .3)); }],
     // A line of plainsong, low and far off.
@@ -132,7 +136,7 @@ const Snd = (() => {
     step++;
   }
 
-  const GAP = { clash: 45, hack: 45, wall: 60, bow: 35, crossbow: 35, sling: 40, thud: 45, stone: 45, cry: 330, die: 90, dieher: 120, heal: 260, chant: 1500, snare: 0 }, HOT = { clash: .035, hack: .03, cleave: .05, wall: .02, bow: .018, crossbow: .018, sling: .014, die: .09, dieher: .05, crash: .12 };
+  const GAP = { clash: 45, hack: 45, wall: 60, bow: 35, crossbow: 35, sling: 40, thud: 45, stone: 45, cry: 330, die: 90, dieher: 120, heal: 260, chant: 1500, snare: 0, ram: 90, fling: 90, boulder: 90 }, HOT = { clash: .035, hack: .03, cleave: .05, wall: .02, bow: .018, crossbow: .018, sling: .014, die: .09, dieher: .05, crash: .12 };
   return {
     start() { try { if (!ac) setup(new AudioContext()); ac.resume(); for (const n in CUES) setTimeout(() => { if (ac) bank(n); }, 200 + 60 * Object.keys(CUES).indexOf(n)); } catch { ac = null; } },
     // where: { vol, pan, far } from the page, or nothing for signals that come from no place.

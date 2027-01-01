@@ -51,6 +51,11 @@ Open `web/index.html` in a browser. No server needed.
 - The Second Age brings the **Blacksmith** (150 wood). He works out better weapons and armour for the whole army, one thing at a time and
   without holding up the Town Centre: blades, arrows (for towers and castles as well), mail against blades, and shields against arrows.
   Each adds 1, and 1 more with a second step in the Third Age. An easy rival never builds one, a medium one learns the first steps, a hard one everything.
+- The Second Age also brings the **Siege Workshop** (200 wood), for both sides. Its **Battering Ram** (140 wood, 50 gold) breaks any building
+  and hardly feels arrows, but cannot touch people, and swords make short work of it. Its **Catapult** (150 wood, 90 gold) throws a stone that
+  hurts every enemy where it lands and none of your own, but not anyone right beside it. The **Trebuchet** (220 wood, 150 gold) waits for the
+  Third Age: it outranges every tower and castle, and throws at buildings only. All three are slow, cannot climb, shelter or be converted, and
+  villagers mend them for wood. An easy rival builds none, a medium one a ram at a time, a hard one a few of each.
 - The Third Age (800 food, 150 gold) brings the **Castle** (250 stone, 100 wood). It shoots three arrows at a time at three different enemies,
   further than any archer, and shelters twenty villagers, slingers or archers, who shoot too. Only a hard rival builds one.
 - The Third Age also brings the **Monastery**. Its monks heal whoever is hurt nearby, and convert

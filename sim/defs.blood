@@ -72,6 +72,14 @@ pub const CASTLE: u32 = 34
 pub const VOLLEY: i32 = 3
 /// Second Age. Trains nobody: works out better weapons and armour for the whole army.
 pub const SMITHY: u32 = 35
+/// Second Age. Puts together the machines that bring walls down.
+pub const WORKSHOP: u32 = 36
+/// Second Age: a tree trunk under a roof. Arrows do next to nothing to it. Only ever strikes buildings.
+pub const RAM: u32 = 37
+/// Second Age: throws a stone that hurts every enemy where it comes down.
+pub const CATAPULT: u32 = 38
+/// Third Age: outranges every tower and castle, and throws at buildings only.
+pub const TREBUCHET: u32 = 39
 /// Queue entry for the one upgrade in the game: axemen become swordsmen, slingers archers, riders mounted swordsmen.
 pub const AGE_UP: u32 = 100
 /// What a Town Centre can work out for its villagers: faster chopping, faster harvests, faster mining, bigger loads.
@@ -140,6 +148,8 @@ pub const EV_CONVERT: i32 = 18
 /// Added to the detail of a blow, shot or landing: the target is a building, or what flies is a stone.
 pub const ON_WALL: i32 = 64
 pub const STONE: i32 = 128
+/// And it is one from a siege machine.
+pub const BOULDER: i32 = 256
 
 /// Ground types past the walkable ones, and the grid mark that keeps feet and foundations off water.
 pub const T_ROAD: u8 = 3
@@ -165,6 +175,8 @@ pub struct Stats {
     pub cd: i32 = 32
     pub los: f32 = 6.0
     pub size: i32 = 0
+    /// How far round the spot where its stone lands it hurts people.
+    pub burst: f32 = 0.0
     pub food: i32 = 0
     pub wood: i32 = 0
     pub gold: i32 = 0
@@ -210,6 +222,10 @@ pub fn stats(kind: u32) -> Stats {
         33 => Stats { hp: 350, size: 1 },
         34 => Stats { hp: 3600, atk: 7, range: 8.5, cd: 24, los: 12.0, size: 4, wood: 100, stone: 250, time: 1100 },
         35 => Stats { hp: 900, los: 6.0, size: 3, wood: 150, time: 460 },
+        36 => Stats { hp: 900, los: 6.0, size: 3, wood: 200, time: 500 },
+        37 => Stats { hp: 190, atk: 40, pierce: 20, speed: 0.95, cd: 60, los: 7.0, wood: 140, gold: 50, time: 500 },
+        38 => Stats { hp: 70, atk: 15, pierce: 4, range: 7.0, speed: 0.95, cd: 110, los: 9.0, burst: 1.2, wood: 150, gold: 90, time: 560 },
+        39 => Stats { hp: 110, atk: 75, pierce: 5, range: 11.5, speed: 0.75, cd: 190, los: 13.0, burst: 0.9, wood: 220, gold: 150, time: 800 },
         100 => Stats { hp: 0, food: 500, time: 900 },
         105 => Stats { hp: 0, food: 800, gold: 150, time: 1200 },
         101 => Stats { hp: 0, food: 100, wood: 50, time: 400 },
@@ -229,11 +245,12 @@ pub fn stats(kind: u32) -> Stats {
 }
 
 pub fn is_mounted(k: u32) -> bool { k >= RIDER && k <= HORSEMAN }
-pub fn is_unit(k: u32) -> bool { (k >= 1 && k <= 9) || is_mounted(k) }
-pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT || is_mounted(k) }
+pub fn is_siege(k: u32) -> bool { k >= RAM && k <= TREBUCHET }
+pub fn is_unit(k: u32) -> bool { (k >= 1 && k <= 9) || is_mounted(k) || is_siege(k) }
+pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT || is_mounted(k) || is_siege(k) }
 /// Marches with the army but never strikes a blow.
 pub fn is_support(k: u32) -> bool { k == DRUMMER || k == MONK }
-pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) || is_public(k) || k == MONASTERY || k == CASTLE || k == SMITHY }
+pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) || is_public(k) || k == MONASTERY || k == CASTLE || k == SMITHY || k == WORKSHOP }
 pub fn is_public(k: u32) -> bool { k == CHAPEL || k == SCHOOL }
 /// Whatever stands on a house's plot.
 pub fn is_home(k: u32) -> bool { k == HOUSE || k == APARTMENT || is_public(k) }
@@ -285,10 +302,21 @@ pub const PREACH_REACH: f32 = 5.5
 pub const PREACH: i32 = 100
 pub const REST: i32 = 600
 /// Anyone on their own feet or in the saddle, but not another monk, and nobody up in a balloon.
-pub fn can_convert(k: u32) -> bool { is_unit(k) && k != MONK && k != BALLOON }
+pub fn can_convert(k: u32) -> bool { is_unit(k) && k != MONK && k != BALLOON && !is_siege(k) }
 
 /// Blades, daggers and pitchforks cannot touch a balloon. Drummers and monks touch nobody.
-pub fn can_hit(att: u32, def: u32) -> bool { !is_support(att) && (def != BALLOON || stats(att).range > 0.0) }
+/// Rams and trebuchets are good for buildings and nothing else, and no siege machine can aim at the sky.
+pub fn can_hit(att: u32, def: u32) -> bool {
+    if is_siege(att) { return is_building(def) || (att == CATAPULT && def != BALLOON) }
+    !is_support(att) && (def != BALLOON || stats(att).range > 0.0)
+}
+
+/// A catapult cannot drop a stone on people closer than this.
+pub const TOO_NEAR: f32 = 2.0
+/// Machines are long: how near someone has to come to strike one, or to mend it.
+pub const SIEGE_SIDE: f32 = 1.15
+/// What a catapult's stone does to a wall, which is more than it does to a man.
+pub const CATAPULT_WALL: i32 = 22
 
 /// People a finished building gives room for.
 pub fn beds(k: u32) -> i32 {
@@ -415,6 +443,7 @@ pub fn damage(att: u32, def: u32, owner: u32) -> i32 { blow(att, def, owner, 0, 
 pub fn blow(att: u32, def: u32, owner: u32, edge: i32, guard: i32) -> i32 {
     let a = stats(att)
     let d = stats(def)
+    if is_siege(att) && is_building(def) { return if att == CATAPULT { CATAPULT_WALL } else { a.atk } }
     let hit = a.atk + edge - guard
     if a.range > 0.0 {
         if is_building(def) { return 1 }
@@ -426,6 +455,8 @@ pub fn blow(att: u32, def: u32, owner: u32, edge: i32, guard: i32) -> i32 {
         hit -= d.melee
         if is_blade(att) && is_building(def) { hit += 5 }
         if (is_blade(att) || is_mounted(att)) && is_bow(def) { hit += 3 }
+        // An axe or a sword makes short work of ropes and timber.
+        if is_siege(def) && att != VILLAGER { hit += 6 }
     }
     if hit < 1 { 1 } else { hit }
 }
@@ -523,6 +554,8 @@ pub struct Shot {
     pub dur: i32
     /// Drawn as a stone instead of an arrow.
     pub rock: bool = false
+    /// What threw it, when it was a siege machine: a stone this big does not follow anyone.
+    pub engine: u32 = 0
 }
 
 @derive(Copy)

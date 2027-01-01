@@ -160,7 +160,7 @@ pub fn game_shots(h: u64, mut out: [i32]) -> u32 {
         out[n * 7 + 3] = (s.ty * 256.0).to_i32()
         out[n * 7 + 4] = s.t
         out[n * 7 + 5] = s.dur
-        out[n * 7 + 6] = (if s.rock { 1 } else { 0 }) + (if g.ents[s.src].kind == BALLOON { 2 } else { 0 }) + (if g.ents[s.tgt].kind == BALLOON { 4 } else { 0 })
+        out[n * 7 + 6] = (if s.rock { 1 } else { 0 }) + (if g.ents[s.src].kind == BALLOON { 2 } else { 0 }) + (if g.ents[s.tgt].kind == BALLOON { 4 } else { 0 }) + (if s.engine != 0 { 8 } else { 0 })
         n += 1
     }
     std.hot.box_put<Game>(h, move g)
@@ -336,7 +336,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         let kind = a.to_u32()
         if !is_building(kind) || kind == APARTMENT || is_public(kind) { return 5 }
         if kind == TOWN && g.has_town() { return 9 }
-        if kind == SMITHY && !g.players[g.me].feudal { return 6 }
+        if (kind == SMITHY || kind == WORKSHOP) && !g.players[g.me].feudal { return 6 }
         if (kind == MONASTERY || kind == CASTLE) && !g.players[g.me].third { return 6 }
         if kind == FARM && g.count_built(MILL) == 0 { return 8 }
         let s = g.short_of(g.me, kind)
@@ -482,7 +482,7 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
                     g.order_gather(id, t)
                     continue
                 }
-                if is_building(o.kind) && (!o.built || o.hp < o.maxhp) {
+                if (is_building(o.kind) && (!o.built || o.hp < o.maxhp)) || (is_siege(o.kind) && o.owner == g.me && o.hp < o.maxhp) {
                     g.order_build(id, t)
                     continue
                 }
