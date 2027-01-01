@@ -27,12 +27,14 @@ for i, box in ((0, (330, 212, 1066, 752)), (1, (470, 206, 1050, 631))):
     im.paste(who, at, who);
     save(im, f'side{i}')
 
-# How hard the computer plays: one slinger, a pair of swordsmen, a line of knights. level.<who>.raw from LOW=1 render <who> <file> 9 0 0 1.
+# How hard the computer plays: one slinger, two friends, a pair of swordsmen, a knight with his men, a line of knights. level.<who>.raw from LOW=1 render <who> <file> 9 0 0 1.
 def man(name):
     d = open(f'{work}/level.{name}.raw', 'rb').read(); *_, w, h, _ = struct.unpack('6i', d[:24]); im = Image.frombytes('RGBA', (w, h), d[24:]); return im.crop(im.getchannel('A').getbbox())
 for i, (src, box, tone, light, crowd) in enumerate((
         (0, (330, 212, 1066, 752), (255, 246, 214), .95, [('s4f', 610, 300, 40)]),
+        (0, (290, 300, 1026, 840), (255, 236, 184), .85, [('s4f', 560, 150, 60), ('s3f', 600, 470, 40)]),
         (1, (470, 206, 1050, 631), (255, 205, 140), .72, [('s2f', 560, 90, 70), ('s2f', 640, 420, 30)]),
+        (1, (380, 250, 1036, 731), (255, 160, 110), .56, [('s2f', 480, 80, 60), ('s2f', 480, 610, 60), ('s7f', 640, 320, 20)]),
         (1, (300, 300, 1036, 840), (255, 120, 90), .42, [('s7f', 420, 40, 30), ('s7f', 420, 330, 0), ('s7f', 420, 620, 30), ('s7f', 610, 130, 90), ('s7f', 610, 470, 100)]))):
     im = Image.open(f'{work}/c-n{src}.png').convert('RGB').crop(box).resize((W, H), Image.LANCZOS).filter(ImageFilter.GaussianBlur(3)); im = shade(ImageEnhance.Brightness(ImageChops.multiply(im, Image.new('RGB', im.size, tone))).enhance(light), .4)
     for name, tall, x, y in crowd:

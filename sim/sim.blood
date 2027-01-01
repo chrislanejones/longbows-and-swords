@@ -48,6 +48,12 @@ pub fn Game.pay(mut g: Game, owner: u32, kind: u32, sign: i32) {
 
 pub fn Game.knows(g: Game, owner: u32, tech: u32) -> bool { owner < 2 && g.players[owner].techs[tech_slot(tech)] }
 
+/// Health of someone unhurt, with what the barracks and the stable have worked out.
+pub fn Game.full_hp(g: Game, owner: u32, kind: u32) -> i32 {
+    let hp = stats(kind).hp
+    if ((kind == SWORDSMAN || kind == KNIGHT) && g.knows(owner, CHAMPIONS)) || (is_mounted(kind) && g.knows(owner, BARDING)) { hp * 5 / 4 } else { hp }
+}
+
 /// How far a side has got along one of the blacksmith's lines: 0, 1 or 2.
 fn Game.craft(g: Game, owner: u32, line: u32) -> i32 { (if g.knows(owner, line) { 1 } else { 0 }) + (if g.knows(owner, line + 1) { 1 } else { 0 }) }
 
@@ -61,11 +67,14 @@ pub fn Game.guard(g: Game, owner: u32, kind: u32, far: bool) -> i32 {
     if is_army(kind) && !is_siege(kind) { g.craft(owner, if far { SHIELDS } else { MAIL }) } else { 0 }
 }
 
+/// The blow of a siege machine whose builders know their trade.
+fn Game.heavier(g: Game, owner: u32, kind: u32, dmg: i32) -> i32 { if is_siege(kind) && g.knows(owner, ENGINEERS) { dmg * 5 / 4 } else { dmg } }
+
 /// Damage of one blow or shot between two on the field.
 fn Game.blow_of(g: Game, id: u64, t: u64) -> i32 {
     let e = g.ents[id]
     let o = g.ents[t]
-    blow(e.kind, o.kind, e.owner, g.edge(e.owner, e.kind), g.guard(o.owner, o.kind, stats(e.kind).range > 0.0))
+    g.heavier(e.owner, e.kind, blow(e.kind, o.kind, e.owner, g.edge(e.owner, e.kind), g.guard(o.owner, o.kind, stats(e.kind).range > 0.0)))
 }
 
 /// How much a villager brings home at a time.
@@ -922,7 +931,9 @@ fn Game.hurt(mut g: Game, id: u64, dmg: i32, src: u64) {
         return
     }
     let so = g.ents[src].owner
-    g.ents[id].hp -= dmg
+    // Good masons: a quarter less, but never nothing.
+    let harm = if g.ents[id].size > 0 && dmg > 0 && g.knows(g.ents[id].owner, MASONRY) { std.num.max((dmg * 3 + 2) / 4, 1) } else { dmg }
+    g.ents[id].hp -= harm
     let e = g.ents[id]
     let p = g.players[e.owner]
     // Shots at a balloon far from home are no reason to sound the alarm.
@@ -1083,7 +1094,8 @@ fn Game.fight(mut g: Game, id: u64) {
         }
         if e.cd <= 0 {
             // Winding a crossbow takes a little longer than drawing a longbow.
-            g.ents[id].cd = stats(e.kind).cd + (if e.kind == ARCHER && e.owner == FRENCH { 7 } else { 0 })
+            let cd = stats(e.kind).cd + (if e.kind == ARCHER && e.owner == FRENCH { 7 } else { 0 })
+            g.ents[id].cd = if is_bow(e.kind) && g.knows(e.owner, MARKSMEN) { cd * 4 / 5 } else { cd }
             g.strike(id, e.tgt)
         }
         return
@@ -1262,8 +1274,10 @@ fn Game.preach(mut g: Game, id: u64) {
     if e.cd <= 0 { g.ents[id].cd = stats(MONK).cd }
     if e.timer % 25 == 0 { g.emit(EV_PREACH, e.owner.to_i32(), o.x, o.y) }
     let need = if is_mounted(o.kind) || o.kind == KNIGHT { PREACH * 3 / 2 } else { PREACH }
+    let keen = g.knows(e.owner, FERVOUR)
+    if keen { need = need * 2 / 3 }
     if e.timer < need { return }
-    g.ents[id].rest = REST
+    g.ents[id].rest = if keen { REST * 2 / 3 } else { REST }
     g.convert(e.tgt, e.owner)
     if e.amove { g.order_attack_move(id, e.ax, e.ay) } else { g.reset_order(id, IDLE) }
 }
@@ -1276,7 +1290,7 @@ fn Game.convert(mut g: Game, t: u64, o: u32) {
     g.ents[t].amove = false
     g.players[g.ents[t].owner].lost += 1
     g.ents[t].owner = o
-    if g.players[o].feudal { g.take_up_arms(t) }
+    if g.players[o].feudal { g.take_up_arms(t) } else { g.refit(t) }
     // Nobody goes on striking a new friend.
     for id in g.live.clone() {
         if g.ents[id].owner == o && id != t && g.ents[id].st == ATTACK && g.ents[id].tgt == t && g.ents[id].kind != MONK { g.ents[id].tgt = 0 }
@@ -1293,7 +1307,7 @@ fn Game.crash(mut g: Game, s: Shot) {
     for t in g.live.clone() {
         let e = g.ents[t]
         if !e.alive || e.owner == o || e.size > 0 || e.hold != 0 || e.kind == BALLOON || dist(e.x, e.y, s.tx, s.ty) > stats(s.engine).burst { continue }
-        g.hurt(t, blow(CATAPULT, e.kind, o, 0, g.guard(e.owner, e.kind, true)), s.src)
+        g.hurt(t, g.heavier(o, CATAPULT, blow(CATAPULT, e.kind, o, 0, g.guard(e.owner, e.kind, true))), s.src)
     }
 }
 
@@ -2131,7 +2145,7 @@ pub fn Game.plan_at(g: Game, x: i32, y: i32) -> i32 {
 /// 13 busy with an age or a tech, 14 needs the first step before the second.
 pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     let e = g.ents[b]
-    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || (is_tech(kind) && !is_craft(kind)) || kind == THIRD_AGE || kind == BALLOON)) || (e.kind == SMITHY && is_craft(kind)) || (e.kind == MONASTERY && kind == MONK) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind)) || (e.kind == WORKSHOP && is_siege(kind))
+    let fits = (e.kind == TOWN && (kind == VILLAGER || is_age(kind) || kind == BALLOON)) || (is_tech(kind) && school_of(kind) == e.kind) || (e.kind == MONASTERY && kind == MONK) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind)) || (e.kind == WORKSHOP && is_siege(kind))
     if !e.alive || !e.built || !fits { return 5 }
     // Each age trains its own soldiers.
     if kind == SWORDSMAN || kind == ARCHER || kind == KNIGHT || kind == HORSE_ARCHER || kind == HORSEMAN || is_siege(kind) {
@@ -2141,12 +2155,14 @@ pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     if (kind == AXEMAN || kind == SLINGER || kind == RIDER) && g.players[e.owner].feudal { return 9 }
     let study = is_age(kind) || is_tech(kind)
     if (kind == THIRD_AGE || is_craft(kind)) && !g.players[e.owner].feudal { return 6 }
+    if kind == FOURTH_AGE && !g.players[e.owner].third { return 6 }
+    if is_elite(kind) && !g.players[e.owner].fourth { return 6 }
     if is_second(kind) {
         if !g.players[e.owner].third { return 6 }
         if !g.knows(e.owner, kind - 1) { return 14 }
     }
     if study {
-        if if kind == AGE_UP { g.players[e.owner].feudal } else if kind == THIRD_AGE { g.players[e.owner].third } else { g.knows(e.owner, kind) } { return 9 }
+        if if kind == AGE_UP { g.players[e.owner].feudal } else if kind == THIRD_AGE { g.players[e.owner].third } else if kind == FOURTH_AGE { g.players[e.owner].fourth } else { g.knows(e.owner, kind) } { return 9 }
         // An age or a tech, one at a time. The blacksmith does not wait for the Town Centre, nor it for him.
         for t in g.live {
             let o = g.ents[t]
@@ -2205,8 +2221,14 @@ fn Game.run_building(mut g: Game, id: u64) {
         } else if e.study == THIRD_AGE {
             g.players[e.owner].third = true
             g.emit(EV_AGE, e.owner.to_i32() + 4, e.x, e.y)
+        } else if e.study == FOURTH_AGE {
+            g.players[e.owner].fourth = true
+            g.emit(EV_AGE, e.owner.to_i32() + 8, e.x, e.y)
         } else {
             g.players[e.owner].techs[tech_slot(e.study)] = true
+            if e.study == CHAMPIONS || e.study == BARDING {
+                for t in g.live.clone() { if g.ents[t].owner == e.owner && g.ents[t].alive { g.refit(t) } }
+            }
             g.emit(EV_TECH, (e.study * 4 + e.owner).to_i32(), e.x, e.y)
         }
     } else if e.era > 0 {
@@ -2261,11 +2283,16 @@ fn Game.run_building(mut g: Game, id: u64) {
 /// A soldier of the First Age becomes the Second Age's.
 fn Game.take_up_arms(mut g: Game, id: u64) {
     let e = g.ents[id]
-    let k = upgraded(e.kind)
-    if k == e.kind { return }
-    let hp = stats(k).hp
-    g.ents[id].kind = k
-    g.ents[id].hp = e.hp + hp - e.maxhp
+    g.ents[id].kind = upgraded(e.kind)
+    g.refit(id)
+}
+
+/// As healthy as the side they fight for makes them: whoever is hurt stays hurt by as much.
+fn Game.refit(mut g: Game, id: u64) {
+    let e = g.ents[id]
+    if !is_unit(e.kind) { return }
+    let hp = g.full_hp(e.owner, e.kind)
+    g.ents[id].hp = std.num.max(e.hp + hp - e.maxhp, 1)
     g.ents[id].maxhp = hp
 }
 

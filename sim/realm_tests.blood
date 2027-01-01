@@ -1500,20 +1500,20 @@ test "both towns have stone nearby on every land" (seed: u64) {
 }
 
 test "a gentler rival raids later, less often and with fewer, and keeps the rest at home" {
-    for level in 0..2u32 {
+    for level in 0..HARD {
         let soft = temper(level)
         let hard = temper(level + 1)
-        assert soft.first > hard.first && soft.gap > hard.gap && soft.most < hard.most
+        assert soft.first > hard.first && soft.gap > hard.gap && soft.most < hard.most && soft.second > hard.second && soft.third > hard.third && soft.fourth >= hard.fourth && soft.engines <= hard.engines
     }
     let g = Game.new(8, false)
-    assert g.set_level(3) == 5 && g.set_level(1) == 0
-    assert g.ais[FRENCH].next_wave == temper(1).first
+    assert g.set_level(5) == 5 && g.set_level(2) == 0
+    assert g.ais[FRENCH].next_wave == temper(2).first
     let hx = g.ais[1].hx
     let hy = g.ais[1].hy
     let _ = g.place(HOUSE, BRITISH, 20, N - 24)
     let (tx, ty) = g.find_site(FRENCH, TOWN, tile(hx), tile(hy), 0, 9, 0)
     let _ = g.place(TOWN, FRENCH, tx, ty)
-    g.tick = temper(1).first
+    g.tick = temper(2).first
     for i in 0..12i32 {
         let (x, y) = g.nearest_free(tile(hx) - 5, tile(hy) + i)
         let _ = g.spawn(AXEMAN, FRENCH, x.to_f32() + 0.5, y.to_f32() + 0.5)
@@ -1778,4 +1778,84 @@ test "a trebuchet throws further than a castle shoots, and villagers mend it" {
     assert g.command(1, 0, 0, treb.to_i32(), [v.to_u32()]) == 0
     for _i in 0..400 { g.step() }
     assert g.ents[treb].hp == g.ents[treb].maxhp && g.players[0].wood < 500
+}
+
+test "the Fourth Age follows the Third, and opens one thing to work out in each building" {
+    let g = field()
+    let town = g.place(TOWN, BRITISH, 20, 20)
+    let hall = g.place(BARRACKS, BRITISH, 30, 20)
+    let yard = g.place(STABLE, BRITISH, 36, 20)
+    g.players[0].food = 9000
+    g.players[0].wood = 9000
+    g.players[0].gold = 9000
+    g.players[0].stone = 9000
+    g.players[0].feudal = true
+    assert g.enqueue(town, FOURTH_AGE) == 6
+    g.players[0].third = true
+    assert g.enqueue(hall, CHAMPIONS) == 6 && g.enqueue(town, MASONRY) == 6
+    let gold = g.players[0].gold
+    assert g.enqueue(town, FOURTH_AGE) == 0 && g.players[0].gold == gold - 400
+    for _i in 0..stats(FOURTH_AGE).time + 5 { g.step() }
+    assert g.players[0].fourth && !g.players[1].fourth && g.enqueue(town, FOURTH_AGE) == 9
+    // Each in its own building, and there beside one another.
+    assert g.enqueue(town, CHAMPIONS) == 5 && g.enqueue(hall, MASONRY) == 5 && g.enqueue(hall, BARDING) == 5
+    let man = g.spawn(SWORDSMAN, BRITISH, 40.5, 40.5)
+    let foe = g.spawn(SWORDSMAN, FRENCH, 60.5, 60.5)
+    let rider = g.spawn(HORSEMAN, BRITISH, 44.5, 40.5)
+    g.ents[man].hp -= 10
+    assert g.enqueue(hall, CHAMPIONS) == 0 && g.enqueue(yard, BARDING) == 0 && g.enqueue(town, MASONRY) == 0
+    for _i in 0..stats(CHAMPIONS).time + 5 { g.step() }
+    let full = stats(SWORDSMAN).hp * 5 / 4
+    assert g.ents[man].maxhp == full && g.ents[man].hp == full - 10
+    assert g.ents[foe].maxhp == stats(SWORDSMAN).hp && g.ents[rider].maxhp == stats(HORSEMAN).hp * 5 / 4
+    assert g.ents[g.spawn(KNIGHT, BRITISH, 42.5, 44.5)].maxhp == stats(KNIGHT).hp * 5 / 4
+    // Whoever changes sides is as strong as his new side makes him.
+    g.convert(man, FRENCH)
+    assert g.ents[man].maxhp == stats(SWORDSMAN).hp
+    // And good masons spare the walls a quarter.
+    let hp = g.ents[hall].hp
+    g.hurt(hall, 40, foe)
+    assert g.ents[hall].hp == hp - 30
+    g.hurt(hall, 1, foe)
+    assert g.ents[hall].hp == hp - 31
+}
+
+test "drilled archers shoot more often, engineers hit harder and fervent monks are quicker" {
+    let shots: [i32; 2] = [0, 0]
+    for learnt in 0..2u64 {
+        let g = field()
+        let _ = g.place(HOUSE, BRITISH, 4, 66)
+        g.players[0].techs[tech_slot(MARKSMEN)] = learnt == 1
+        g.players[0].techs[tech_slot(ENGINEERS)] = learnt == 1
+        let mark = g.place(CASTLE, FRENCH, 40, 40)
+        g.ents[mark].hp = 100000
+        let bow = g.spawn(ARCHER, BRITISH, 42.0, 46.5)
+        g.order_attack(bow, mark)
+        g.ents[mark].cd = 100000
+        let was = 0
+        for _i in 0..2000 {
+            g.step()
+            if g.ents[bow].cd > was { shots[learnt] += 1 }
+            was = g.ents[bow].cd
+        }
+        let ram = g.spawn(RAM, BRITISH, 42.0, 50.0)
+        assert g.blow_of(ram, mark) == blow(RAM, CASTLE, BRITISH, 0, 0) * (if learnt == 1 { 5 } else { 4 }) / 4
+    }
+    assert shots[1] * 100 > shots[0] * 115 && shots[1] * 100 < shots[0] * 135
+    let took: [i32; 2] = [0, 0]
+    for learnt in 0..2u64 {
+        let (g, _) = workshop(5)
+        g.players[0].techs[tech_slot(FERVOUR)] = learnt == 1
+        let monk = g.spawn(MONK, BRITISH, 40.0, 40.0)
+        let man = g.spawn(VILLAGER, FRENCH, 42.0, 40.0)
+        for _i in 0..PREACH + 20 {
+            if g.ents[man].owner == FRENCH {
+                g.step()
+                took[learnt] += 1
+            }
+        }
+        assert g.ents[man].owner == BRITISH
+        assert (g.ents[monk].rest > REST * 2 / 3) == (learnt == 0)
+    }
+    assert took[1] < took[0] * 3 / 4
 }
