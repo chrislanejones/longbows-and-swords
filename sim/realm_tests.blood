@@ -1633,6 +1633,22 @@ fn closest(g: Game) -> f32 {
     best
 }
 
+test "rams breaking one building work side by side, not inside each other" {
+    let (g, _) = meadow()
+    let b = g.place(BARRACKS, FRENCH, 44, 40)
+    let rams: Vec<u64> = []
+    for k in 0..4i32 { rams.push(g.spawn(RAM, BRITISH, 36.0 - k.to_f32() * 0.3, 44.0 + k.to_f32() * 0.4)) }
+    for id in rams { g.order_attack(id, b) }
+    for _i in 0..500 {
+        g.step()
+        g.ents[b].hp = 900
+    }
+    for i in 0..4u64 {
+        assert g.gap(g.ents[rams[i]].x, g.ents[rams[i]].y, b) < SIEGE_SIDE + 0.1
+        for j in i + 1..4 { assert dist(g.ents[rams[i]].x, g.ents[rams[i]].y, g.ents[rams[j]].x, g.ents[rams[j]].y) > 0.95 }
+    }
+}
+
 test "a dozen villagers sent to one tree stand round it, not on top of each other, and those without room take the next" {
     let g = field()
     let t = g.place(TREE, GAIA, 30, 30)
@@ -1687,4 +1703,79 @@ test "a crowd that leaves a building does not come out of the door as one" {
     assert g.ents[town].held == 10
     g.empty_out(town, false)
     assert closest(g) > 0.6
+}
+
+test "the siege workshop waits for the Second Age and the trebuchet for the Third" {
+    let g = field()
+    let v = g.spawn(VILLAGER, BRITISH, 16.5, N.to_f32() - 15.5)
+    let who: Vec<u32> = [v.to_u32()]
+    g.players[0].wood = 5000
+    assert g.command(4, WORKSHOP.to_i32(), 20, N - 30, who) == 6
+    g.players[0].feudal = true
+    assert g.command(4, WORKSHOP.to_i32(), 20, N - 30, who) == 0
+    let _ = g.place(TOWN, BRITISH, 20, 20)
+    for side in 0..2u32 {
+        let shop = g.place(WORKSHOP, side, 30, 20 + side.to_i32() * 20)
+        g.players[side].wood = 5000
+        g.players[side].gold = 5000
+        g.players[side].feudal = false
+        assert g.enqueue(shop, RAM) == 6 && g.enqueue(shop, SWORDSMAN) == 5
+        g.players[side].feudal = true
+        assert g.enqueue(shop, RAM) == 0 && g.enqueue(shop, CATAPULT) == 0 && g.enqueue(shop, TREBUCHET) == 6
+        g.players[side].third = true
+        assert g.enqueue(shop, TREBUCHET) == 0
+    }
+    for _i in 0..stats(RAM).time + 30 { g.step() }
+    assert g.count(BRITISH, RAM, true) == 1
+}
+
+test "a ram breaks buildings, shrugs off arrows, and dies to swords" {
+    let g = field()
+    let _ = g.place(HOUSE, BRITISH, 4, 66)
+    let tower = g.place(TOWER, FRENCH, 40, 40)
+    let ram = g.spawn(RAM, BRITISH, 41.0, 47.0)
+    g.order_attack(ram, tower)
+    for _i in 0..1800 { if g.alive(tower) { g.step() } }
+    assert !g.alive(tower) && g.ents[ram].hp > g.ents[ram].maxhp / 2
+    // It has no quarrel with people, and does not turn on those who strike it.
+    let foe = g.spawn(SWORDSMAN, FRENCH, g.ents[ram].x + 1.0, g.ents[ram].y)
+    assert !can_hit(RAM, SWORDSMAN) && !can_hit(TREBUCHET, VILLAGER) && !can_hit(CATAPULT, BALLOON)
+    g.order_attack(foe, ram)
+    for _i in 0..900 { if g.alive(ram) { g.step() } }
+    assert !g.alive(ram) && g.ents[foe].hp == g.ents[foe].maxhp
+    assert damage(ARCHER, RAM, BRITISH) == 1 && !can_convert(RAM) && !can_climb(RAM) && !may_enter(RAM, CASTLE)
+}
+
+test "a catapult's stone hurts every enemy where it lands and no friend, but not those right under it" {
+    let g = field()
+    let cat = g.spawn(CATAPULT, BRITISH, 30.5, 30.5)
+    let a = g.spawn(AXEMAN, FRENCH, 36.0, 30.5)
+    let b = g.spawn(AXEMAN, FRENCH, 36.0, 31.3)
+    let pal = g.spawn(VILLAGER, BRITISH, 36.7, 30.9)
+    let far = g.spawn(VILLAGER, FRENCH, 36.0, 34.5)
+    let s = Shot { sx: 30.5, sy: 30.5, tx: 36.0, ty: 30.9, tgt: a, src: cat, dmg: 1, dur: 1, rock: true, engine: CATAPULT }
+    g.shots.push(s)
+    g.fly_shots()
+    assert g.ents[a].hp < g.ents[a].maxhp && g.ents[b].hp < g.ents[b].maxhp
+    assert g.ents[pal].hp == g.ents[pal].maxhp && g.ents[far].hp == g.ents[far].maxhp
+    assert g.acquire(cat, 9.0) == a || g.acquire(cat, 9.0) == b
+    g.ents[a].x = 31.5
+    assert g.acquire(cat, 9.0) != a
+}
+
+test "a trebuchet throws further than a castle shoots, and villagers mend it" {
+    let g = field()
+    g.players[0].wood = 500
+    let _ = g.place(HOUSE, BRITISH, 4, 66)
+    let keep = g.place(CASTLE, FRENCH, 40, 40)
+    let treb = g.spawn(TREBUCHET, BRITISH, 42.0, 60.0)
+    g.order_attack(treb, keep)
+    for _i in 0..1600 { g.step() }
+    assert g.ents[keep].hp < g.ents[keep].maxhp - 200 && g.ents[treb].hp == g.ents[treb].maxhp
+    g.reset_order(treb, IDLE)
+    g.ents[treb].hp = 20
+    let v = g.spawn(VILLAGER, BRITISH, g.ents[treb].x, g.ents[treb].y + 3.0)
+    assert g.command(1, 0, 0, treb.to_i32(), [v.to_u32()]) == 0
+    for _i in 0..400 { g.step() }
+    assert g.ents[treb].hp == g.ents[treb].maxhp && g.players[0].wood < 500
 }

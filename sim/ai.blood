@@ -126,7 +126,8 @@ pub fn Game.think(mut g: Game, o: u32) {
     let feudal = g.players[o].feudal
     let vills = g.count(o, VILLAGER, false)
     let riders = g.count(o, RIDER, false) + g.count(o, HORSE_ARCHER, false) + g.count(o, HORSEMAN, false)
-    let army = riders + g.count(o, KNIGHT, false) + g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false)
+    let engines = g.count(o, RAM, false) + g.count(o, CATAPULT, false) + g.count(o, TREBUCHET, false)
+    let army = riders + engines + g.count(o, KNIGHT, false) + g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false)
     let barracks = g.count(o, BARRACKS, true)
     let town = g.first(o, TOWN)
     let ageing = town != 0 && g.ents[town].era > 0 && is_age(g.ents[town].study)
@@ -253,6 +254,13 @@ pub fn Game.think(mut g: Game, o: u32) {
         }
     }
 
+    // A few machines to go with the army, and for a gentler rival a single ram.
+    let shop = g.first(o, WORKSHOP)
+    if shop != 0 && !saving && !thrift && !enough && g.queues[shop].len() == 0 && engines < (if keen { std.num.min(army / 6, 4) } else { 1 }) {
+        let kind = if !keen || g.count(o, RAM, false) == 0 { RAM } else if third && g.count(o, TREBUCHET, false) == 0 { TREBUCHET } else { CATAPULT }
+        let _ = g.enqueue(shop, kind)
+    }
+
     // Buildings, most urgent first, one per second.
     let p = g.players[o]
     let houses_coming: i32 = 0
@@ -306,6 +314,10 @@ pub fn Game.think(mut g: Game, o: u32) {
         // A blacksmith once the army is on its way. The gentlest rival does without.
         if !done && feudal && vills >= 20 && army >= 5 && p.wood > 220 && (!easy || mood.vills > 15) && g.count(o, SMITHY, false) == 0 && g.count(o, STABLE, false) > 0 {
             done = g.ai_muster(o, SMITHY, 14)
+        }
+        // Machines against the enemy's walls. The gentlest rival does without these too.
+        if !done && feudal && vills >= 20 && army >= 6 && p.wood > 270 && (!easy || mood.vills > 15) && g.count(o, WORKSHOP, false) == 0 && g.count(o, SMITHY, false) > 0 {
+            done = g.ai_muster(o, WORKSHOP, 14)
         }
         // A watchtower on the side the enemy comes from, then more as the stone comes in.
         if !done && feudal && vills >= 22 && p.wood > 150 && p.stone >= stats(TOWER).stone && g.count(o, STABLE, false) > 0 && g.count(o, TOWER, false) < AI_TOWERS {
@@ -469,6 +481,8 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
             if e.amove || e.st != MOVE { g.order_move(u, mx + ox, my + oy) }
             continue
         }
+        // Rams and trebuchets are no use against raiders.
+        if !launch && under_attack && home < 30.0 && !can_hit(e.kind, AXEMAN) && is_siege(e.kind) { continue }
         if launch && sent < party {
             sent += 1
             g.order_attack_move(u, g.ents[front].x + ox, g.ents[front].y + oy)

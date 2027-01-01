@@ -53,12 +53,12 @@ fn Game.craft(g: Game, owner: u32, line: u32) -> i32 { (if g.knows(owner, line) 
 
 /// What the blacksmith has added to a weapon.
 pub fn Game.edge(g: Game, owner: u32, kind: u32) -> i32 {
-    if is_bow(kind) || kind == TOWN || kind == TOWER || kind == CASTLE { g.craft(owner, ARROWS) } else if is_army(kind) { g.craft(owner, BLADES) } else { 0 }
+    if is_bow(kind) || kind == TOWN || kind == TOWER || kind == CASTLE { g.craft(owner, ARROWS) } else if is_army(kind) && !is_siege(kind) { g.craft(owner, BLADES) } else { 0 }
 }
 
 /// What he has added to a soldier's armour, against arrows and stones or against blades.
 pub fn Game.guard(g: Game, owner: u32, kind: u32, far: bool) -> i32 {
-    if is_army(kind) { g.craft(owner, if far { SHIELDS } else { MAIL }) } else { 0 }
+    if is_army(kind) && !is_siege(kind) { g.craft(owner, if far { SHIELDS } else { MAIL }) } else { 0 }
 }
 
 /// Damage of one blow or shot between two on the field.
@@ -218,9 +218,9 @@ fn Game.separate(mut g: Game) {
         for i in 0..n {
             for j in i + 1..n {
                 let dx = xs[j] - xs[i]
-                if dx > 0.8 || dx < -0.8 { continue }
+                if dx > 1.16 || dx < -1.16 { continue }
                 let dy = ys[j] - ys[i]
-                if dy > 0.8 || dy < -0.8 { continue }
+                if dy > 1.16 || dy < -1.16 { continue }
                 let ea = g.ents[who[i]]
                 let eb = g.ents[who[j]]
                 if ea.up != eb.up { continue }
@@ -268,7 +268,7 @@ fn Game.beside_friend(g: Game, id: u64, o: u64) -> bool {
 }
 
 /// How much room someone takes up to each side.
-fn elbow(k: u32) -> f32 { if is_mounted(k) { 0.38 } else { 0.34 } }
+fn elbow(k: u32) -> f32 { if is_siege(k) { 0.58 } else if is_mounted(k) { 0.38 } else { 0.34 } }
 
 fn compass(n: u64) -> (f32, f32) {
     match n % 8 {
@@ -290,7 +290,7 @@ fn Game.aside(g: Game, id: u64, x: f32, y: f32, dx: f32, dy: f32) -> (f32, f32) 
     let ny = y + dy
     if !e.moving && e.st >= ATTACK && e.tgt != 0 && g.alive(e.tgt) && g.paths[id].len() == 0 {
         let o = g.ents[e.tgt]
-        let far: f32 = if o.kind == FARM { 0.0 } else { 0.78 }
+        let far: f32 = if o.kind == FARM { 0.0 } else if is_siege(o.kind) || e.kind == RAM { SIEGE_SIDE - 0.05 } else { 0.78 }
         if g.gap(x, y, e.tgt) <= far + 0.03 {
             let cx = if o.size == 0 { o.x } else { clampf(nx, o.tx.to_f32() + 0.05, (o.tx + o.size).to_f32() - 0.05) }
             let cy = if o.size == 0 { o.y } else { clampf(ny, o.ty.to_f32() + 0.05, (o.ty + o.size).to_f32() - 0.05) }
@@ -877,7 +877,7 @@ pub fn Game.acquire(g: Game, id: u64, r: f32) -> u64 {
         if scouting && !is_army(o.kind) && o.kind != BALLOON { continue }
         if !g.touches(id, t) { continue }
         let d = g.gap(e.x, e.y, t)
-        if d > r { continue }
+        if d > r || (e.kind == CATAPULT && o.size == 0 && d < TOO_NEAR) { continue }
         let score = d
         if o.kind == VILLAGER || o.kind == BALLOON { score += 3.0 }
         if is_building(o.kind) { score += 20.0 }
@@ -943,7 +943,7 @@ fn Game.hurt(mut g: Game, id: u64, dmg: i32, src: u64) {
         return
     }
     // Soldiers with nothing better to do hit back.
-    if is_army(e.kind) && e.st == IDLE && g.alive(src) && is_unit(g.ents[src].kind) { g.order_attack(id, src) }
+    if is_army(e.kind) && e.st == IDLE && g.alive(src) && is_unit(g.ents[src].kind) && g.touches(id, src) && !(e.kind == CATAPULT && g.gap(e.x, e.y, src) < TOO_NEAR) { g.order_attack(id, src) }
     // Villagers defend themselves against anyone within arm's reach, then go back to work.
     let busy = e.st == GATHER || e.st == RETURN
     if e.kind == VILLAGER && (busy || e.st == IDLE) && g.alive(src) && is_unit(g.ents[src].kind) && can_hit(e.kind, g.ents[src].kind) && g.gap(e.x, e.y, src) < 1.6 {
@@ -1014,7 +1014,13 @@ fn Game.strike(mut g: Game, id: u64, t: u64) {
     let o = g.ents[t]
     let dmg = g.blow_of(id, t) + (if e.fork && e.kind == VILLAGER { FORK_HIT } else { 0 })
     if o.up { dmg = std.num.max(dmg - WALL_COVER, 1) }
-    if stats(e.kind).range > 0.0 {
+    if is_siege(e.kind) && e.kind != RAM {
+        // A heavy stone, thrown high: slow enough to run from.
+        let d = dist(e.x, e.y, o.x, o.y)
+        let dur = 10 + (d * 3.0).to_i32()
+        g.shots.push(Shot { sx: e.x, sy: e.y, tx: o.x, ty: o.y, tgt: t, src: id, dmg, dur, rock: true, engine: e.kind })
+        g.emit(EV_ARROW, dur + STONE + BOULDER, e.x, e.y)
+    } else if stats(e.kind).range > 0.0 {
         let d = dist(e.x, e.y, o.x, o.y)
         let dur = std.num.max((d * 1.7).to_i32(), 3)
         let rock = e.kind == SLINGER || ((e.kind == TOWN || e.kind == TOWER) && !g.players[e.owner].feudal)
@@ -1058,8 +1064,15 @@ fn Game.fight(mut g: Game, id: u64) {
     }
     let o = g.ents[e.tgt]
     let r = g.reach_from(id)
-    let need: f32 = if r > 0.0 { r } else if e.fork && e.kind == VILLAGER { FORK_REACH } else if o.size > 0 { 0.85 } else { 0.8 }
+    let need: f32 = if r > 0.0 { r } else if e.fork && e.kind == VILLAGER { FORK_REACH } else if o.size > 0 { if e.kind == RAM { SIEGE_SIDE } else { 0.85 } } else if is_siege(o.kind) { SIEGE_SIDE } else { 0.8 }
     let d = g.gap(e.x, e.y, e.tgt)
+    if e.kind == CATAPULT && o.size == 0 && d < TOO_NEAR {
+        // Right under the arm: throw at somebody else, or wait.
+        g.ents[id].tgt = g.acquire(id, stats(e.kind).los)
+        g.paths[id].clear()
+        if g.ents[id].tgt == 0 && !e.amove { g.reset_order(id, IDLE) }
+        return
+    }
     if d <= need && (r > 0.0 || e.up == o.up) {
         g.paths[id].clear()
         g.ents[id].fails = 0
@@ -1142,7 +1155,7 @@ fn Game.lend_aid(mut g: Game, id: u64) {
     let bd = stats(MONK).los
     for t in g.live {
         let o = g.ents[t]
-        if t == id || o.owner != e.owner || !o.alive || o.hold != 0 || !is_unit(o.kind) || o.kind == BALLOON { continue }
+        if t == id || o.owner != e.owner || !o.alive || o.hold != 0 || !is_unit(o.kind) || o.kind == BALLOON || is_siege(o.kind) { continue }
         let left = o.hp.to_f32() / o.maxhp.to_f32()
         let d = dist(e.x, e.y, o.x, o.y)
         if left < worst && d <= HEAL_REACH {
@@ -1271,12 +1284,29 @@ fn Game.convert(mut g: Game, t: u64, o: u32) {
     g.emit(EV_CONVERT, (g.ents[t].kind * 4 + o).to_i32(), g.ents[t].x, g.ents[t].y)
 }
 
+/// A siege stone comes down where it was aimed: on the building, and on every enemy round about.
+fn Game.crash(mut g: Game, s: Shot) {
+    let o = g.ents[s.src].owner
+    let wall = g.alive(s.tgt) && g.ents[s.tgt].size > 0
+    g.emit(EV_LAND, STONE + BOULDER + (if wall { ON_WALL } else { 0 }), s.tx, s.ty)
+    if wall { g.hurt(s.tgt, s.dmg, s.src) }
+    for t in g.live.clone() {
+        let e = g.ents[t]
+        if !e.alive || e.owner == o || e.size > 0 || e.hold != 0 || e.kind == BALLOON || dist(e.x, e.y, s.tx, s.ty) > stats(s.engine).burst { continue }
+        g.hurt(t, blow(CATAPULT, e.kind, o, 0, g.guard(e.owner, e.kind, true)), s.src)
+    }
+}
+
 fn Game.fly_shots(mut g: Game) {
     let keep: Vec<Shot> = []
     let n = g.shots.len()
     for k in 0..n {
         let s = g.shots[k]
         s.t += 1
+        if s.engine != 0 {
+            if s.t >= s.dur { g.crash(s) } else { keep.push(s) }
+            continue
+        }
         if g.alive(s.tgt) && g.ents[s.tgt].size == 0 && g.ents[s.tgt].hold == 0 {
             s.tx = g.ents[s.tgt].x
             s.ty = g.ents[s.tgt].y
@@ -1675,7 +1705,7 @@ fn Game.construct(mut g: Game, id: u64) {
         let _ = g.walk(id)
         return
     }
-    if g.gap(e.x, e.y, e.tgt) > 0.85 {
+    if g.gap(e.x, e.y, e.tgt) > (if is_siege(o.kind) { SIEGE_SIDE } else { 0.85 }) {
         if g.paths[id].len() == 0 {
             g.ents[id].fails += 1
             if g.ents[id].fails > 4 {
@@ -2101,12 +2131,13 @@ pub fn Game.plan_at(g: Game, x: i32, y: i32) -> i32 {
 /// 13 busy with an age or a tech, 14 needs the first step before the second.
 pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     let e = g.ents[b]
-    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || (is_tech(kind) && !is_craft(kind)) || kind == THIRD_AGE || kind == BALLOON)) || (e.kind == SMITHY && is_craft(kind)) || (e.kind == MONASTERY && kind == MONK) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind))
+    let fits = (e.kind == TOWN && (kind == VILLAGER || kind == AGE_UP || (is_tech(kind) && !is_craft(kind)) || kind == THIRD_AGE || kind == BALLOON)) || (e.kind == SMITHY && is_craft(kind)) || (e.kind == MONASTERY && kind == MONK) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind)) || (e.kind == WORKSHOP && is_siege(kind))
     if !e.alive || !e.built || !fits { return 5 }
     // Each age trains its own soldiers.
-    if kind == SWORDSMAN || kind == ARCHER || kind == KNIGHT || kind == HORSE_ARCHER || kind == HORSEMAN {
+    if kind == SWORDSMAN || kind == ARCHER || kind == KNIGHT || kind == HORSE_ARCHER || kind == HORSEMAN || is_siege(kind) {
         if !g.players[e.owner].feudal { return 6 }
     }
+    if kind == TREBUCHET && !g.players[e.owner].third { return 6 }
     if (kind == AXEMAN || kind == SLINGER || kind == RIDER) && g.players[e.owner].feudal { return 9 }
     let study = is_age(kind) || is_tech(kind)
     if (kind == THIRD_AGE || is_craft(kind)) && !g.players[e.owner].feudal { return 6 }
