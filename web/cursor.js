@@ -12,6 +12,7 @@ const Cursor = (() => {
     chop: g => { line(g, [[5, 24], [18, 4]], OAK, 3); shape(g, 'M12 5L17 1.5C21 2 25 6 25.5 11C22 14 18.5 13.5 16 11Z', IRON); },
     mine: g => { line(g, [[5, 24], [16, 7]], OAK, 3); shape(g, 'M4 6C11 0 21 2 25 14C20 8.5 13 6 4 6Z', IRON); dot(g, 21, 21, 3.2, GOLD); },
     hunt: g => { line(g, [[8, 2], [8, 24]], '#efe6cf', .8); g.beginPath(); g.moveTo(8, 2); g.bezierCurveTo(24, 5, 24, 21, 8, 24); g.lineWidth = 5.4; g.strokeStyle = INK; g.stroke(); g.lineWidth = 2.8; g.strokeStyle = OAK; g.stroke(); line(g, [[1, 13], [20, 13]], '#d9b98a', 1.6); shape(g, 'M25.5 13L18.5 9.5V16.5Z', IRON); },
+    fish: g => { shape(g, 'M2 13C7 5 15 5 19 11L25 6V20L19 15C15 21 7 21 2 13Z', '#b9ccd3'); line(g, [[13, 9], [14.5, 13], [13, 17]], '#7f97a1', .8); dot(g, 7, 12, 1, '#22140a'); },
     pick: g => { for (const [x, y] of [[8, 9], [15, 7], [12, 13]]) dot(g, x, y, 3.9, '#c2314f'); shape(g, 'M2 14H24L21 25H5Z', '#b98645'); line(g, [[4.5, 19], [21.5, 19]], '#e2b878', .8); },
     farm: g => { for (const a of [-5, 0, 5]) { line(g, [[13, 25], [13 + a, 9]], '#c99a35', 1.6); shape(g, `M${13 + a * 1.25} 1L${16.4 + a * 1.25} 6L${13 + a} 12L${9.8 + a} 6Z`, '#f0cb58'); } },
     build: g => { line(g, [[6, 24], [15, 9]], OAK, 3.4); shape(g, 'M7 2.5L22 9.5L19.5 15L4.5 8Z', IRON); },

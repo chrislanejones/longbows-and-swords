@@ -1911,3 +1911,228 @@ test "the rival marches on a Wonder and can raise one itself" {
     for m in men { if g.ents[m].amove && dist(g.ents[m].gx, g.ents[m].gy, g.ents[w].x, g.ents[w].y) < 6.0 { bound += 1 } }
     assert bound == 6
 }
+
+test "two villagers share a farm, and a third looks for another" {
+    let g = field()
+    let farm = g.place(FARM, BRITISH, 20, 20)
+    let crew: Vec<u64> = []
+    for k in 0..3 { crew.push(g.spawn(VILLAGER, BRITISH, 19.5 + k.to_f32(), 24.5)) }
+    for v in crew { g.order_gather(v, farm) }
+    assert g.farmers(farm, 0) == 2
+    assert g.ents[crew[0]].work == farm && g.ents[crew[1]].work == farm && g.ents[crew[2]].work != farm
+    for _i in 0..200 { g.step() }
+    assert g.ents[crew[0]].carry > 2 && g.ents[crew[1]].carry > 2
+    assert dist(g.ents[crew[0]].x, g.ents[crew[0]].y, g.ents[crew[1]].x, g.ents[crew[1]].y) > 0.6
+    // One is called away: there is room again.
+    g.order_move(crew[0], 30.0, 30.0)
+    assert g.farmers(farm, 0) == 1 && g.find_farm(BRITISH, 21.0, 21.0, 9.0) == farm
+    g.order_gather(crew[2], farm)
+    assert g.farmers(farm, 0) == 2
+}
+
+test "islands: two homes with all they need, small islands with gold, and every shore open to the sea" {
+    for seed in [3u32, 11, 29, 41, 57, 73, 90, 101] {
+        let g = Game.new_on(seed, false, BRITISH, ISLANDS)
+        assert g.land_at(HOME, N - HOME) == 1 && g.land_at(N - HOME, HOME) == 2
+        let small: i32 = 0
+        let gold: [i32; 9] = [0, 0, 0, 0, 0, 0, 0, 0, 0]
+        let have: [i32; 4] = [0, 0, 0, 0]
+        let fish: i32 = 0
+        for id in g.res {
+            let e = g.ents[id]
+            let i = g.land_at(e.tx, e.ty)
+            if e.kind == FISH { fish += 1 } else { assert i != 0 }
+            if e.kind == GOLD { gold[i.to_u64()] += 1 }
+            if i == 1 {
+                if e.kind == TREE { have[0] += 1 }
+                if e.kind == BERRIES { have[1] += 1 }
+                if e.kind == GOLD { have[2] += 1 }
+                if e.kind == QUARRY { have[3] += 1 }
+            }
+        }
+        for i in 3..9u64 { if gold[i] >= 4 { small += 1 } }
+        assert gold[1] == gold[2] && gold[1] >= 9
+        assert have[0] >= 60 && have[1] >= 8 && have[3] >= 7
+        assert small >= 3 && fish >= 20
+        let (p, left, _) = g.search(1, 1, N - 2, N - 2, N - 2, N - 2, Walker { sea: true })
+        assert left == 0 && p.len() > 0
+    }
+}
+
+/// The first place a dock fits near the British town, with a town and a dock already there.
+fn harbour(mut g: Game) -> u64 {
+    settle(mut g)
+    let bd: f32 = 999.0
+    let bx: i32 = 0
+    let by: i32 = 0
+    for y in 0..N {
+        for x in 0..N {
+            let d = dist(x.to_f32(), y.to_f32(), HOME.to_f32() + 6.0, (N - HOME).to_f32() - 6.0)
+            if d < bd && g.fits(DOCK, x, y, FRENCH, false) {
+                bd = d
+                bx = x
+                by = y
+            }
+        }
+    }
+    assert bd < 999.0
+    g.place(DOCK, BRITISH, bx, by)
+}
+
+fn pass(mut g: Game, n: i32) { for _i in 0..n { g.step() } }
+
+/// The nearest shore tile of the first small island.
+fn islet(g: Game) -> (i32, i32) {
+    for y in 0..N { for x in 0..N { if g.land_at(x, y) == 3 && g.free(x, y) && g.coast[at(x, y)] == 2 { return (x, y) } } }
+    (0, 0)
+}
+
+test "a dock goes on the shore, and nowhere else, and the water is back when it falls" {
+    let g = Game.new_on(5, false, BRITISH, ISLANDS)
+    assert !g.fits(DOCK, HOME, N - HOME, FRENCH, false)
+    assert !g.fits(DOCK, 0, 0, FRENCH, false) && !g.fits(HOUSE, 1, 1, FRENCH, false)
+    let d = harbour(mut g)
+    let e = g.ents[d]
+    assert g.isle_of(d) == 1 && !g.floats(e.tx, e.ty)
+    g.kill(d)
+    assert g.floats(e.tx, e.ty) && !g.free(e.tx, e.ty)
+    // No docks on the river maps.
+    let r = Game.new_on(5, false, BRITISH, GREAT_RIVER)
+    for y in 0..N { for x in 0..N { assert !r.fits(DOCK, x, y, FRENCH, false) } }
+}
+
+test "a dock builds ships, and a new fishing ship brings its catch home by itself" {
+    let g = Game.new_on(7, false, BRITISH, ISLANDS)
+    let d = harbour(mut g)
+    g.players[0].wood = 900
+    g.players[0].gold = 900
+    assert g.command(5, GALLEY.to_i32(), 0, 0, [d.to_u32()]) == 6
+    assert g.command(5, FISHER.to_i32(), 0, 0, [d.to_u32()]) == 0
+    let food = g.players[0].food
+    pass(mut g, 1500)
+    let n: i32 = 0
+    for id in g.live { if g.ents[id].kind == FISHER { n += 1
+        assert g.floats(tile(g.ents[id].x), tile(g.ents[id].y)) } }
+    assert n == 1 && g.players[0].food >= food + 20
+}
+
+test "a transport takes people across and puts them ashore, and nobody walks over water" {
+    let g = Game.new_on(9, false, BRITISH, ISLANDS)
+    let d = harbour(mut g)
+    let (wx, wy) = g.nearest(g.ents[d].tx - 1, g.ents[d].ty - 1, true)
+    let ship = g.spawn(FERRY, BRITISH, wx.to_f32() + 0.5, wy.to_f32() + 0.5)
+    let crew: Vec<u32> = []
+    for id in g.live { if g.ents[id].kind == VILLAGER && g.ents[id].owner == BRITISH { crew.push(id.to_u32()) } }
+    let (x, y) = islet(g)
+    assert x != 0
+    // Straight there on foot: only as far as the beach.
+    let _ = g.command(1, x * 256 + 128, y * 256 + 128, 0, crew)
+    pass(mut g, 400)
+    for id in crew { assert g.land_at(tile(g.ents[id.to_u64()].x), tile(g.ents[id.to_u64()].y)) == 1 }
+    assert g.command(1, 0, 0, ship.to_i32(), crew) == 0
+    pass(mut g, 700)
+    assert g.ents[ship].held == 5
+    let _ = g.command(1, x * 256 + 128, y * 256 + 128, 0, [ship.to_u32()])
+    pass(mut g, 1100)
+    assert g.ents[ship].held == 0
+    for id in crew { assert g.ents[id.to_u64()].hold == 0 && g.land_at(tile(g.ents[id.to_u64()].x), tile(g.ents[id.to_u64()].y)) == 3 }
+    // They find the gold there, not the gold at home.
+    let t = g.find_resource(GOLD, x.to_f32(), y.to_f32(), 90.0, BRITISH)
+    assert t != 0 && g.land_at(g.ents[t].tx, g.ents[t].ty) == 3
+    // Back aboard, and down with the ship.
+    for id in crew { assert g.order_garrison(id.to_u64(), ship) == 0 }
+    g.meet(ship, crew[0].to_u64())
+    pass(mut g, 400)
+    assert g.ents[ship].held == 5
+    g.kill(ship)
+    for id in crew { assert !g.ents[id.to_u64()].alive }
+}
+
+test "a galley shoots at ships and at the shore, and swords cannot reach it" {
+    let g = Game.new_on(9, false, BRITISH, ISLANDS)
+    let d = harbour(mut g)
+    let (wx, wy) = g.nearest(g.ents[d].tx - 1, g.ents[d].ty - 1, true)
+    g.ais[1].on = false
+    // Before its first raid a gentle rival leaves fishing ships alone.
+    g.tick = 20000
+    // The town would shoot back.
+    g.kill(g.first(BRITISH, TOWN))
+    let ship = g.spawn(GALLEY, FRENCH, wx.to_f32() + 0.5, wy.to_f32() + 0.5)
+    let boat = g.spawn(FISHER, BRITISH, wx.to_f32() + 2.5, wy.to_f32() + 0.5)
+    let man = g.spawn(SWORDSMAN, BRITISH, HOME.to_f32(), (N - HOME).to_f32() - 3.0)
+    assert !can_hit(SWORDSMAN, GALLEY) && can_hit(ARCHER, GALLEY) && can_hit(GALLEY, SWORDSMAN) && !can_hit(FERRY, AXEMAN)
+    let was = g.ents[d].hp
+    for _i in 0..1200 { if g.alive(boat) || g.ents[d].hp == was { g.step() } }
+    assert !g.alive(boat)
+    assert g.ents[d].hp < was
+    assert g.alive(ship)
+    assert g.alive(man) && g.ents[man].st != ATTACK
+}
+
+test "a javelin thrower waits for the Second Age, costs no gold and beats an archer, but not a swordsman" {
+    let g = field()
+    let _ = g.place(HOUSE, BRITISH, 4, 66)
+    let _ = g.place(TOWN, BRITISH, 20, 20)
+    let yard = g.place(RANGE, BRITISH, 30, 20)
+    g.players[0].food = 500
+    g.players[0].wood = 500
+    g.players[0].gold = 0
+    assert g.enqueue(yard, JAVELIN) == 6
+    g.players[0].feudal = true
+    assert g.enqueue(yard, JAVELIN) == 0 && g.enqueue(yard, ARCHER) == 3
+    assert can_climb(JAVELIN) && may_enter(JAVELIN, TOWER) && can_hit(JAVELIN, BALLOON) && can_convert(JAVELIN) && is_army(JAVELIN)
+    assert damage(JAVELIN, ARCHER, BRITISH) > damage(ARCHER, JAVELIN, BRITISH) * 2 && damage(JAVELIN, SWORDSMAN, BRITISH) < 4
+    let a = g.spawn(JAVELIN, BRITISH, 40.5, 40.5)
+    let b = g.spawn(ARCHER, FRENCH, 46.5, 40.5)
+    g.order_attack(a, b)
+    for _i in 0..900 { if g.alive(a) && g.alive(b) { g.step() } }
+    assert g.alive(a) && !g.alive(b)
+}
+
+test "a lancer waits for the Third Age, and hits harder after a run" {
+    let g = field()
+    let _ = g.place(HOUSE, BRITISH, 4, 66)
+    let _ = g.place(TOWN, BRITISH, 20, 20)
+    let yard = g.place(STABLE, BRITISH, 30, 20)
+    g.players[0].food = 500
+    g.players[0].gold = 500
+    g.players[0].feudal = true
+    assert g.enqueue(yard, LANCER) == 6
+    g.players[0].third = true
+    assert g.enqueue(yard, LANCER) == 0
+    g.ais[1].on = false
+    let man = g.spawn(LANCER, BRITISH, 40.5, 50.5)
+    let foe = g.spawn(KNIGHT, FRENCH, 50.5, 50.5)
+    g.order_attack(man, foe)
+    for _i in 0..300 { if g.ents[foe].hp == g.ents[foe].maxhp { g.step() } }
+    let first = g.ents[foe].maxhp - g.ents[foe].hp
+    assert first == damage(LANCER, KNIGHT, BRITISH) + CHARGE
+    let was = g.ents[foe].hp
+    for _i in 0..60 { if g.ents[foe].hp == was { g.step() } }
+    assert was - g.ents[foe].hp == damage(LANCER, KNIGHT, BRITISH)
+}
+
+test "a cannon waits for the Fourth Age, breaks walls from afar and hurts a crowd, but not its own" {
+    let g = field()
+    let _ = g.place(HOUSE, BRITISH, 4, 66)
+    let _ = g.place(TOWN, BRITISH, 20, 20)
+    let shop = g.place(WORKSHOP, BRITISH, 30, 20)
+    g.players[0].wood = 500
+    g.players[0].gold = 500
+    g.players[0].feudal = true
+    g.players[0].third = true
+    assert g.enqueue(shop, CANNON) == 6
+    g.players[0].fourth = true
+    assert g.enqueue(shop, CANNON) == 0
+    let gun = g.spawn(CANNON, BRITISH, 40.5, 40.5)
+    let tower = g.place(TOWER, FRENCH, 50, 40)
+    g.order_attack(gun, tower)
+    for _i in 0..200 { g.step() }
+    assert g.ents[tower].hp < g.ents[tower].maxhp && g.ents[gun].hp == g.ents[gun].maxhp
+    assert can_hit(CANNON, AXEMAN) && !can_hit(CANNON, BALLOON) && !can_convert(CANNON) && is_siege(CANNON)
+    let a = g.spawn(AXEMAN, FRENCH, 46.0, 30.5)
+    let pal = g.spawn(AXEMAN, BRITISH, 46.3, 30.5)
+    g.shots.push(Shot { sx: 40.5, sy: 30.5, tx: 46.0, ty: 30.5, tgt: a, src: gun, dmg: 1, dur: 1, rock: true, engine: CANNON })
+    g.fly_shots()
+    assert g.ents[a].maxhp - g.ents[a].hp >= BALL && g.ents[pal].hp == g.ents[pal].maxhp
+}

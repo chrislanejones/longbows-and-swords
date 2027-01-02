@@ -44,10 +44,11 @@ const Ground = (() => {
 
     // ---- small plants and stones, standing wherever nothing is built ----
     const ford = (x, y) => { for (let b = Math.max(0, y - 2); b <= Math.min(N - 1, y + 2); b++) for (let a = Math.max(0, x - 2); a <= Math.min(N - 1, x + 2); a++) if (terrain[b * N + a] === 7) return true; return false; };
+    const open = terrain.reduce((n, t) => n + (t === 4), 0) > N * N * .2; // by the sea the banks are beaches, with few reeds
     const decor = []; const free = (x, y) => terrain[(y | 0) * N + (x | 0)], put = (kind, n, x, y) => decor.push({ x, y, X: (x - y) * 32, Y: (x + y) * 16 - high(x, y), s: Art.thing(kind + '.' + n) }), any = n => rnd() * n | 0;
     for (let i = 0; i < N * N * .55; i++) {
       const x = rnd() * N, y = rnd() * N, t = free(x, y), wild = ns(x * .4 + 11, y * .4), wood = trees[(y | 0) * N + (x | 0)];
-      if (t === 6 || t === 3 || t === 4 || t === 7) continue; if (t === 5) { if (wild > .42 && !ford(x | 0, y | 0)) for (let k = 0; k < 3; k++) put('reed', any(3), x + rnd() * .8, y + rnd() * .8); continue; }
+      if (t === 6 || t === 3 || t === 4 || t === 7) continue; if (t === 5) { if (open && rnd() > .07) continue; if (wild > .42 && !ford(x | 0, y | 0)) for (let k = 0; k < 3; k++) put('reed', any(3), x + rnd() * .8, y + rnd() * .8); continue; }
       if (wood) { if (rnd() < .5) put('fern', any(3), x, y); else put('tuft', any(2) * 2, x, y); } else if (t === 2 && rnd() < .5) put('flower', any(4), x, y); else if (wild > .5) put('tuft', t === 1 ? 1 + any(2) * 2 : any(2) * 2, x, y); else if (rnd() < .12) put('flower', any(4), x, y);
     }
     decor.sort((a, b) => a.Y - b.Y);
@@ -107,7 +108,8 @@ const Ground = (() => {
     }
     const VX = CW / GX, VY = CH / GY;
     function chunk(cx, cy, now) {
-      const key = cy * 100 + cx; let c = chunks.get(key); if (!c) { c = document.createElement('canvas'); c.width = CW * RES; c.height = CH * RES; c.g = c.getContext('2d', { willReadFrequently: true }); c.left = 8; c.g.fillStyle = '#6a7434'; c.g.fillRect(0, 0, c.width, c.height); chunks.set(key, c); for (let i = 0; i < 8; i++) jobs.push([cx, cy, i % 4 * VX / 4, (i >> 2) * VY / 2, VX / 4, VY / 2, c, 1]); }
+      const key = cy * 100 + cx; let c = chunks.get(key); if (!c) { c = document.createElement('canvas'); c.width = CW * RES; c.height = CH * RES; c.g = c.getContext('2d', { willReadFrequently: true }); c.left = 8; for (let i = 0; i < 8; i++) { const X = ((cx + (i % 4 + .5) / 4) * CW - N * 32) / 32, Y = (cy + ((i >> 2) + .5) / 2) * CH / 16; c.g.fillStyle = terrain[((Y - X) / 2 | 0) * N + ((X + Y) / 2 | 0)] === 4 ? '#55808a' : '#6a7434'; c.g.fillRect(i % 4 * c.width / 4, (i >> 2) * c.height / 2, c.width / 4, c.height / 2); } // until it is painted: the colour of the sea or of grass
+        chunks.set(key, c); for (let i = 0; i < 8; i++) jobs.push([cx, cy, i % 4 * VX / 4, (i >> 2) * VY / 2, VX / 4, VY / 2, c, 1]); }
       if (c.left) for (let i = jobs.length; i-- > 0 && performance.now() < now;) if (jobs[i][6] === c) run(jobs.splice(i, 1)[0]); return c;
     }
     function run([cx, cy, a, b, w, h, c, first]) { compose(c.g, cx, cy, a, b, w, h); if (first) c.left--; }

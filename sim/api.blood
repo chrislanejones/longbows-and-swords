@@ -3,10 +3,10 @@ namespace realm
 
 pub const ENT_STRIDE: u64 = 24
 
-/// A new match. `side` is who the player leads: 0 the British, 1 the French. `map` is 0 for Two Rivers, 1 for the Great River.
+/// A new match. `side` is who the player leads: 0 the British, 1 the French. `map` is 0 for Two Rivers, 1 for the Great River, 2 for Islands.
 @export("game_new")
 pub fn game_new(seed: u32, autoplay: u32, side: u32, map: u32) -> u64 {
-    std.hot.box_new<Game>(Game.new_on(seed, autoplay != 0, if side == FRENCH { FRENCH } else { BRITISH }, if map == GREAT_RIVER { GREAT_RIVER } else { TWO_RIVERS }))
+    std.hot.box_new<Game>(Game.new_on(seed, autoplay != 0, if side == FRENCH { FRENCH } else { BRITISH }, if map <= ISLANDS { map } else { TWO_RIVERS }))
 }
 
 @export("game_free")
@@ -94,7 +94,7 @@ fn write_ent(g: Game, id: u64, mut out: [i32], at0: u64) {
     let row: [i32; 24] = [
         id.to_i32(), e.kind.to_i32(), e.owner.to_i32(), (e.x * 256.0).to_i32(), (e.y * 256.0).to_i32(),
         e.hp, e.maxhp, e.st.to_i32(), (e.dx * 100.0).to_i32(), (e.dy * 100.0).to_i32(),
-        if e.size > 0 { if e.owner == g.me { e.held } else { 0 } } else { e.carry }, e.ckind.to_i32(), if e.size > 0 && (q > 0 || !e.built) { e.prog * 1000 / need } else { 0 },
+        if e.kind == FARM { g.farmers(id, 0) } else if e.size > 0 || e.kind == FERRY { if e.owner == g.me { e.held } else { 0 } } else { e.carry }, e.ckind.to_i32(), if e.size > 0 && (q > 0 || !e.built) { e.prog * 1000 / need } else { 0 },
         if e.built { 1 } else { 0 }, if e.kind == MONK { e.rest } else { e.amount }, e.size, q.to_i32(),
         if e.moving { 1 } else { 0 }, e.cd, if e.rally { 1 } else { 0 }, if e.fork { 1 } else { 0 },
         (e.lift * 100.0).to_i32(), if e.ladder { 1 } else { 0 },
@@ -155,7 +155,7 @@ pub fn game_resources(h: u64, mut out: [i32]) -> u32 {
 }
 
 /// Arrows and stones in flight as (sx, sy, tx, ty) * 256, age and duration in ticks, and flags:
-/// 1 a stone, 2 let go from a balloon, 4 aimed at one.
+/// 1 a stone, 2 let go from a balloon, 4 aimed at one, 8 from a siege machine, 16 from a cannon, 32 a javelin.
 @export("game_shots")
 pub fn game_shots(h: u64, mut out: [i32]) -> u32 {
     let .Some(g) = std.hot.try_box_take<Game>(h) else { return 0 }
@@ -168,7 +168,7 @@ pub fn game_shots(h: u64, mut out: [i32]) -> u32 {
         out[n * 7 + 3] = (s.ty * 256.0).to_i32()
         out[n * 7 + 4] = s.t
         out[n * 7 + 5] = s.dur
-        out[n * 7 + 6] = (if s.rock { 1 } else { 0 }) + (if g.ents[s.src].kind == BALLOON { 2 } else { 0 }) + (if g.ents[s.tgt].kind == BALLOON { 4 } else { 0 }) + (if s.engine != 0 { 8 } else { 0 })
+        out[n * 7 + 6] = (if s.rock { 1 } else { 0 }) + (if g.ents[s.src].kind == BALLOON { 2 } else { 0 }) + (if g.ents[s.tgt].kind == BALLOON { 4 } else { 0 }) + (if s.engine != 0 { 8 } else { 0 }) + (if s.engine == CANNON { 16 } else { 0 }) + (if g.ents[s.src].kind == JAVELIN { 32 } else { 0 })
         n += 1
     }
     std.hot.box_put<Game>(h, move g)
@@ -384,12 +384,14 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
         for id in mine {
             if c <= 0 || !g.alive(c.to_u64()) || !may_enter(g.ents[id].kind, g.ents[c.to_u64()].kind) { continue }
             let r = g.order_garrison(id, c.to_u64())
+            if r == 0 { g.meet(c.to_u64(), id) }
             if code != 0 { code = r }
         }
         return code
     }
     if op == 10 {
         for id in mine {
+            if g.ents[id].kind == FERRY { return g.unload(id) }
             if g.ents[id].held > 0 { g.empty_out(id, true) }
         }
         return 0
@@ -466,8 +468,9 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
             g.order_stop(id)
             continue
         }
-        let ox = ((k % side).to_f32() - (side - 1).to_f32() * 0.5) * 0.75
-        let oy = ((k / side).to_f32() - (side - 1).to_f32() * 0.5) * 0.75
+        let apart: f32 = if is_ship(e.kind) { 1.8 } else { 0.75 }
+        let ox = ((k % side).to_f32() - (side - 1).to_f32() * 0.5) * apart
+        let oy = ((k / side).to_f32() - (side - 1).to_f32() * 0.5) * apart
         k += 1
         let px = clampf(x + ox, 0.1, limit)
         let py = clampf(y + oy, 0.1, limit)
@@ -486,13 +489,26 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
                 g.order_attack(id, t)
                 continue
             }
+            // Aboard, unless it is a villager come to mend the ship.
+            if o.kind == FERRY && o.owner == g.me && !(e.kind == VILLAGER && o.hp < o.maxhp) && g.order_garrison(id, t) == 0 {
+                g.meet(t, id)
+                continue
+            }
+            if e.kind == FISHER && o.kind == FISH {
+                g.order_gather(id, t)
+                continue
+            }
+            if e.kind == FISHER && o.kind == DOCK && o.owner == g.me && o.built && e.carry > 0 {
+                g.reset_for_delivery(id, t)
+                continue
+            }
             if (o.kind == TOWER || o.kind == CASTLE) && o.owner == g.me && e.kind != VILLAGER && g.order_garrison(id, t) == 0 { continue }
             if e.kind == VILLAGER {
-                if is_resource(o.kind) {
+                if is_resource(o.kind) && o.kind != FISH {
                     g.order_gather(id, t)
                     continue
                 }
-                if (is_building(o.kind) && (!o.built || o.hp < o.maxhp)) || (is_siege(o.kind) && o.owner == g.me && o.hp < o.maxhp) {
+                if (is_building(o.kind) && (!o.built || o.hp < o.maxhp)) || ((is_siege(o.kind) || is_ship(o.kind)) && o.owner == g.me && o.hp < o.maxhp) {
                     g.order_build(id, t)
                     continue
                 }
@@ -506,6 +522,11 @@ pub fn Game.command(mut g: Game, op: u32, a: i32, b: i32, c: i32, ids: [u32]) ->
                 }
                 if g.order_garrison(id, t) == 0 { continue }
             }
+        }
+        // Sent to land with people aboard: put them off there.
+        if op == 1 && e.kind == FERRY && e.held > 0 && g.land_at(tile(x), tile(y)) != 0 {
+            g.order_land(id, x, y, x, y, false)
+            continue
         }
         if posts.len() > 0 && can_climb(e.kind) {
             let (wx, wy) = posts[(k - 1).to_u64() % posts.len()]

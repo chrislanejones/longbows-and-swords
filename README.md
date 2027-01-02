@@ -22,23 +22,33 @@ Open `web/index.html` in a browser. No server needed.
   There are five steps. Easy: a handful of raiders about every six minutes. Moderately Easy: a few more, a little sooner. Medium: small raids every five, and they go home again. Moderately Hard: bigger ones every four, with a catapult or two. Hard: everyone it has, every three.
   You can change this in the menu in the middle of a battle.
 - **Two Rivers** has open country between the towns and a river across each far corner. **The Great River** runs between
-  the towns, and its three fords are the only way across. Each battle lays the land out afresh:
+  the towns, and its three fords are the only way across. On **Islands** each town
+  has an island to itself, with everything it needs, and small islands out at sea hold more gold. Each battle lays the land out afresh:
   rivers, fords, lakes, hills, woods, the road, gold, stone and berries all move. **Restart** keeps the same land.
 - Start with five villagers, a slinger to scout with, and no buildings. Build the Town Centre first, then houses for population.
   Your settlers can see all the land round their camp until the Town Centre stands. It stays on the map after that.
-- Food comes from berries, deer and farms; wood from trees; gold from mines; stone from
+- Only Islands has the **Dock** (150 wood). It stands in the water against the shore, and looks much the same for both sides. It builds three ships.
+  The **Fishing Ship** (75 wood) nets shoals and brings the catch to the dock. The **Transport Ship** (125 wood) carries ten people, horses
+  or machines: right-click it to board, then right-click the far shore to land. The **Galley** (100 wood, 30 gold, Second Age) shoots arrows at ships
+  and at whoever stands near the shore. Only arrows and stones can hit a ship, villagers mend them, and everyone aboard a sunken transport is lost.
+  The computer fishes too, settles the gold islands, and lands its raiders on your beaches.
+- Food comes from berries, deer, fish and farms; wood from trees; gold from mines; stone from
   the pale rocks near each town. A mining camp takes both gold and stone.
 - The land has hills to cross, cliffs that block the way and rivers with fords less than a foot deep.
   Wading is slow. Buildings need nearly level ground.
+- Two villagers can work one farm.
 - Villagers struck at work fight back, then return to it: farmers with pitchforks, everyone else with a dagger.
 - The **Menu** button, or **Esc**, stops the battle and opens the menu: restart, new battle, resign, models, controls and
   settings (sound, keys, game speed, scrolling), plus diplomacy, trade and scores. Settings are remembered. **P** pauses without the menu.
 - **Models** shows every person, building, animal, tree and rock on a turntable. So does a click on a portrait.
 - First Age: axemen and slingers, the same on both sides. The Second Age (500 food) is the only upgrade, and the Town Centre goes on training meanwhile:
   axemen become swordsmen, slingers become archers and light riders become mounted swordsmen. Longbows reach further; crossbows hit harder but reload slower.
+- The **Archery Range** also trains the **Javelin Thrower** in the Second Age (35 food, 35 wood, no gold). Arrows hardly hurt him and he makes short work
+  of archers, on foot or on horseback, but he cannot stand up to blades.
 - Knights join the barracks in the Second Age: plate armour and a two-handed sword, slow and dear, but the best fighter there is.
 - The **Stable** trains cavalry: light riders with a spear in the First Age, who become mounted swordsmen in the Second, when horse
   archers join them. All are quick and run archers down, and none is any good against buildings.
+  The Third Age adds the **Lancer** (90 food, 65 gold): his first blow after a run hits more than twice as hard.
 - **Walls**, gates and towers are on their own page of the villager's menu, once the Town Centre stands. Drag to lay a line of wall
   (5 wood a piece); it turns one corner, fells the trees in its way, and has a ladder halfway along. Wherever a wall turns, a round tower stands on the corner. Any piece can have another for 5 wood.
   Right-click a wall to send people up: everyone on foot can climb and walk along the top, archers and slingers shoot further from there,
@@ -54,7 +64,8 @@ Open `web/index.html` in a browser. No server needed.
 - The Second Age also brings the **Siege Workshop** (200 wood), for both sides. Its **Battering Ram** (140 wood, 50 gold) breaks any building
   and hardly feels arrows, but cannot touch people, and swords make short work of it. Its **Catapult** (150 wood, 90 gold) throws a stone that
   hurts every enemy where it lands and none of your own, but not anyone right beside it. The **Trebuchet** (220 wood, 150 gold) waits for the
-  Third Age: it outranges every tower and castle, and throws at buildings only. All three are slow, cannot climb, shelter or be converted, and
+  Third Age: it outranges every tower and castle, and throws at buildings only. The **Cannon** (150 wood, 200 gold) waits for the
+  Fourth: its ball breaks walls from afar, hurts people too, and flies too fast to dodge. Each machine has a crew of two, a man and a woman. All four are slow, cannot climb, shelter or be converted, and
   villagers mend them for wood. The two easiest rivals build none, a medium one a ram at a time, a moderately hard one two machines, a hard one up to four.
 - The Third Age (800 food, 150 gold) brings the **Castle** (250 stone, 100 wood). It shoots three arrows at a time at three different enemies,
   further than any archer, and shelters twenty villagers, slingers or archers, who shoot too. Only a hard rival builds one.
@@ -101,7 +112,9 @@ Open `web/index.html` in a browser. No server needed.
 - **Diplomacy**, in the menu: ask your rival for a truce (five minutes) or friendship (ten, renewed while goodwill lasts).
   They agree if they fear you or like you; gifts and trade make them like you. Break your word and they will not talk for three minutes.
   In peace nobody attacks, and you can **trade**: 100 of anything buys 60 of theirs, or 80 from a friend.
-- **Save** and **Load**, in the menu: three slots, kept in your browser. A save only opens in the version of the rules that made it.
+- The **Town Centre** grows with the Ages: a plain timbered hall at first, then stone arches and a short tower, then the bell tower, and dressed stone with turrets in the Fourth Age.
+- When a battle is over, **Look over your land** puts the results away, so that you can wander about and take a picture.
+- **Save** and **Load**, in the menu: three slots, kept in your browser. The little disc beside the Menu button saves with one click, each battle in a slot of its own. A save only opens in the version of the rules that made it.
 - The game also saves by itself, every two minutes and when you leave the page, and offers that battle on the first screen. It can be
   turned off in the menu's settings. Saves are in the browser's IndexedDB; nothing leaves the device.
 

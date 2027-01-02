@@ -1,4 +1,4 @@
-// Age of Empires II-style score list over the battlefield. The round button beside Menu, or F4.
+// Age of Empires II-style score list over the battlefield. The trophy button beside the map, or F4.
 // Loaded after game.js; reads its state through window.scoreState().
 const Scores = (() => {
   const $ = id => document.getElementById(id);

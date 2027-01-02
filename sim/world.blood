@@ -5,7 +5,7 @@ pub struct Game {
     pub rng: u32
     /// The side the person at the screen leads. The computer has the other.
     pub me: u32 = BRITISH
-    /// Which map this is: TWO_RIVERS or GREAT_RIVER.
+    /// Which map this is: TWO_RIVERS, GREAT_RIVER or ISLANDS.
     pub map: u32 = TWO_RIVERS
     pub tick: i32 = 0
     pub ents: Vec<Ent>
@@ -22,6 +22,10 @@ pub struct Game {
     pub terrain: Vec<u8>
     /// How high the land stands at each tile corner, in pixels on screen. Rows of N + 1.
     pub land: Vec<u8>
+    /// On Islands: which island a tile belongs to, 0 for the sea, and how many steps it is from the shore, on land or at sea.
+    pub isle: Vec<u8>
+    pub coast: Vec<u8>
+    pub voyages: Vec<Voyage>
     pub fog: Vec<u8>
     pub players: Vec<Player>
     pub ais: Vec<Ai>
@@ -137,8 +141,10 @@ pub fn Game.stamp_tiles(mut g: Game, id: u64, v: u32) {
     let e = g.ents[id]
     for y in e.ty..e.ty + e.size {
         for x in e.tx..e.tx + e.size {
-            g.occ[at(x, y)] = v
-            if e.kind != FARM { g.block[at(x, y)] = v }
+            // Where a dock or a shoal was there is water again.
+            let w = if v == 0 && g.terrain[at(x, y)] == T_WATER { WATER_MARK } else { v }
+            g.occ[at(x, y)] = w
+            if e.kind != FARM { g.block[at(x, y)] = w }
         }
     }
 }
@@ -171,6 +177,7 @@ const LANDING: f32 = 13.0
 /// On Two Rivers a trail leaves the road in the middle of the map, winds down to each ford and crosses it.
 /// On the Great River one runs from each town to each of the outer fords. No trees or mines grow on a trail.
 fn Game.on_trail(g: Game, x: i32, y: i32) -> bool {
+    if g.map == ISLANDS { return false }
     if g.map == GREAT_RIVER {
         // Work on the British bank; the French one mirrors it.
         let over = x > y
@@ -226,6 +233,8 @@ fn Game.twin(mut g: Game, kind: u32, x: i32, y: i32) {
     let my = N - 1 - y
     if !inside(x, y) || (x == mx && y == my) { return }
     if g.occ[at(x, y)] != 0 || g.occ[at(mx, my)] != 0 || (kind == TREE && g.by_stone(x, y)) { return }
+    // Nothing grows on the beach.
+    if g.map == ISLANDS && g.coast[at(x, y)] < 3 { return }
     if g.terrain[at(x, y)] == 3 || g.terrain[at(mx, my)] == 3 || g.by_ford(x, y) || g.on_trail(x, y) { return }
     let _ = g.place(kind, GAIA, x, y)
     let _ = g.place(kind, GAIA, mx, my)
@@ -435,6 +444,9 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
         terrain: Vec.filled<u8>(cells, 0)
         land: Vec.filled<u8>(((N + 1) * (N + 1)).to_u64(), 0)
         fog: Vec.filled<u8>(cells, 0)
+        isle: Vec.filled<u8>(cells, 0)
+        coast: Vec.filled<u8>(cells, 0)
+        voyages: []
         fords: [0.0, 0.0], stood: [0, 0]
         players: [], ais: [], shots: [], events: [], spots: [], fells: []
         heap: []
@@ -476,7 +488,10 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
     let centre = (N - 1).to_f32()
     let apart = 25.0 + hash2(5, 11, lay) * 17.0
     g.fords = if great { [centre - apart, centre + apart] } else { [ford_a, ford_b] }
+    let wet = map == ISLANDS
+    if wet { g.lay_islands(lay) }
     for y in 0..N {
+        if wet { break }
         for x in 0..N {
             let run = (x - y).to_f32()
             let mid = shore + (run * 0.17 + phase).sin() * wind + (run * 0.41).sin() * 1.1
@@ -515,6 +530,7 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
     let near_side = HOME.to_f32()
     let far_side = (N - HOME).to_f32()
     for i in 0..400 {
+        if wet { break }
         let t = i.to_f32() / 399.0
         let wob = (t * 6.2832 * waves).sin() * bend
         let cx = near_side + (far_side - near_side) * t + wob * 0.7
@@ -528,8 +544,8 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
         }
     }
 
-    if !great { g.dig_lakes(lay) }
-    g.raise_hills(lay)
+    if !great && !wet { g.dig_lakes(lay) }
+    if !wet { g.raise_hills(lay) }
     // Feet have worn the trails to the fords thin.
     for y in 0..N {
         for x in 0..N {
@@ -567,7 +583,7 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
     g.clump(BERRIES, bx, by, 7)
     g.clump(GOLD, ox, oy, 7)
     g.seam(GOLD, 26, s - 2, 8, 11, 5)
-    g.seam(GOLD, 14, s - 34, 16, 14, 6)
+    if !wet { g.seam(GOLD, 14, s - 34, 16, 14, 6) }
     g.seam(BERRIES, 28, s - 12, 8, 14, 6)
     // Stone lies on the other side of the road from the berries, with more of it out in the country.
     let (qx, qy) = beside_home(52 - turn * (12 + g.rand(6)), 9.6)
@@ -604,6 +620,7 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
             if v + edge > (if g.land[corner(x, y)] > 12 { bare + 0.08 } else { bare }) && g.rand(100) < 90 { g.twin(TREE, x, y) }
         }
     }
+    if wet { g.stock_sea(lay) }
     g.update_fog()
     g
 }
@@ -619,11 +636,14 @@ pub fn Game.gap(g: Game, x: f32, y: f32, id: u64) -> f32 {
     dist(x, y, cx, cy)
 }
 
-pub fn Game.nearest_free(g: Game, x: i32, y: i32) -> (i32, i32) {
+pub fn Game.nearest_free(g: Game, x: i32, y: i32) -> (i32, i32) { g.nearest(x, y, false) }
+
+/// The nearest open tile, of land or, for a ship, of water.
+pub fn Game.nearest(g: Game, x: i32, y: i32, sea: bool) -> (i32, i32) {
     let cx = std.num.clamp(x, 0, N - 1)
     let cy = std.num.clamp(y, 0, N - 1)
-    if g.free(cx, cy) { return (cx, cy) }
-    for r in 1i32..16i32 {
+    if g.open_tile(cx, cy, sea) { return (cx, cy) }
+    for r in 1i32..(if sea { 30 } else { 16 }) {
         let best: i32 = 99999
         let bx: i32 = -1
         let by: i32 = -1
@@ -631,7 +651,7 @@ pub fn Game.nearest_free(g: Game, x: i32, y: i32) -> (i32, i32) {
             for ox in -r..r + 1 {
                 if iabs(ox) != r && iabs(oy) != r { continue }
                 let d = ox * ox + oy * oy
-                if d < best && g.free(cx + ox, cy + oy) {
+                if d < best && g.open_tile(cx + ox, cy + oy, sea) {
                     best = d
                     bx = cx + ox
                     by = cy + oy
@@ -648,6 +668,7 @@ pub fn Game.can_place(g: Game, kind: u32, tx: i32, ty: i32, owner: u32) -> bool 
 
 /// A tree that is already down is in nobody's way. With `clearing`, standing ones do not count either.
 pub fn Game.fits(g: Game, kind: u32, tx: i32, ty: i32, owner: u32, clearing: bool) -> bool {
+    if kind == DOCK { return g.moors(tx, ty, owner) }
     let n = stats(kind).size
     for y in ty..ty + n {
         for x in tx..tx + n {
@@ -720,11 +741,13 @@ pub struct Walker {
     pub up: bool = false
     pub top: bool = false
     pub climb: bool = false
+    /// A ship: water is open to it, and land is not.
+    pub sea: bool = false
 }
 
 pub fn Game.walker(g: Game, id: u64) -> Walker {
     let e = g.ents[id]
-    Walker { who: e.owner, up: e.up, climb: can_climb(e.kind) }
+    Walker { who: e.owner, up: e.up, climb: can_climb(e.kind), sea: is_ship(e.kind) }
 }
 
 /// The same for one unit. Shut in by its own side's buildings, it slips out through one rather than stay stuck.
@@ -796,7 +819,7 @@ fn Game.search(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, y1: i32
     // The wrong level counts as a step away.
     let first = guess(sx, sy, x0, y0, x1, y1) + (if w.up != w.top { 10 } else { 0 })
     // A path may start inside a building, but never ends in one.
-    let best_h: i32 = if (w.up && w.top) || (!w.up && g.block[start] == 0) { first } else { 9999 }
+    let best_h: i32 = if (w.up && w.top) || (!w.up && g.open_tile(sx, sy, w.sea)) { first } else { 9999 }
     heap_push(mut g.heap, first.to_u64() * 65536 + start)
     while g.heap.len() > 0 {
         let top = heap_pop(mut g.heap)
@@ -808,7 +831,7 @@ fn Game.search(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, y1: i32
         let h = guess(x, y, x0, y0, x1, y1) + (if high != w.top { 10 } else { 0 })
         let c = g.cost[node].to_i32()
         if f > c + h { continue }
-        let under = g.block[node % CELLS]
+        let under = if w.sea && g.floats(x, y) { 0 } else { g.block[node % CELLS] }
         let rest = if high { w.top } else { under == 0 }
         if h < best_h && rest {
             best_h = h
@@ -831,17 +854,18 @@ fn Game.search(mut g: Game, sx: i32, sy: i32, x0: i32, y0: i32, x1: i32, y1: i32
                 if high { continue }
                 // A unit caught inside a new building may walk out through it.
                 let trapped = under != 0 && inside(nx, ny) && g.block[at(nx, ny)] == under
-                let open = g.free(nx, ny)
-                let pass = open || g.opens(nx, ny, w.who)
-                if !pass && !trapped && !g.lets_by(nx, ny, w.side) {
+                let pass = g.passes(nx, ny, w)
+                if !pass && !trapped && (w.sea || !g.lets_by(nx, ny, w.side)) {
                     let b = g.blocker(nx, ny)
                     if b != 0 && is_building(g.ents[b].kind) { walls = true }
                     continue
                 }
-                if diag && (under == 0 || gate) && (!g.opens(nx, y, w.who) || !g.opens(x, ny, w.who)) { continue }
+                if diag && (under == 0 || gate) && (!g.passes(nx, y, w) || !g.passes(x, ny, w)) { continue }
                 let nc = c + (if diag { 14 } else { 10 })
                 if !pass { nc += 40 }
                 if g.terrain[at(nx, ny)] == T_FORD { nc += 7 }
+                // Ships keep off the beach where they can.
+                if w.sea && g.coast[at(nx, ny)] < 3 { nc += if g.coast[at(nx, ny)] < 2 { 14 } else { 5 } }
                 g.reach(at(nx, ny), node, nc, guess(nx, ny, x0, y0, x1, y1) + (if w.top { 10 } else { 0 }))
             }
         }
@@ -863,16 +887,17 @@ fn Game.reach(mut g: Game, ni: u64, from: u64, nc: i32, h: i32) {
     heap_push(mut g.heap, (nc + h).to_u64() * 65536 + ni)
 }
 
-/// Whether a unit can walk straight between two points.
-pub fn Game.clear_line(g: Game, ax: f32, ay: f32, bx: f32, by: f32) -> bool {
+/// Whether a unit can walk straight between two points, or a ship sail.
+pub fn Game.clear_line(g: Game, ax: f32, ay: f32, bx: f32, by: f32, sea: bool) -> bool {
+    let wide: f32 = if sea { 0.6 } else { 0.27 }
     let d = dist(ax, ay, bx, by)
     let n = (d * 4.0).to_i32() + 1
     for i in 1..n + 1 {
         let t = i.to_f32() / n.to_f32()
         let x = ax + (bx - ax) * t
         let y = ay + (by - ay) * t
-        if !g.free(tile(x - 0.27), tile(y - 0.27)) || !g.free(tile(x + 0.27), tile(y - 0.27)) { return false }
-        if !g.free(tile(x - 0.27), tile(y + 0.27)) || !g.free(tile(x + 0.27), tile(y + 0.27)) { return false }
+        if !g.open_tile(tile(x - wide), tile(y - wide), sea) || !g.open_tile(tile(x + wide), tile(y - wide), sea) { return false }
+        if !g.open_tile(tile(x - wide), tile(y + wide), sea) || !g.open_tile(tile(x + wide), tile(y + wide), sea) { return false }
     }
     true
 }

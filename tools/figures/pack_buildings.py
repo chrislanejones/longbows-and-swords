@@ -4,7 +4,7 @@ from multiprocessing import Pool
 from PIL import Image
 raw, web = sys.argv[1:]; SCALE = float(os.environ['SCALE']); out = web + '/art/buildings'; os.makedirs(out, exist_ok=True)
 PAD = 70  # as in buildings.cpp
-NAMES = ['town', 'barr', 'range', 'stable', 'mill', 'lumber', 'mine', 'chapel', 'school', 'monast', 'castle', 'wonder', 'smith', 'siege'] + [f'h{i}' for i in range(7)] + [f'wa{i}' for i in range(18)] + ['lad0', 'lad1', 'lad2', 'gatex', 'gatexo', 'gatey', 'gateyo', 'tower']
+NAMES = ['town', 'barr', 'range', 'stable', 'mill', 'lumber', 'mine', 'chapel', 'school', 'monast', 'castle', 'wonder', 'smith', 'siege', 'dock'] + [f'h{i}' for i in range(7)] + [f'wa{i}' for i in range(18)] + ['lad0', 'lad1', 'lad2', 'gatex', 'gatexo', 'gatey', 'gateyo', 'tower']
 
 def load(name, civ, st):
     d = open(f'{raw}/{name}.{civ}.{st}.raw', 'rb').read(); w, h, half, above, hh, n = struct.unpack('6i', d[:24]); fires = struct.unpack(f'{n * 2}f', d[24:24 + n * 8]); o = 24 + n * 8; spots = []
@@ -27,7 +27,7 @@ def sheet(job):
     big.save(f'{out}/{name}.webp', quality=86, alpha_quality=92, method=5); return name, at, info, shadows
 
 if __name__ == '__main__':
-    jobs = [(f'{c}{s}', [(n, c, s) for n in NAMES]) for c in 'bf' for s in range(7)] + [('farm', [('farm', 'b', s) for s in range(5)]), ('flags', [('flag', c, s) for c in 'bf' for s in range(16)])]
+    jobs = [(f'{c}{s}', [(n, c, s) for n in NAMES]) for c in 'bf' for s in range(7)] + [(f'{c}t{t}', [(f'town{t}', c, s) for s in range(7)]) for c in 'bf' for t in (1, 2, 4)] + [('farm', [('farm', 'b', s) for s in range(5)]), ('flags', [('flag', c, s) for c in 'bf' for s in range(16)])]
     meta, shadows = {'scale': SCALE, 'at': {}}, []
     with Pool(4) as pool: done = pool.map(sheet, jobs)
     for *_, sh in done: shadows += [s for s in sh if s[0][0] != 'flag']

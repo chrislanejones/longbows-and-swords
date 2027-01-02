@@ -52,11 +52,12 @@ fn Game.find_site(g: Game, o: u32, kind: u32, cx: i32, cy: i32, r0: i32, r1: i32
 
 /// The villager best placed to leave its work for a building job.
 fn Game.pick_builder(g: Game, o: u32, x: f32, y: f32) -> u64 {
+    let land = g.shore_isle(tile(x), tile(y))
     let best: u64 = 0
     let bd: f32 = 9999.0
     for id in g.live {
         let e = g.ents[id]
-        if e.owner != o || e.kind != VILLAGER || !e.alive || e.st == BUILD || e.st == GARRISON { continue }
+        if e.owner != o || e.kind != VILLAGER || !e.alive || e.st == BUILD || e.st == GARRISON || g.land_at(tile(e.x), tile(e.y)) != land { continue }
         let d = dist(x, y, e.x, e.y)
         if e.st != IDLE { d += 4.0 }
         if e.carry > 5 { d += 4.0 }
@@ -106,6 +107,14 @@ fn Game.assign(mut g: Game, o: u32, v: u64, res: u32) -> bool {
     let hx = g.ais[o].hx
     let hy = g.ais[o].hy
     let t: u64 = 0
+    let e = g.ents[v]
+    if !g.same_land(tile(e.x), tile(e.y), tile(hx), tile(hy)) {
+        // Sent to a small island: gold, and nothing else, for as long as there is any.
+        t = g.find_resource(GOLD, e.x, e.y, 20.0, o)
+        if t == 0 || (e.carry > 0 && e.ckind == R_GOLD && g.count_on(o, MINING, g.land_at(tile(e.x), tile(e.y)), true) == 0) { return false }
+        g.order_gather(v, t)
+        return true
+    }
     if res == R_WOOD { t = g.find_resource(TREE, hx, hy, 40.0, o) }
     if res == R_GOLD { t = g.find_resource(GOLD, hx, hy, 40.0, o) }
     if res == R_STONE { t = g.find_resource(QUARRY, hx, hy, 40.0, o) }
@@ -125,9 +134,9 @@ pub fn Game.think(mut g: Game, o: u32) {
     let hy = g.ais[o].hy
     let feudal = g.players[o].feudal
     let vills = g.count(o, VILLAGER, false)
-    let riders = g.count(o, RIDER, false) + g.count(o, HORSE_ARCHER, false) + g.count(o, HORSEMAN, false)
-    let engines = g.count(o, RAM, false) + g.count(o, CATAPULT, false) + g.count(o, TREBUCHET, false)
-    let army = riders + engines + g.count(o, KNIGHT, false) + g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false)
+    let riders = g.count(o, RIDER, false) + g.count(o, HORSE_ARCHER, false) + g.count(o, HORSEMAN, false) + g.count(o, LANCER, false)
+    let engines = g.count(o, RAM, false) + g.count(o, CATAPULT, false) + g.count(o, TREBUCHET, false) + g.count(o, CANNON, false)
+    let army = riders + engines + g.count(o, KNIGHT, false) + g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false) + g.count(o, JAVELIN, false)
     let barracks = g.count(o, BARRACKS, true)
     let town = g.first(o, TOWN)
     let ageing = town != 0 && g.ents[town].era > 0 && is_age(g.ents[town].study)
@@ -217,7 +226,8 @@ pub fn Game.think(mut g: Game, o: u32) {
     let abbey = third && ((abbeys == 0 && g.players[o].wood < 175) || (abbeys > 0 && g.count(o, MONK, false) == 0 && g.players[o].gold < 50 && g.tick % 2400 < 1200))
     let thrift = abbey || (ripe && g.players[o].food >= 500 && g.players[o].gold < 190) || (grand && (g.players[o].food < 1000 || g.players[o].gold < 400) && (!easy || g.tick < mood.fourth + 9600) && (g.tick % 3600 < 2400 || easy)) || (crown && g.short_of(o, WONDER) != 0 && (army >= 10 || g.tick % 3600 < 2400))
     // Better tools, early on or once the next age is reached, so that they never hold it up.
-    if town != 0 && g.ents[town].era == 0 && vills >= 8 && (feudal || vills < 14 || (easy && g.tick < 9500)) {
+    let landlocked = g.map == ISLANDS && vills >= 9 && g.count(o, DOCK, false) == 0
+    if town != 0 && g.ents[town].era == 0 && vills >= 8 && !landlocked && (feudal || vills < 14 || (easy && g.tick < 9500)) {
         for tech in [AXES, SICKLES, BARROW, PICKS] {
             if !g.knows(o, tech) {
                 if g.players[o].food >= stats(tech).food + 60 && g.players[o].wood >= stats(tech).wood + 60 { let _ = g.enqueue(town, tech) }
@@ -250,6 +260,8 @@ pub fn Game.think(mut g: Game, o: u32) {
         let _ = g.enqueue(town, BALLOON)
     }
     let saving = !feudal && !ageing && vills >= 15 && army >= 5
+    // On Islands the dock and the ships come first: nobody gets anywhere without them.
+    let berth = g.map == ISLANDS && g.go_to_sea(o, vills, barracks, army, saving)
     // An army of some size gets a drummer, and in the Third Age monks from the monastery.
     let band = army >= 6 && !saving
     let drums = g.count(o, DRUMMER, false)
@@ -258,23 +270,28 @@ pub fn Game.think(mut g: Game, o: u32) {
         let e = g.ents[b]
         if e.owner != o || !e.alive || !e.built || g.queues[b].len() > 1 { continue }
         if e.kind == MONASTERY && g.count(o, MONK, false) < 2 + army / 12 { let _ = g.enqueue(b, MONK) }
-        if thrift { continue }
+        if thrift || berth { continue }
         if e.kind == BARRACKS && !saving && !enough {
             let kind = if band && drums < 1 && !g.queues[b].contains(DRUMMER) { DRUMMER } else if feudal && knights * 4 < army { KNIGHT } else if feudal { SWORDSMAN } else { AXEMAN }
             // Too dear just now? The usual soldier will do, unless the gold for a knight is nearly there.
             if g.enqueue(b, kind) != 0 && (kind != KNIGHT || g.players[o].gold < 40) { let _ = g.enqueue(b, if feudal { SWORDSMAN } else { AXEMAN }) }
         }
-        if e.kind == RANGE && !saving && !enough { let _ = g.enqueue(b, if feudal { ARCHER } else { SLINGER }) }
+        // One in four throws javelins, and all of them do when there is no gold for bows.
+        if e.kind == RANGE && !saving && !enough {
+            let bows = g.count(o, ARCHER, false)
+            let kind = if !feudal { SLINGER } else if g.count(o, JAVELIN, false) * 3 < bows { JAVELIN } else { ARCHER }
+            if g.enqueue(b, kind) != 0 && feudal && g.players[o].gold < 40 { let _ = g.enqueue(b, JAVELIN) }
+        }
         // One soldier in three rides, and in the Second Age every other rider carries a bow.
         if e.kind == STABLE && !saving && !enough && riders * 3 < army {
-            let _ = g.enqueue(b, if !feudal { RIDER } else if g.count(o, HORSE_ARCHER, false) < g.count(o, HORSEMAN, false) { HORSE_ARCHER } else { HORSEMAN })
+            let _ = g.enqueue(b, if !feudal { RIDER } else if third && g.count(o, LANCER, false) * 3 < riders { LANCER } else if g.count(o, HORSE_ARCHER, false) < g.count(o, HORSEMAN, false) { HORSE_ARCHER } else { HORSEMAN })
         }
     }
 
     // A few machines to go with the army, and for a gentler rival a single ram.
     let shop = g.first(o, WORKSHOP)
     if shop != 0 && !saving && !thrift && !enough && g.queues[shop].len() == 0 && engines < std.num.min(army / 6, if easy { mood.engines } else { 4 }) {
-        let kind = if !keen || g.count(o, RAM, false) == 0 { RAM } else if third && g.count(o, TREBUCHET, false) == 0 { TREBUCHET } else { CATAPULT }
+        let kind = if !keen || g.count(o, RAM, false) == 0 { RAM } else if g.players[o].fourth && g.count(o, CANNON, false) < 2 { CANNON } else if third && g.count(o, TREBUCHET, false) == 0 { TREBUCHET } else { CATAPULT }
         let _ = g.enqueue(shop, kind)
     }
 
@@ -289,6 +306,8 @@ pub fn Game.think(mut g: Game, o: u32) {
         if p.pop + 3 + barracks * 2 >= p.cap && p.cap < POP_MAX && houses_coming < 1 + barracks {
             done = g.ai_build(o, HOUSE, hx, hy, 6, 16, 1) || g.ai_build(o, HOUSE, hx, hy, 6, 18, 0)
         }
+        // With a ship to pay for, only houses, a barracks and the first lumber camp.
+        if berth && (g.count(o, LUMBER, false) > 0 || vills >= 12) && (g.count(o, BARRACKS, false) > 0 || g.count(o, DOCK, false) == 0) { done = true }
         if !done && vills >= 6 && g.count(o, LUMBER, false) < 3 {
             let t = g.find_resource(TREE, hx, hy, 40.0, o)
             if t != 0 {
@@ -311,7 +330,7 @@ pub fn Game.think(mut g: Game, o: u32) {
         if !done && vills >= 10 && g.count(o, BARRACKS, false) == 0 {
             done = g.ai_muster(o, BARRACKS, 12)
         }
-        if !done && barracks > 0 && g.count(o, MINING, false) < 2 {
+        if !done && barracks > 0 && g.count_on(o, MINING, g.land_at(tile(hx), tile(hy)), false) < 2 {
             let t = g.find_resource(GOLD, hx, hy, 34.0, o)
             if t != 0 {
                 let tx = g.ents[t].x
@@ -347,11 +366,12 @@ pub fn Game.think(mut g: Game, o: u32) {
         if !done && crown && g.short_of(o, WONDER) == 0 {
             done = g.ai_build(o, WONDER, hx, hy, 5, 22, 1) || g.ai_build(o, WONDER, hx, hy, 5, 26, 0)
         }
-        // Farms once the berries thin out: as many as there should be farmers.
+        // Farms once the berries thin out. Two can work on each.
         let berries = g.find_resource(BERRIES, hx, hy, 14.0, o)
         let farms = g.count(o, FARM, false)
-        let farm_goal: i32 = if berries != 0 { (vills - 10) / 2 } else { vills / 2 }
-        if !done && g.count(o, MILL, true) > 0 && farms < farm_goal && g.find_farm(o, hx, hy, 30.0) == 0 {
+        let boats = g.count(o, FISHER, false)
+        let farm_goal: i32 = if berries != 0 { (vills - 10) / 3 } else { vills / 3 }
+        if !done && g.count(o, MILL, true) > 0 && farms < farm_goal - boats / 3 && g.find_farm(o, hx, hy, 30.0) == 0 {
             done = g.ai_build(o, FARM, hx, hy, 4, 15, 0)
         }
     }
@@ -382,6 +402,11 @@ pub fn Game.think(mut g: Game, o: u32) {
     let share: [i32; 4] = [60, 40, 0, 0]
     if barracks > 0 { share = [48, 34, 18, 0] }
     if feudal { share = [42, 34, 24, 0] }
+    // The fishing ships feed the town, and the wood goes into ships.
+    if g.count(o, FISHER, false) >= 2 {
+        share[R_FOOD] -= 8
+        share[R_WOOD] += 8
+    }
     // A few cut stone while there are towers to build, and go back to other work once there is enough.
     let masonry = ((feudal && vills >= 20 && g.players[o].stone < stats(TOWER).stone && g.count(o, TOWER, false) < AI_TOWERS) || (crown && g.players[o].stone < stats(WONDER).stone)) && g.find_resource(QUARRY, hx, hy, 40.0, o) != 0
     if masonry { share = [38, 32, 22, 8] }
@@ -471,7 +496,12 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
     // A Wonder that counts down comes before anything else.
     let wonder = g.first(1 - o, WONDER)
     if g.at_war() && wonder != 0 && g.ents[wonder].built { front = wonder }
-    let launch = front != 0 && army >= g.ais[o].wave && g.tick >= g.ais[o].next_wave && !under_attack
+    let wet = g.map == ISLANDS
+    let port = if wet { g.idle_ferries(o) } else { [] }
+    let launch = front != 0 && army >= g.ais[o].wave && g.tick >= g.ais[o].next_wave && !under_attack && (!wet || port.len() > 0)
+    // Who waits for a ship, at home and abroad.
+    let crew: Vec<u64> = []
+    let strays: Vec<u64> = []
     // Unless it plays hard, only as many march as the raid calls for. The rest stay to guard the town.
     let party = if g.ais[o].easy && g.ais[o].level < HARD { g.ais[o].wave } else { 9999 }
     let sent: i32 = 0
@@ -488,7 +518,7 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
     let k: i32 = 0
     for u in g.live.clone() {
         let e = g.ents[u]
-        if e.owner != o || !(is_army(e.kind) || is_support(e.kind)) || !e.alive { continue }
+        if e.owner != o || !(is_army(e.kind) || is_support(e.kind)) || !e.alive || is_ship(e.kind) || (wet && e.st == GARRISON) { continue }
         // Until there is an army, the first slinger scouts: a loop from home round the middle of the map.
         if army < 3 && g.tick < 5000 && !under_attack && e.kind == SLINGER {
             if e.st == IDLE {
@@ -503,6 +533,20 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
         let ox = (k % 5).to_f32() * 0.8 - 1.6
         let oy = ((k / 5) % 5).to_f32() * 0.8 - 1.6
         let home = dist(e.x, e.y, hx, hy)
+        if wet {
+            // Abroad: on to the next building there, and once there is none left, off to the front.
+            if !g.same_land(tile(e.x), tile(e.y), tile(hx), tile(hy)) {
+                if e.st != IDLE || !g.at_war() { continue }
+                let near = g.next_target(o, u)
+                if near != 0 { g.order_attack_move(u, g.ents[near].x + ox, g.ents[near].y + oy) } else { strays.push(u) }
+                continue
+            }
+            if launch && sent < party && crew.len() < port.len() * FERRY_ROOM.to_u64() {
+                sent += 1
+                crew.push(u)
+                continue
+            }
+        }
         // The raid is over: whoever is still out there goes home and leaves the player in peace.
         if party < 9999 && home > 26.0 && g.tick >= g.ais[o].recall {
             if e.amove || e.st != MOVE { g.order_move(u, mx + ox, my + oy) }
@@ -510,7 +554,7 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
         }
         // Rams and trebuchets are no use against raiders.
         if !launch && under_attack && home < 30.0 && !can_hit(e.kind, AXEMAN) && is_siege(e.kind) { continue }
-        if launch && sent < party {
+        if launch && !wet && sent < party {
             sent += 1
             g.order_attack_move(u, g.ents[front].x + ox, g.ents[front].y + oy)
         } else if e.st != IDLE {
@@ -524,4 +568,5 @@ fn Game.command_army(mut g: Game, o: u32, army: i32) {
             g.order_attack_move(u, mx + ox, my + oy)
         }
     }
+    if wet { g.ship_out(o, crew, strays, front) }
 }
