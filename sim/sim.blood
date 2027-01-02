@@ -59,12 +59,12 @@ fn Game.craft(g: Game, owner: u32, line: u32) -> i32 { (if g.knows(owner, line) 
 
 /// What the blacksmith has added to a weapon.
 pub fn Game.edge(g: Game, owner: u32, kind: u32) -> i32 {
-    if is_bow(kind) || kind == TOWN || kind == TOWER || kind == CASTLE { g.craft(owner, ARROWS) } else if is_army(kind) && !is_siege(kind) { g.craft(owner, BLADES) } else { 0 }
+    if is_bow(kind) || kind == TOWN || kind == TOWER || kind == CASTLE || kind == GALLEY { g.craft(owner, ARROWS) } else if is_army(kind) && !is_siege(kind) { g.craft(owner, BLADES) } else { 0 }
 }
 
 /// What he has added to a soldier's armour, against arrows and stones or against blades.
 pub fn Game.guard(g: Game, owner: u32, kind: u32, far: bool) -> i32 {
-    if is_army(kind) && !is_siege(kind) { g.craft(owner, if far { SHIELDS } else { MAIL }) } else { 0 }
+    if is_army(kind) && !is_siege(kind) && !is_ship(kind) { g.craft(owner, if far { SHIELDS } else { MAIL }) } else { 0 }
 }
 
 /// The blow of a siege machine whose builders know their trade.
@@ -106,7 +106,7 @@ pub fn Game.go_near(mut g: Game, id: u64, t: u64) {
     let p = g.find_way(id, x0 - grow, y0 - grow, x0 + w + grow, y0 + w + grow)
     g.paths[id] = move p
     // Already on a tile beside it, but maybe at the far edge: step to the middle, which is within reach.
-    if o.size > 0 && g.paths[id].len() == 0 && g.free(tile(e.x), tile(e.y)) { g.paths[id].push(at(tile(e.x), tile(e.y)).to_u32()) }
+    if o.size > 0 && g.paths[id].len() == 0 && g.open_tile(tile(e.x), tile(e.y), is_ship(e.kind)) { g.paths[id].push(at(tile(e.x), tile(e.y)).to_u32()) }
     g.trim_path(id)
 }
 
@@ -119,7 +119,7 @@ fn Game.trim_path(mut g: Game, id: u64) {
         let n = g.paths[id][g.paths[id].len() - 2].to_i32()
         // Every step of a climb counts.
         if n >= CELLS.to_i32() || g.paths[id][g.paths[id].len() - 1] >= CELLS.to_u32() { break }
-        if !g.clear_line(e.x, e.y, (n % N).to_f32() + 0.5, (n / N).to_f32() + 0.5) { break }
+        if !g.clear_line(e.x, e.y, (n % N).to_f32() + 0.5, (n / N).to_f32() + 0.5, is_ship(e.kind)) { break }
         let keep = g.paths[id].len() - 1
         g.paths[id].truncate(keep)
         hops += 1
@@ -157,9 +157,10 @@ fn Game.walk(mut g: Game, id: u64) -> bool {
         return true
     }
     // A building went up across the route: find another way round from here.
-    if !e.cuts && !high && !e.up && g.opens(tile(e.x), tile(e.y), e.owner) {
+    let way = g.walker(id)
+    if !e.cuts && !high && !e.up && g.passes(tile(e.x), tile(e.y), way) {
         let k = if d <= step { 1.0 } else { step / d }
-        if !g.opens(w % N, w / N, e.owner) || !g.opens(tile(e.x + (wx - e.x) * k), tile(e.y + (wy - e.y) * k), e.owner) {
+        if !g.passes(w % N, w / N, way) || !g.passes(tile(e.x + (wx - e.x) * k), tile(e.y + (wy - e.y) * k), way) {
             let gx = e.gx
             let gy = e.gy
             g.go_to(id, gx, gy)
@@ -171,7 +172,7 @@ fn Game.walk(mut g: Game, id: u64) -> bool {
     if n >= 2 && d > step && !high && !e.up && g.paths[id][n - 2] < CELLS.to_u32() {
         let next = g.paths[id][n - 2].to_i32()
         let here = tile(e.x) == w % N && tile(e.y) == w / N && iabs(next % N - w % N) <= 1 && iabs(next / N - w / N) <= 1
-        if here || (d < 0.6 && g.clear_line(e.x, e.y, (next % N).to_f32() + 0.5, (next / N).to_f32() + 0.5)) {
+        if here || (d < 0.6 && g.clear_line(e.x, e.y, (next % N).to_f32() + 0.5, (next / N).to_f32() + 0.5, is_ship(e.kind))) {
             g.paths[id].truncate(n - 1)
             return g.walk(id)
         }
@@ -227,12 +228,12 @@ fn Game.separate(mut g: Game) {
         for i in 0..n {
             for j in i + 1..n {
                 let dx = xs[j] - xs[i]
-                if dx > 1.16 || dx < -1.16 { continue }
+                if dx > 1.62 || dx < -1.62 { continue }
                 let dy = ys[j] - ys[i]
-                if dy > 1.16 || dy < -1.16 { continue }
+                if dy > 1.62 || dy < -1.62 { continue }
                 let ea = g.ents[who[i]]
                 let eb = g.ents[who[j]]
-                if ea.up != eb.up { continue }
+                if ea.up != eb.up || is_ship(ea.kind) != is_ship(eb.kind) { continue }
                 let want = elbow(ea.kind) + elbow(eb.kind)
                 // Hemmed in for a while: squeeze past.
                 let jam = (ea.moving && ea.stuck > 8) || (eb.moving && eb.stuck > 8)
@@ -277,7 +278,7 @@ fn Game.beside_friend(g: Game, id: u64, o: u64) -> bool {
 }
 
 /// How much room someone takes up to each side.
-fn elbow(k: u32) -> f32 { if is_siege(k) { 0.58 } else if is_mounted(k) { 0.38 } else { 0.34 } }
+fn elbow(k: u32) -> f32 { if is_ship(k) { 0.8 } else if is_siege(k) { 0.58 } else if is_mounted(k) { 0.38 } else { 0.34 } }
 
 fn compass(n: u64) -> (f32, f32) {
     match n % 8 {
@@ -299,7 +300,7 @@ fn Game.aside(g: Game, id: u64, x: f32, y: f32, dx: f32, dy: f32) -> (f32, f32) 
     let ny = y + dy
     if !e.moving && e.st >= ATTACK && e.tgt != 0 && g.alive(e.tgt) && g.paths[id].len() == 0 {
         let o = g.ents[e.tgt]
-        let far: f32 = if o.kind == FARM { 0.0 } else if is_siege(o.kind) || e.kind == RAM { SIEGE_SIDE - 0.05 } else { 0.78 }
+        let far: f32 = if o.kind == FARM { 0.0 } else if is_ship(e.kind) { SHIP_SIDE } else if is_siege(o.kind) || e.kind == RAM { SIEGE_SIDE - 0.05 } else { 0.78 }
         if g.gap(x, y, e.tgt) <= far + 0.03 {
             let cx = if o.size == 0 { o.x } else { clampf(nx, o.tx.to_f32() + 0.05, (o.tx + o.size).to_f32() - 0.05) }
             let cy = if o.size == 0 { o.y } else { clampf(ny, o.ty.to_f32() + 0.05, (o.ty + o.size).to_f32() - 0.05) }
@@ -319,17 +320,17 @@ fn Game.aside(g: Game, id: u64, x: f32, y: f32, dx: f32, dy: f32) -> (f32, f32) 
 
 fn Game.stands(g: Game, id: u64, x: f32, y: f32) -> bool {
     let e = g.ents[id]
-    if e.up { g.topped(tile(x), tile(y), e.owner) } else { g.opens(tile(x), tile(y), e.owner) }
+    if is_ship(e.kind) { g.floats(tile(x), tile(y)) } else if e.up { g.topped(tile(x), tile(y), e.owner) } else { g.opens(tile(x), tile(y), e.owner) }
 }
 
 /// The nearest open tile that nobody is standing on.
-fn Game.elbow_room(g: Game, x: i32, y: i32) -> (i32, i32) {
-    let (fx, fy) = g.nearest_free(x, y)
+fn Game.elbow_room(g: Game, x: i32, y: i32, sea: bool) -> (i32, i32) {
+    let (fx, fy) = g.nearest(x, y, sea)
     for r in 0i32..4i32 {
         for oy in -r..r + 1 {
             for ox in -r..r + 1 {
                 if iabs(ox) != r && iabs(oy) != r { continue }
-                if g.free(fx + ox, fy + oy) && !g.stood_on(fx + ox, fy + oy) && g.clear_line(fx.to_f32() + 0.5, fy.to_f32() + 0.5, (fx + ox).to_f32() + 0.5, (fy + oy).to_f32() + 0.5) { return (fx + ox, fy + oy) }
+                if g.open_tile(fx + ox, fy + oy, sea) && !g.stood_on(fx + ox, fy + oy) && g.clear_line(fx.to_f32() + 0.5, fy.to_f32() + 0.5, (fx + ox).to_f32() + 0.5, (fy + oy).to_f32() + 0.5, sea) { return (fx + ox, fy + oy) }
             }
         }
     }
@@ -350,7 +351,10 @@ fn Game.reset_order(mut g: Game, id: u64, st: u32) {
     if g.ents[id].hold != 0 { g.step_outside(id) }
     // A villager leaving its farm frees it for someone else.
     let w = g.ents[id].work
-    if g.alive(w) && g.ents[w].kind == FARM && g.ents[w].tgt == id { g.ents[w].tgt = 0 }
+    if g.alive(w) && g.ents[w].kind == FARM {
+        if g.ents[w].tgt == id { g.ents[w].tgt = 0 }
+        if g.ents[w].mate == id { g.ents[w].mate = 0 }
+    }
     if is_army(g.ents[id].kind) { g.ents[id].work = 0 }
     g.ents[id].st = st
     g.ents[id].tgt = 0
@@ -360,6 +364,7 @@ fn Game.reset_order(mut g: Game, id: u64, st: u32) {
     g.ents[id].guard = 0
     g.ents[id].amove = false
     g.ents[id].gtop = false
+    g.ents[id].ashore = 0
     g.ents[id].stuck = 0
     g.ents[id].fails = 0
     g.ents[id].timer = 0
@@ -376,7 +381,7 @@ pub fn Game.order_move(mut g: Game, id: u64, x: f32, y: f32) {
         g.ents[id].gy = y
         return
     }
-    let (fx, fy) = g.nearest_free(tile(x), tile(y))
+    let (fx, fy) = g.nearest(tile(x), tile(y), is_ship(g.ents[id].kind))
     let same = fx == tile(x) && fy == tile(y)
     g.go_to(id, if same { x } else { fx.to_f32() + 0.5 }, if same { y } else { fy.to_f32() + 0.5 })
 }
@@ -442,9 +447,8 @@ pub fn Game.order_build(mut g: Game, id: u64, t: u64) {
 
 pub fn Game.order_gather(mut g: Game, id: u64, t: u64) {
     if g.ents[t].kind == FARM {
-        let f = g.ents[t].tgt
-        if f != 0 && f != id && g.alive(f) && g.ents[f].work == t {
-            // Taken. Look for another empty plot close by.
+        if g.farmers(t, id) >= FARMERS {
+            // Both places taken. Look for another empty plot close by.
             let e = g.ents[t]
             let owner = g.ents[id].owner
             let other = g.find_farm(owner, e.x, e.y, 12.0)
@@ -469,8 +473,10 @@ pub fn Game.order_gather(mut g: Game, id: u64, t: u64) {
     g.ents[id].fork = g.ents[t].kind == FARM
     g.ents[id].wx = g.ents[t].x
     g.ents[id].wy = g.ents[t].y
-    if g.ents[t].kind == FARM { g.ents[t].tgt = id }
-    if g.ents[id].carry >= g.load_of(g.ents[id].owner) {
+    if g.ents[t].kind == FARM {
+        if g.works(g.ents[t].tgt, t) && g.ents[t].tgt != id { g.ents[t].mate = id } else { g.ents[t].tgt = id }
+    }
+    if g.ents[id].carry >= (if g.ents[id].kind == FISHER { CATCH } else { g.load_of(g.ents[id].owner) }) {
         g.send_home(id)
         return
     }
@@ -480,7 +486,9 @@ pub fn Game.order_gather(mut g: Game, id: u64, t: u64) {
 fn Game.walk_to_work(mut g: Game, id: u64) {
     let t = g.ents[id].tgt
     if g.ents[t].kind == FARM {
-        let x = g.ents[t].tx.to_f32() + 0.5 + g.rand(20).to_f32() * 0.1
+        // Two share the field, half each.
+        let pair = g.farmers(t, id) > 0
+        let x = g.ents[t].tx.to_f32() + (if !pair { 0.5 + g.rand(20).to_f32() * 0.1 } else if g.ents[t].mate == id { 1.8 + g.rand(8).to_f32() * 0.1 } else { 0.5 + g.rand(8).to_f32() * 0.1 })
         let y = g.ents[t].ty.to_f32() + 0.5 + g.rand(20).to_f32() * 0.1
         g.go_to(id, x, y)
     } else {
@@ -497,7 +505,7 @@ pub fn Game.send_home(mut g: Game, id: u64) {
         let b = g.live[k]
         k += 1
         let o = g.ents[b]
-        if o.owner != e.owner || !o.alive || !o.built || !accepts(o.kind, e.ckind) { continue }
+        if o.owner != e.owner || !o.alive || !o.built || !(if is_ship(e.kind) { o.kind == DOCK } else { accepts(o.kind, e.ckind) && g.same_land(tile(e.x), tile(e.y), tile(o.x), tile(o.y)) }) { continue }
         let d = g.gap(e.x, e.y, b)
         if d < bd {
             bd = d
@@ -530,6 +538,12 @@ pub fn Game.order_garrison(mut g: Game, id: u64, b: u64) -> i32 {
 /// Walk to the door and go in; once inside, fight from the walls.
 fn Game.shelter(mut g: Game, id: u64) {
     let e = g.ents[id]
+    if e.hold != 0 && g.ents[e.hold].kind == FERRY {
+        // At sea: along for the ride.
+        g.ents[id].x = g.ents[e.hold].x
+        g.ents[id].y = g.ents[e.hold].y
+        return
+    }
     if e.hold != 0 {
         // Rest and a roof: wounds slowly close.
         if e.hp < e.maxhp && (g.tick + id.to_i32()) % MEND == 0 { g.ents[id].hp += 1 }
@@ -570,14 +584,17 @@ fn Game.shelter(mut g: Game, id: u64) {
         g.reset_order(id, IDLE)
         return
     }
-    if g.gap(e.x, e.y, e.tgt) > 0.85 {
+    let boat = g.ents[e.tgt].kind == FERRY
+    if g.gap(e.x, e.y, e.tgt) > (if boat { GANGWAY } else { 0.85 }) {
+        if boat && (g.tick + id.to_i32()) % 30 == 0 { g.go_near(id, e.tgt) }
         if g.paths[id].len() == 0 {
+            // Wait on the beach for the ship to come in.
             g.ents[id].fails += 1
-            if g.ents[id].fails > 4 {
+            if g.ents[id].fails > (if boat { BOARDING } else { 4 }) {
                 g.reset_order(id, IDLE)
                 return
             }
-            g.go_near(id, e.tgt)
+            if !boat { g.go_near(id, e.tgt) }
         }
         let _ = g.walk(id)
         return
@@ -598,7 +615,7 @@ fn Game.step_outside(mut g: Game, id: u64) {
     let half = o.size.to_f32() * 0.5 + 0.5
     let side = (id % 3).to_f32() - 1.0
     let along = id % 2 == 0
-    let (fx, fy) = g.elbow_room(tile(o.x + (if along { side * half } else { half })), tile(o.y + (if along { half } else { side * half })))
+    let (fx, fy) = g.elbow_room(tile(o.x + (if along { side * half } else { half })), tile(o.y + (if along { half } else { side * half })), false)
     g.ents[b].held -= 1
     g.ents[id].hold = 0
     g.ents[id].x = fx.to_f32() + 0.5
@@ -635,7 +652,7 @@ pub fn Game.ring_bell(mut g: Game, owner: u32) -> i32 {
         g.rung = false
         for id in g.live.clone() {
             let e = g.ents[id]
-            if e.owner != owner || !e.alive || e.st != GARRISON { continue }
+            if e.owner != owner || !e.alive || e.st != GARRISON || g.ents[e.tgt].kind == FERRY { continue }
             calling = false
             g.pick_up_work(id)
         }
@@ -646,7 +663,7 @@ pub fn Game.ring_bell(mut g: Game, owner: u32) -> i32 {
     let halls: Vec<(u64, i32)> = []
     for id in g.live {
         let e = g.ents[id]
-        if e.owner == owner && e.alive && e.built && room_in(e.kind) > 0 { halls.push((id, room_in(e.kind))) }
+        if e.owner == owner && e.alive && e.built && room_in(e.kind) > 0 && e.kind != FERRY { halls.push((id, room_in(e.kind))) }
     }
     for id in g.live {
         let e = g.ents[id]
@@ -684,6 +701,7 @@ pub fn Game.ring_bell(mut g: Game, owner: u32) -> i32 {
 pub fn Game.find_resource(g: Game, kind: u32, x: f32, y: f32, r: f32, owner: u32) -> u64 {
     let best: u64 = 0
     let bd = r
+    let here = g.land_at(tile(x), tile(y))
     let k: u64 = 0
     while k < g.res.len() {
         let id = g.res[k]
@@ -695,11 +713,14 @@ pub fn Game.find_resource(g: Game, kind: u32, x: f32, y: f32, r: f32, owner: u32
         if d < r && e.down > 0 { d -= 1.5 }
         if d >= bd { continue }
         // Only trees at the edge of a wood can be reached.
-        if !(g.free(e.tx + 1, e.ty) || g.free(e.tx - 1, e.ty) || g.free(e.tx, e.ty + 1) || g.free(e.tx, e.ty - 1)) { continue }
+        let sea = kind == FISH
+        if !(g.open_tile(e.tx + 1, e.ty, sea) || g.open_tile(e.tx - 1, e.ty, sea) || g.open_tile(e.tx, e.ty + 1, sea) || g.open_tile(e.tx, e.ty - 1, sea)) { continue }
+        // Nobody walks to another island.
+        if !sea && here != 0 && g.land_at(e.tx, e.ty) != here { continue }
         let crowd: f32 = 0.0
         for w in g.live {
             let v = g.ents[w]
-            if v.kind == VILLAGER && v.owner == owner && v.work == id && v.st >= GATHER && v.st <= RETURN { crowd += 1.2 }
+            if (v.kind == VILLAGER || v.kind == FISHER) && v.owner == owner && v.work == id && v.st >= GATHER && v.st <= RETURN { crowd += 1.2 }
         }
         if d + crowd < bd {
             bd = d + crowd
@@ -709,14 +730,28 @@ pub fn Game.find_resource(g: Game, kind: u32, x: f32, y: f32, r: f32, owner: u32
     best
 }
 
+/// Whether villager `v` has its job on this farm.
+fn Game.works(g: Game, v: u64, farm: u64) -> bool { g.alive(v) && g.ents[v].work == farm }
+
+/// How many work a farm, leaving `but` out of the count.
+pub fn Game.farmers(g: Game, farm: u64, but: u64) -> i32 {
+    let a = g.ents[farm].tgt
+    let b = g.ents[farm].mate
+    (if a != but && g.works(a, farm) { 1 } else { 0 }) + (if b != but && b != a && g.works(b, farm) { 1 } else { 0 })
+}
+
+/// The nearest farm with room for another farmer. An empty one is worth a few steps more.
 pub fn Game.find_farm(g: Game, owner: u32, x: f32, y: f32, r: f32) -> u64 {
     let best: u64 = 0
-    let bd = r
+    let bd = r + 4.0
     for id in g.live {
         let e = g.ents[id]
         if e.kind != FARM || e.owner != owner || !e.alive || !e.built { continue }
-        if e.tgt != 0 && g.alive(e.tgt) && g.ents[e.tgt].work == id { continue }
+        let busy = g.farmers(id, 0)
+        if busy >= FARMERS { continue }
         let d = dist(x, y, e.x, e.y)
+        if d >= r { continue }
+        d += busy.to_f32() * 4.0
         if d < bd {
             bd = d
             best = id
@@ -732,7 +767,9 @@ fn Game.next_work(mut g: Game, id: u64) {
     if e.ckind == R_WOOD { found = g.find_resource(TREE, e.wx, e.wy, 11.0, e.owner) }
     if e.ckind == R_GOLD { found = g.find_resource(GOLD, e.wx, e.wy, 9.0, e.owner) }
     if e.ckind == R_STONE { found = g.find_resource(QUARRY, e.wx, e.wy, 9.0, e.owner) }
-    if e.ckind == R_FOOD {
+    if e.kind == FISHER {
+        found = g.find_resource(FISH, e.wx, e.wy, 60.0, e.owner)
+    } else if e.ckind == R_FOOD {
         found = g.find_resource(BERRIES, e.wx, e.wy, 8.0, e.owner)
         if found == 0 { found = g.find_resource(DEER, e.wx, e.wy, 12.0, e.owner) }
         if found == 0 { found = g.find_farm(e.owner, e.wx, e.wy, 12.0) }
@@ -887,6 +924,7 @@ pub fn Game.acquire(g: Game, id: u64, r: f32) -> u64 {
         if !g.touches(id, t) { continue }
         let d = g.gap(e.x, e.y, t)
         if d > r || (e.kind == CATAPULT && o.size == 0 && d < TOO_NEAR) { continue }
+        if g.map == ISLANDS && !g.in_reach(id, t, d) { continue }
         let score = d
         if o.kind == VILLAGER || o.kind == BALLOON { score += 3.0 }
         if is_building(o.kind) { score += 20.0 }
@@ -912,7 +950,16 @@ pub fn Game.kill(mut g: Game, id: u64) {
         if e.kind == TREE { g.emit(EV_FELL, id.to_i32() * 4 + (if e.down > 0 { 2 } else { 0 }), e.x, e.y) }
         return
     }
-    if e.held > 0 { g.empty_out(id, false) }
+    if e.held > 0 && e.kind == FERRY {
+        // Nobody here can swim in mail.
+        for p in g.live.clone() {
+            if g.ents[p].hold != id || !g.ents[p].alive { continue }
+            g.ents[p].hold = 0
+            g.ents[p].alive = false
+            g.ents[p].hp = 0
+            g.players[e.owner].lost += 1
+        }
+    } else if e.held > 0 { g.empty_out(id, false) }
     // Queued units die with the building, but the player gets the money back.
     let q = g.queues[id].clone()
     for k in q { g.pay(e.owner, k, 1) }
@@ -1036,6 +1083,8 @@ fn Game.strike(mut g: Game, id: u64, t: u64) {
         let dur = std.num.max((d * 1.7).to_i32(), 3)
         let rock = e.kind == SLINGER || ((e.kind == TOWN || e.kind == TOWER) && !g.players[e.owner].feudal)
         g.shots.push(Shot { sx: e.x, sy: e.y, tx: o.x, ty: o.y, tgt: t, src: id, dmg, dur, rock })
+        // The second archer on deck.
+        if e.kind == GALLEY { g.shots.push(Shot { sx: e.x + e.dy * 0.5, sy: e.y - e.dx * 0.5, tx: o.x, ty: o.y, tgt: t, src: id, dmg, dur: dur + 3, rock }) }
         g.emit(EV_ARROW, dur + (if rock { STONE } else { 0 }), e.x, e.y)
     } else {
         g.emit(EV_HIT, e.kind.to_i32() + (if o.size > 0 { ON_WALL } else { 0 }), e.x, e.y)
@@ -1608,7 +1657,7 @@ fn Game.gather(mut g: Game, id: u64) {
         }
         return
     }
-    let near = if o.kind == FARM { g.gap(e.x, e.y, e.tgt) < 0.05 && g.paths[id].len() == 0 } else { g.gap(e.x, e.y, e.tgt) <= 0.8 }
+    let near = if o.kind == FARM { g.gap(e.x, e.y, e.tgt) < 0.05 && g.paths[id].len() == 0 } else { g.gap(e.x, e.y, e.tgt) <= (if is_ship(e.kind) { SHIP_SIDE } else { 0.8 }) }
     if !near {
         // No room left round this one: try the next.
         if e.stuck > 9 && o.kind != FARM && g.gap(e.x, e.y, e.tgt) < 2.5 {
@@ -1648,7 +1697,7 @@ fn Game.gather(mut g: Game, id: u64) {
     }
     if o.down > 0 { g.along_trunk(id) }
     // Ticks for each one picked up, a quarter fewer with the right tool.
-    let pace: i32 = if o.kind == FARM { 32 } else if o.kind == BERRIES || o.kind == DEER { 25 } else { 28 }
+    let pace: i32 = if o.kind == FARM { 32 } else if o.kind == FISH { 22 } else if o.kind == BERRIES || o.kind == DEER { 25 } else { 28 }
     let tool = if o.kind == TREE { AXES } else if o.kind == GOLD || o.kind == QUARRY { PICKS } else { SICKLES }
     if g.knows(e.owner, tool) { pace = pace * 3 / 4 }
     if g.ents[id].timer % pace != 0 { return }
@@ -1668,7 +1717,7 @@ fn Game.gather(mut g: Game, id: u64) {
             g.kill(e.tgt)
         }
     }
-    if g.ents[id].carry >= g.load_of(e.owner) {
+    if g.ents[id].carry >= (if e.kind == FISHER { CATCH } else { g.load_of(e.owner) }) {
         g.send_home(id)
     } else if o.kind == FARM && g.ents[id].timer % 96 == 0 && g.alive(e.tgt) {
         g.walk_to_work(id)
@@ -1681,7 +1730,7 @@ fn Game.deliver(mut g: Game, id: u64) {
         g.send_home(id)
         return
     }
-    if g.gap(e.x, e.y, e.tgt) > 0.85 {
+    if g.gap(e.x, e.y, e.tgt) > (if is_ship(e.kind) { SHIP_SIDE } else { 0.85 }) {
         if g.paths[id].len() == 0 {
             g.ents[id].fails += 1
             if g.ents[id].fails > 6 {
@@ -1719,7 +1768,7 @@ fn Game.construct(mut g: Game, id: u64) {
         let _ = g.walk(id)
         return
     }
-    if g.gap(e.x, e.y, e.tgt) > (if is_siege(o.kind) { SIEGE_SIDE } else { 0.85 }) {
+    if g.gap(e.x, e.y, e.tgt) > (if is_ship(o.kind) { GANGWAY } else if is_siege(o.kind) { SIEGE_SIDE } else { 0.85 }) {
         if g.paths[id].len() == 0 {
             g.ents[id].fails += 1
             if g.ents[id].fails > 4 {
@@ -1823,7 +1872,7 @@ fn Game.after_build(mut g: Game, id: u64, b: u64) {
             next = t
         }
     }
-    if o.kind == FARM && (o.tgt == 0 || !g.alive(o.tgt)) {
+    if o.kind == FARM && g.farmers(b, id) < FARMERS {
         g.order_gather(id, b)
         return
     }
@@ -2181,10 +2230,10 @@ pub fn Game.plan_at(g: Game, x: i32, y: i32) -> i32 {
 /// 13 busy with an age or a tech, 14 needs the first step before the second.
 pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
     let e = g.ents[b]
-    let fits = (e.kind == TOWN && (kind == VILLAGER || is_age(kind) || kind == BALLOON)) || (is_tech(kind) && school_of(kind) == e.kind) || (e.kind == MONASTERY && kind == MONK) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind)) || (e.kind == WORKSHOP && is_siege(kind))
+    let fits = (e.kind == TOWN && (kind == VILLAGER || is_age(kind) || kind == BALLOON)) || (is_tech(kind) && school_of(kind) == e.kind) || (e.kind == MONASTERY && kind == MONK) || (e.kind == BARRACKS && (is_blade(kind) || kind == DRUMMER)) || (e.kind == RANGE && is_bow(kind) && !is_mounted(kind)) || (e.kind == STABLE && is_mounted(kind)) || (e.kind == WORKSHOP && is_siege(kind)) || (e.kind == DOCK && is_ship(kind))
     if !e.alive || !e.built || !fits { return 5 }
     // Each age trains its own soldiers.
-    if kind == SWORDSMAN || kind == ARCHER || kind == KNIGHT || kind == HORSE_ARCHER || kind == HORSEMAN || is_siege(kind) {
+    if kind == SWORDSMAN || kind == ARCHER || kind == KNIGHT || kind == HORSE_ARCHER || kind == HORSEMAN || is_siege(kind) || kind == GALLEY {
         if !g.players[e.owner].feudal { return 6 }
     }
     if kind == TREBUCHET && !g.players[e.owner].third { return 6 }
@@ -2297,10 +2346,19 @@ fn Game.run_building(mut g: Game, id: u64) {
             oy = e.y + clampf((e.ry - e.y) / l * half * 1.6, -half - 0.5, half + 0.5)
         }
     }
-    let (fx, fy) = g.elbow_room(tile(ox), tile(oy))
+    let (fx, fy) = if is_ship(kind) { g.slip(id, ox, oy) } else { g.elbow_room(tile(ox), tile(oy), false) }
     let u = g.spawn(kind, e.owner, fx.to_f32() + 0.5, fy.to_f32() + 0.5)
     g.players[e.owner].trained += 1
     g.emit(EV_TRAINED, (kind * 4 + e.owner).to_i32(), e.x, e.y)
+    // A new fishing ship knows what it is for.
+    if kind == FISHER {
+        let on_fish = e.rally && g.alive(e.rtgt) && g.ents[e.rtgt].kind == FISH
+        let t = if on_fish { e.rtgt } else if e.rally { 0 } else { g.find_resource(FISH, e.x, e.y, 30.0, e.owner) }
+        if t != 0 {
+            g.order_gather(u, t)
+            return
+        }
+    }
     if !e.rally { return }
     if kind == VILLAGER && g.alive(e.rtgt) {
         let tk = g.ents[e.rtgt].kind
@@ -2438,7 +2496,7 @@ pub fn Game.step(mut g: Game) {
             continue
         }
         // Caught where a building now stands: step out of it before anything else.
-        if e.hold == 0 && !e.up && g.paths[id].len() == 0 && !g.free(tile(e.x), tile(e.y)) {
+        if e.hold == 0 && !e.up && g.paths[id].len() == 0 && !g.open_tile(tile(e.x), tile(e.y), is_ship(e.kind)) {
             let gx = e.gx
             let gy = e.gy
             g.go_to(id, e.x, e.y)
@@ -2483,6 +2541,9 @@ pub fn Game.step(mut g: Game) {
                     let f = g.ents[id].fails
                     g.go_to(id, e.gx, e.gy)
                     g.ents[id].fails = f + 1
+                } else if e.ashore != 0 {
+                    g.reset_order(id, IDLE)
+                    let _ = g.land_party(id, e.ax, e.ay, e.rx, e.ry, e.ashore == 2)
                 } else {
                     g.reset_order(id, IDLE)
                 }

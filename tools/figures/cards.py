@@ -1,5 +1,5 @@
 """Make the pictures on the start screen's cards: cards.py <work dir> <web dir>. Needs Pillow.
-The work dir holds screenshots of the game without its panels: c-m0.png and c-m1.png (each map whole, 2000 x 1100, zoom .3),
+The work dir holds screenshots of the game without its panels: c-m0.png to c-m2.png (each map whole, 2000 x 1100, zoom .3),
 c-n0.png and c-n1.png (a British and a French town, 1500 x 1300, zoom 2.6); and hb.raw and hf.raw, from LOW=1 render s5b / s5f <file> 16 14 3 1."""
 import os, struct, sys
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
@@ -10,7 +10,8 @@ def shade(im, deep):  # darker towards the edges
     return Image.composite(im, ImageEnhance.Brightness(im).enhance(deep), m)
 def save(im, name): im.save(f'{out}/{name}.webp', quality=86, method=6); print(name, os.path.getsize(f'{out}/{name}.webp') // 1024, 'kB')
 
-for i in 0, 1:
+for i in 0, 1, 2:
+    if not os.path.exists(f'{work}/c-m{i}.png'): continue
     im = Image.open(f'{work}/c-m{i}.png').convert('RGB'); x0, x1, y0, y1 = 155, 1845, 36, 882; land = im.crop((x0, y0, x1, y1)); w, h = land.size
     m = Image.new('L', (w, h), 0); ImageDraw.Draw(m).polygon([(w / 2, 6), (w - 12, h / 2), (w / 2, h - 6), (12, h / 2)], fill=255)
     back = ImageEnhance.Brightness(land.crop((w // 2 - 330, h // 2 - 242, w // 2 + 330, h // 2 + 242)).resize((W, H)).filter(ImageFilter.GaussianBlur(26))).enhance(.42)

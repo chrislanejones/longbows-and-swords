@@ -22,14 +22,21 @@ Open `web/index.html` in a browser. No server needed.
   There are five steps. Easy: a handful of raiders about every six minutes. Moderately Easy: a few more, a little sooner. Medium: small raids every five, and they go home again. Moderately Hard: bigger ones every four, with a catapult or two. Hard: everyone it has, every three.
   You can change this in the menu in the middle of a battle.
 - **Two Rivers** has open country between the towns and a river across each far corner. **The Great River** runs between
-  the towns, and its three fords are the only way across. Each battle lays the land out afresh:
+  the towns, and its three fords are the only way across. On **Islands** each town
+  has an island to itself, with everything it needs, and small islands out at sea hold more gold. Each battle lays the land out afresh:
   rivers, fords, lakes, hills, woods, the road, gold, stone and berries all move. **Restart** keeps the same land.
 - Start with five villagers, a slinger to scout with, and no buildings. Build the Town Centre first, then houses for population.
   Your settlers can see all the land round their camp until the Town Centre stands. It stays on the map after that.
-- Food comes from berries, deer and farms; wood from trees; gold from mines; stone from
+- Only Islands has the **Dock** (150 wood). It stands in the water against the shore, and looks much the same for both sides. It builds three ships.
+  The **Fishing Ship** (75 wood) nets shoals and brings the catch to the dock. The **Transport Ship** (125 wood) carries ten people, horses
+  or machines: right-click it to board, then right-click the far shore to land. The **Galley** (100 wood, 30 gold, Second Age) shoots arrows at ships
+  and at whoever stands near the shore. Only arrows and stones can hit a ship, villagers mend them, and everyone aboard a sunken transport is lost.
+  The computer fishes too, settles the gold islands, and lands its raiders on your beaches.
+- Food comes from berries, deer, fish and farms; wood from trees; gold from mines; stone from
   the pale rocks near each town. A mining camp takes both gold and stone.
 - The land has hills to cross, cliffs that block the way and rivers with fords less than a foot deep.
   Wading is slow. Buildings need nearly level ground.
+- Two villagers can work one farm.
 - Villagers struck at work fight back, then return to it: farmers with pitchforks, everyone else with a dagger.
 - The **Menu** button, or **Esc**, stops the battle and opens the menu: restart, new battle, resign, models, controls and
   settings (sound, keys, game speed, scrolling), plus diplomacy, trade and scores. Settings are remembered. **P** pauses without the menu.

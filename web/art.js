@@ -106,7 +106,7 @@ const Art = (() => {
 
   // ---- buildings: rendered from 3D models by tools/figures, one sheet for each side and stage ----
   // stage: 0 a tenth built, 1 half built, 2 finished, 3 a tenth destroyed, 4 half destroyed, 5 burnt out, 6 rubble.
-  const NAMES = { 10: 'town', 12: 'mill', 13: 'lumber', 14: 'mine', 16: 'barr', 17: 'range', 19: 'stable', 27: 'wa3', 28: 'gatex', 29: 'tower', 32: 'monast', 34: 'castle', 40: 'wonder', 35: 'smith', 36: 'siege' }, stages = new Map();
+  const NAMES = { 10: 'town', 12: 'mill', 13: 'lumber', 14: 'mine', 16: 'barr', 17: 'range', 19: 'stable', 27: 'wa3', 28: 'gatex', 29: 'tower', 32: 'monast', 34: 'castle', 40: 'wonder', 35: 'smith', 36: 'siege', 41: 'dock' }, stages = new Map();
   function structure(name, civ, stage) {
     const key = name + '.' + (civ ? 'f' : 'b') + '.' + stage; let f = stages.get(key); if (f) return f;
     const [file, x, y, w, h, ox, oy, sx, sy, sw, sh, sox, soy, fires, flags, flues] = BUILDINGS.at[key], k = BUILDINGS.scale;
@@ -168,9 +168,9 @@ const Art = (() => {
   const haze = () => sprite('haze', 64, 64, 32, 32, g => { const q = g.createRadialGradient(0, 0, 2, 0, 0, 32); q.addColorStop(0, '#b9ab90e0'); q.addColorStop(.5, '#b0a28a70'); q.addColorStop(1, '#a89a8200'); g.fillStyle = q; g.fillRect(-32, -32, 64, 64); });
   function frameOf(name, n, scale) {
     const key = name + n, s = need('people/' + name); let f = figures.get(key); if (f) return f;
-    if (/^s3\d/.test(name)) scale = 2.5; // siege machines are big, and rendered a little coarser
+    if (/^s[34]\d/.test(name)) scale = 2.5; // siege machines and ships are big, and rendered a little coarser
     const [x, y, w, h, ox, oy] = PEOPLE.sheets[name].slice(n * 6, n * 6 + 6);
-    f = { img: s, x, y, pw: w, ph: h, w: w / scale, h: h / scale, ox: ox / scale, oy: oy / scale, bare: /^s[23]\d/.test(name) }; figures.set(key, f); return f;
+    f = { img: s, x, y, pw: w, ph: h, w: w / scale, h: h / scale, ox: ox / scale, oy: oy / scale, bare: /^s[234]\d/.test(name) }; figures.set(key, f); return f;
   }
   // The French have four of the eight villagers, so that each side needs fewer pictures.
   const setOf = (kind, civ, look) => kind === 1 ? `v${civ ? 4 + look % 4 : look % 6}${civ ? 'f' : 'b'}` : `s${kind}${civ ? 'f' : 'b'}`;

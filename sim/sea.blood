@@ -1,0 +1,713 @@
+/// Islands: the sea, the docks, the ships, and how the computer uses them.
+namespace realm
+
+/// Ticks people wait on the beach for a ship to come in.
+pub const BOARDING: i32 = 700
+
+/// Open water a ship can lie in.
+pub fn Game.floats(g: Game, x: i32, y: i32) -> bool { inside(x, y) && g.terrain[at(x, y)] == T_WATER && g.block[at(x, y)] == WATER_MARK }
+
+pub fn Game.open_tile(g: Game, x: i32, y: i32, sea: bool) -> bool { if sea { g.floats(x, y) } else { g.free(x, y) } }
+
+/// Open water for a ship; open ground, or a gate that lets them by, for anyone else.
+pub fn Game.passes(g: Game, x: i32, y: i32, w: Walker) -> bool { if w.sea { g.floats(x, y) } else { g.opens(x, y, w.who) } }
+
+/// Which island a tile is on. 0 at sea, and everywhere on the other maps.
+pub fn Game.land_at(g: Game, x: i32, y: i32) -> u8 { if inside(x, y) { g.isle[at(x, y)] } else { 0 } }
+
+/// Whether one can walk from one place to the other, as far as the sea goes.
+pub fn Game.same_land(g: Game, x: i32, y: i32, tx: i32, ty: i32) -> bool { g.land_at(x, y) == g.land_at(tx, ty) }
+
+/// The island something stands on. A dock belongs to the one it leans against.
+pub fn Game.isle_of(g: Game, id: u64) -> u8 {
+    let e = g.ents[id]
+    if e.kind != DOCK { return g.land_at(tile(e.x), tile(e.y)) }
+    for k in 0..e.size {
+        for (x, y) in [(e.tx + k, e.ty - 1), (e.tx + k, e.ty + e.size), (e.tx - 1, e.ty + k), (e.tx + e.size, e.ty + k)] {
+            let i = g.land_at(x, y)
+            if i != 0 { return i }
+        }
+    }
+    0
+}
+
+/// Whether a dock fits here: all in the water, one side against walkable shore, and a way out to sea.
+pub fn Game.moors(g: Game, tx: i32, ty: i32, owner: u32) -> bool {
+    if g.map != ISLANDS { return false }
+    let n = stats(DOCK).size
+    for y in ty..ty + n {
+        for x in tx..tx + n {
+            if !g.floats(x, y) { return false }
+            if owner == g.me && !g.ais[g.me].on && g.fog[at(x, y)] == 0 { return false }
+        }
+    }
+    let shore: i32 = 0
+    let sea: i32 = 0
+    for k in 0..n {
+        for (x, y) in [(tx + k, ty - 1), (tx + k, ty + n), (tx - 1, ty + k), (tx + n, ty + k)] {
+            if g.free(x, y) { shore += 1 }
+            if g.floats(x, y) { sea += 1 }
+        }
+    }
+    shore > 0 && sea > 2
+}
+
+/// Where a new ship is launched: near (x, y), in the most open water round the dock, and clear of other ships.
+pub fn Game.slip(g: Game, dock: u64, x: f32, y: f32) -> (i32, i32) {
+    let d = g.ents[dock]
+    let best = g.nearest(tile(x), tile(y), true)
+    let top: f32 = -99.0
+    for ty in tile(d.y) - 4..tile(d.y) + 5 {
+        for tx in tile(d.x) - 4..tile(d.x) + 5 {
+            let px = middle(tx)
+            let py = middle(ty)
+            if !g.floats(tx, ty) || g.gap(px, py, dock) < 1.1 { continue }
+            let score: f32 = 0.0 - dist(px, py, x, y) * 0.5
+            for oy in -2i32..3i32 {
+                for ox in -2i32..3i32 { if g.floats(tx + ox, ty + oy) { score += 1.0 } }
+            }
+            if score <= top { continue }
+            let clear = true
+            for id in g.live {
+                let e = g.ents[id]
+                if e.alive && is_ship(e.kind) && dist(e.x, e.y, px, py) < 1.8 { clear = false }
+            }
+            if clear {
+                best = (tx, ty)
+                top = score
+            }
+        }
+    }
+    best
+}
+
+/// Whether there is any point in going for a target `d` away: not when the sea lies between and it is out of shot.
+pub fn Game.in_reach(g: Game, id: u64, t: u64, d: f32) -> bool {
+    let e = g.ents[id]
+    let o = g.ents[t]
+    if d <= g.reach_from(id) { return true }
+    if is_ship(e.kind) {
+        if is_ship(o.kind) || o.kind == DOCK { return true }
+        return g.coast[at(tile(o.x), tile(o.y))].to_f32() - o.size.to_f32() * 0.5 < stats(e.kind).range - 0.5
+    }
+    !is_ship(o.kind) && g.isle_of(t) == g.land_at(tile(e.x), tile(e.y))
+}
+
+// ---- the map -------------------------------------------------------------------------------
+
+fn beside_it(d: i32) -> (i32, i32) { if d == 0 { (1, 0) } else if d == 1 { (-1, 0) } else if d == 2 { (0, 1) } else { (0, -1) } }
+
+fn middle(v: i32) -> f32 { v.to_f32() + 0.5 }
+
+/// Two home islands across from each other, and three to five small ones between and beside them.
+fn Game.lay_islands(mut g: Game, lay: u32) {
+    let span = N.to_f32()
+    let far = span * 0.5
+    let isles: Vec<(f32, f32, f32)> = [(20.5, span - 20.5, 19.0), (far, far, 5.6 + hash2(40, 11, lay) * 1.2)]
+    isles.push((17.0 + hash2(41, 11, lay) * 6.0, 22.0 + hash2(42, 11, lay) * 4.0, 5.2 + hash2(43, 11, lay) * 1.4))
+    if hash2(44, 11, lay) < 0.6 { isles.push((39.0 + hash2(45, 11, lay) * 5.0, 9.5 + hash2(46, 11, lay) * 2.0, 5.0 + hash2(47, 11, lay))) }
+    for y in 0..N {
+        for x in 0..N {
+            let fx = middle(x)
+            let fy = middle(y)
+            let best: f32 = -99.0
+            for (ix, iy, r) in isles {
+                let d = std.f32.min(dist(fx, fy, ix, iy), dist(fx, fy, span - ix, span - iy))
+                if r - d > best { best = r - d }
+            }
+            let mx = (N - 1 - x).to_f32()
+            let my = (N - 1 - y).to_f32()
+            let rough = (noise(x.to_f32() * 0.19, y.to_f32() * 0.19, lay + 31) + noise(mx * 0.19, my * 0.19, lay + 31) - 1.0) * 3.6
+            let fine = (noise(x.to_f32() * 0.5, y.to_f32() * 0.5, lay + 32) + noise(mx * 0.5, my * 0.5, lay + 32) - 1.0) * 1.1
+            // Water all round, so that ships can reach every shore.
+            let rim = std.num.min(std.num.min(x, y), std.num.min(N - 1 - x, N - 1 - y)).to_f32() - 2.5
+            let v = std.f32.min(best + rough + fine, rim + fine * 0.5)
+            let t = at(x, y)
+            if v <= 0.0 { g.terrain[t] = T_WATER } else if v < 1.3 { g.terrain[t] = T_BANK }
+        }
+    }
+    // Ponds that no ship can get out of are filled in, and specks of land taken away.
+    let open = g.flood(at(0, 0), true)
+    for t in 0..CELLS {
+        if g.terrain[t] == T_WATER && open[t] == 0 { g.terrain[t] = T_BANK }
+    }
+    let next: u8 = 1
+    for (ix, iy, _) in isles {
+        for side in 0..2i32 {
+            let c = at(tile(if side == 0 { ix } else { span - ix }), tile(if side == 0 { iy } else { span - iy }))
+            if g.isle[c] != 0 || g.terrain[c] == T_WATER { continue }
+            let mine = g.flood(c, false)
+            for t in 0..CELLS { if mine[t] != 0 { g.isle[t] = next } }
+            next += 1
+        }
+    }
+    for t in 0..CELLS {
+        if g.isle[t] == 0 { g.terrain[t] = T_WATER }
+        if g.terrain[t] == T_WATER {
+            g.block[t] = WATER_MARK
+            g.occ[t] = WATER_MARK
+        }
+    }
+    // Steps to the shore, spreading out from it over land and sea alike.
+    let edge: Vec<u64> = []
+    for y in 0..N {
+        for x in 0..N {
+            let wet = g.terrain[at(x, y)] == T_WATER
+            for d in 0..4i32 {
+                let (ox, oy) = beside_it(d)
+                if g.coast[at(x, y)] == 0 && inside(x + ox, y + oy) && (g.terrain[at(x + ox, y + oy)] == T_WATER) != wet {
+                    g.coast[at(x, y)] = 1
+                    edge.push(at(x, y))
+                }
+            }
+        }
+    }
+    let k: u64 = 0
+    while k < edge.len() {
+        let t = edge[k]
+        k += 1
+        let x = (t % N.to_u64()).to_i32()
+        let y = (t / N.to_u64()).to_i32()
+        for d in 0..4i32 {
+            let (ox, oy) = beside_it(d)
+            if !inside(x + ox, y + oy) || g.coast[at(x + ox, y + oy)] != 0 { continue }
+            g.coast[at(x + ox, y + oy)] = g.coast[t] + 1
+            edge.push(at(x + ox, y + oy))
+        }
+    }
+}
+
+/// Every tile joined to this one, all water or all land.
+fn Game.flood(g: Game, from: u64, wet: bool) -> Vec<u8> {
+    let out = Vec.filled<u8>(CELLS, 0)
+    let todo: Vec<u64> = [from]
+    out[from] = 1
+    let k: u64 = 0
+    while k < todo.len() {
+        let t = todo[k]
+        k += 1
+        let x = (t % N.to_u64()).to_i32()
+        let y = (t / N.to_u64()).to_i32()
+        for d in 0..4i32 {
+            let (ox, oy) = beside_it(d)
+            if !inside(x + ox, y + oy) { continue }
+            let n = at(x + ox, y + oy)
+            if out[n] != 0 || (g.terrain[n] == T_WATER) != wet { continue }
+            out[n] = 1
+            todo.push(n)
+        }
+    }
+    out
+}
+
+/// Gold and a little stone on the small islands, and shoals in the sea, more of them near home.
+fn Game.stock_sea(mut g: Game, lay: u32) {
+    // The home islands are numbers 1 and 2.
+    let last: u8 = 0
+    for t in 0..CELLS { if g.isle[t] > last { last = g.isle[t] } }
+    for i in 3u8..last + 1 {
+        // The middle of it is where the shore is furthest.
+        let c: u64 = 0
+        for t in 0..CELLS / 2 { if g.isle[t] == i && (c == 0 || g.coast[t] > g.coast[c]) { c = t } }
+        if c == 0 { continue }
+        let x = (c % N.to_u64()).to_i32()
+        let y = (c / N.to_u64()).to_i32()
+        // Trees came first here: the gold takes their place.
+        for oy in -2..3i32 {
+            for ox in -2..3i32 {
+                for t in [at(x + ox, y + oy), at(N - 1 - x - ox, N - 1 - y - oy)] {
+                    let o = g.occ[t].to_u64()
+                    if o != 0 && o < g.ents.len() && g.ents[o].kind == TREE { g.kill(o) }
+                }
+            }
+        }
+        g.clump(GOLD, x, y, 6)
+        g.clump(QUARRY, x + 2, y, 2)
+    }
+    g.events.clear()
+    let keep: Vec<u64> = []
+    for id in g.res { if g.ents[id].alive { keep.push(id) } }
+    g.res = move keep
+    let near: i32 = 0
+    let out: i32 = 0
+    for k in 0..600i32 {
+        let x = (hash2(k, 51, lay) * N.to_f32()).to_i32()
+        let y = (hash2(k, 52, lay) * N.to_f32()).to_i32()
+        if x < 2 || y < 2 || x > N - 3 || y > N - 3 || !g.floats(x, y) { continue }
+        let deep = g.coast[at(x, y)]
+        let home = dist(middle(x), middle(y), 20.5, N.to_f32() - 20.5) < 30.0
+        if deep < 4 || (home && deep > 9) || (if home { near >= 9 } else { out >= 7 }) { continue }
+        let clear = true
+        for id in g.res { if g.ents[id].kind == FISH && dist(g.ents[id].x, g.ents[id].y, middle(x), middle(y)) < 5.0 { clear = false } }
+        if !clear || dist(middle(x), middle(y), N.to_f32() * 0.5, N.to_f32() * 0.5) < 3.0 { continue }
+        let _ = g.place(FISH, GAIA, x, y)
+        let _ = g.place(FISH, GAIA, N - 1 - x, N - 1 - y)
+        if home { near += 1 } else { out += 1 }
+    }
+}
+
+// ---- getting on and off --------------------------------------------------------------------
+
+/// Bring an idle transport in to the piece of shore someone is walking to.
+pub fn Game.meet(mut g: Game, ship: u64, id: u64) {
+    if g.ents[ship].kind != FERRY || g.ents[ship].st != IDLE { return }
+    let e = g.ents[id]
+    let x = tile(e.x)
+    let y = tile(e.y)
+    if g.paths[id].len() > 0 {
+        x = g.paths[id][0].to_i32() % N
+        y = (g.paths[id][0] % CELLS.to_u32()).to_i32() / N
+    }
+    let (sx, sy) = g.nearest(x, y, true)
+    if dist(middle(sx), middle(sy), g.ents[ship].x, g.ents[ship].y) > 0.8 { g.order_move(ship, middle(sx), middle(sy)) }
+}
+
+/// Sail to the water nearest (x, y) and put everyone ashore there. They go on to (gx, gy), fighting on the way if it is war.
+pub fn Game.order_land(mut g: Game, ship: u64, x: f32, y: f32, gx: f32, gy: f32, war: bool) {
+    let (sx, sy) = g.nearest(tile(x), tile(y), true)
+    g.order_move(ship, middle(sx), middle(sy))
+    g.ents[ship].ashore = if war { 2 } else { 1 }
+    g.ents[ship].ax = x
+    g.ents[ship].ay = y
+    g.ents[ship].rx = gx
+    g.ents[ship].ry = gy
+}
+
+/// Everyone off, one after the other, as long as there is land close by. Returns how many got off.
+pub fn Game.land_party(mut g: Game, ship: u64, x: f32, y: f32, gx: f32, gy: f32, war: bool) -> i32 {
+    let s = g.ents[ship]
+    let l = std.f32.max(dist(s.x, s.y, x, y), 0.1)
+    let step = std.f32.min(l, 1.6)
+    // Towards the side they want to get off on.
+    let (lx, ly) = g.nearest_free(tile(s.x + (x - s.x) / l * step), tile(s.y + (y - s.y) / l * step))
+    if dist(s.x, s.y, middle(lx), middle(ly)) > GANGWAY + 1.2 { return 0 }
+    let n: i32 = 0
+    for id in g.live.clone() {
+        if g.ents[id].hold != ship || !g.ents[id].alive { continue }
+        let (fx, fy) = g.elbow_room(lx, ly, false)
+        g.ents[id].hold = 0
+        g.ents[ship].held -= 1
+        g.ents[id].x = middle(fx)
+        g.ents[id].y = middle(fy)
+        g.ents[id].px = middle(fx)
+        g.ents[id].py = middle(fy)
+        g.reset_order(id, IDLE)
+        let ox = (n % 3).to_f32() * 0.8 - 0.8
+        let oy = (n / 3).to_f32() * 0.8 - 0.8
+        n += 1
+        if !g.same_land(fx, fy, tile(gx), tile(gy)) { continue }
+        if war { g.order_attack_move(id, gx + ox, gy + oy) } else { g.order_move(id, gx + ox, gy + oy) }
+    }
+    n
+}
+
+/// Put everyone ashore at the nearest beach.
+pub fn Game.unload(mut g: Game, ship: u64) -> i32 {
+    let e = g.ents[ship]
+    if e.held == 0 { return 5 }
+    let (x, y) = g.nearest_free(tile(e.x), tile(e.y))
+    if !g.free(x, y) { return 17 }
+    g.order_land(ship, middle(x), middle(y), middle(x), middle(y), false)
+    0
+}
+
+// ---- the computer at sea -------------------------------------------------------------------
+
+/// How many ships of each sort a rival of each strength keeps, and how many of the small islands it holds at once.
+fn fleet(level: u32) -> (i32, i32, i32) {
+    match level {
+        0 => (2, 1, 1),
+        1 => (3, 1, 1),
+        2 => (4, 2, 1),
+        3 => (5, 3, 2),
+        _ => (6, 5, 2),
+    }
+}
+
+/// Villagers sent to mine on a small island.
+const SETTLERS: u64 = 4
+
+/// The island at a tile, or next to it for a tile in the water by the shore.
+fn Game.shore_isle(g: Game, x: i32, y: i32) -> u8 {
+    for r in 0..4i32 {
+        for oy in -r..r + 1 { for ox in -r..r + 1 { if g.land_at(x + ox, y + oy) != 0 { return g.land_at(x + ox, y + oy) } } }
+    }
+    0
+}
+
+fn Game.count_on(g: Game, o: u32, kind: u32, isle: u8, built_only: bool) -> i32 {
+    let n: i32 = 0
+    for id in g.live {
+        let e = g.ents[id]
+        if e.owner == o && e.alive && e.kind == kind && (e.built || !built_only) && e.hold == 0 && g.land_at(tile(e.x), tile(e.y)) == isle { n += 1 }
+    }
+    n
+}
+
+/// Transports with nobody aboard and nothing to do.
+fn Game.idle_ferries(g: Game, o: u32) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for id in g.live {
+        let e = g.ents[id]
+        if e.owner != o || e.kind != FERRY || !e.alive || e.held > 0 { continue }
+        let busy = false
+        for v in g.voyages { if v.ship == id { busy = true } }
+        if !busy { out.push(id) }
+    }
+    out
+}
+
+/// The nearest enemy building on the island a soldier is on, or 0.
+fn Game.next_target(g: Game, o: u32, id: u64) -> u64 {
+    let e = g.ents[id]
+    let here = g.land_at(tile(e.x), tile(e.y))
+    let best: u64 = 0
+    let bd: f32 = 9999.0
+    for t in g.live {
+        let b = g.ents[t]
+        if b.owner != 1 - o || !b.alive || !(is_building(b.kind) || b.kind == VILLAGER) || b.hold != 0 || b.kind == FARM || g.isle_of(t) != here { continue }
+        let d = dist(e.x, e.y, b.x, b.y)
+        if d < bd {
+            bd = d
+            best = t
+        }
+    }
+    best
+}
+
+/// A dock as near to home as the shore allows, looking out to the middle of the map.
+fn Game.lay_dock(mut g: Game, o: u32) {
+    let hx = g.ais[o].hx
+    let hy = g.ais[o].hy
+    let home = g.land_at(tile(hx), tile(hy))
+    let mid = N.to_f32() * 0.5
+    let bd: f32 = 9999.0
+    let bx: i32 = -1
+    let by: i32 = -1
+    for y in 1..N - 4 {
+        for x in 1..N - 4 {
+            if g.coast[at(x + 1, y + 1)] > 3 || !g.floats(x + 1, y + 1) || g.shore_isle(x + 1, y + 1) != home { continue }
+            let d = dist(x.to_f32() + 1.5, y.to_f32() + 1.5, hx, hy) + dist(x.to_f32() + 1.5, y.to_f32() + 1.5, mid, mid) * 0.5
+            if d < bd && g.moors(x, y, o) {
+                bd = d
+                bx = x
+                by = y
+            }
+        }
+    }
+    if bx < 0 { return }
+    let v = g.pick_builder(o, bx.to_f32() + 1.5, by.to_f32() + 1.5)
+    if v == 0 { return }
+    let b = g.found(DOCK, o, bx, by)
+    g.order_build(v, b)
+}
+
+/// Where to land on an island: a quiet piece of shore not too far from (x, y), away from whatever shoots.
+fn Game.beach(g: Game, o: u32, isle: u8, x: f32, y: f32, war: bool) -> (i32, i32) {
+    let guns: Vec<u64> = []
+    for id in g.live {
+        let e = g.ents[id]
+        if e.owner == 1 - o && e.alive && e.built && (e.kind == TOWN || e.kind == TOWER || e.kind == CASTLE) { guns.push(id) }
+    }
+    let least: f32 = if war { 5.0 } else { 0.0 }
+    let best: f32 = 9999.0
+    let bx: i32 = -1
+    let by: i32 = -1
+    for ty in 1..N - 1 {
+        for tx in 1..N - 1 {
+            let t = at(tx, ty)
+            if g.isle[t] != isle || g.coast[t] != 1 || g.block[t] != 0 { continue }
+            let d = dist(middle(tx), middle(ty), x, y)
+            let s = d + (if d < least { 12.0 } else { 0.0 }) + dist(middle(tx), middle(ty), g.ais[o].hx, g.ais[o].hy) * 0.15
+            for k in guns { if g.gap(middle(tx), middle(ty), k) < stats(g.ents[k].kind).range + 2.0 { s += 25.0 } }
+            if s < best {
+                best = s
+                bx = tx
+                by = ty
+            }
+        }
+    }
+    (bx, by)
+}
+
+/// Call people to a transport. It fetches them, then takes them to (x, y) on its island.
+fn Game.embark(mut g: Game, o: u32, ship: u64, crew: [u64], isle: u8, x: f32, y: f32, war: bool) -> bool {
+    if crew.len() == 0 { return false }
+    let (bx, by) = g.beach(o, isle, x, y, war)
+    if bx < 0 { return false }
+    g.order_stop(ship)
+    let n: i32 = 0
+    for id in crew {
+        if n < FERRY_ROOM && g.order_garrison(id, ship) == 0 {
+            if n == 0 { g.meet(ship, id) }
+            n += 1
+        }
+    }
+    if n == 0 { return false }
+    g.voyages.push(Voyage { owner: o, ship, war, since: g.tick, x: middle(bx), y: middle(by), gx: x, gy: y, isle })
+    true
+}
+
+/// Raiders go to the front by transport, ten to a ship, and whoever is left over on a small island is fetched.
+fn Game.ship_out(mut g: Game, o: u32, crew: [u64], strays: [u64], front: u64) {
+    if front == 0 { return }
+    let isle = g.isle_of(front)
+    let fx = g.ents[front].x
+    let fy = g.ents[front].y
+    let port = g.idle_ferries(o)
+    let k: u64 = 0
+    for ship in port {
+        let party: Vec<u64> = []
+        while k < crew.len() && party.len() < FERRY_ROOM.to_u64() {
+            party.push(crew[k])
+            k += 1
+        }
+        if party.len() == 0 && strays.len() > 0 && g.tick % 200 < 20 {
+            // Those on one island at a time.
+            let here = g.land_at(tile(g.ents[strays[0]].x), tile(g.ents[strays[0]].y))
+            if here != isle {
+                for s in strays { if g.land_at(tile(g.ents[s].x), tile(g.ents[s].y)) == here { party.push(s) } }
+                let _ = g.embark(o, ship, party, isle, fx, fy, true)
+            }
+            return
+        }
+        if party.len() == 0 { return }
+        let _ = g.embark(o, ship, party, isle, fx, fy, true)
+    }
+}
+
+/// See every transport through: wait for the stragglers, cross, and come home empty.
+fn Game.run_voyages(mut g: Game, o: u32) {
+    let keep: Vec<Voyage> = []
+    for trip in g.voyages.clone() {
+        let v = trip
+        if v.owner != o {
+            keep.push(v)
+            continue
+        }
+        if !g.alive(v.ship) { continue }
+        let s = g.ents[v.ship]
+        if v.stage == 0 {
+            let coming: i32 = 0
+            for id in g.live { if g.ents[id].alive && g.ents[id].st == GARRISON && g.ents[id].tgt == v.ship && g.ents[id].hold == 0 { coming += 1 } }
+            if coming > 0 && g.tick - v.since < BOARDING {
+                // Lying in the wrong place: try again to come in to where they stand.
+                if s.st == IDLE && (g.tick - v.since) % 100 < 20 {
+                    for id in g.live.clone() {
+                        if g.ents[id].alive && g.ents[id].st == GARRISON && g.ents[id].tgt == v.ship && g.ents[id].hold == 0 && g.paths[id].len() == 0 {
+                            g.meet(v.ship, id)
+                            break
+                        }
+                    }
+                }
+                keep.push(v)
+                continue
+            }
+            if s.held == 0 { continue }
+            g.order_land(v.ship, v.x, v.y, v.gx, v.gy, v.war)
+            v.stage = 1
+            keep.push(v)
+            continue
+        }
+        if s.held == 0 {
+            // All ashore: home again.
+            let d = g.first(o, DOCK)
+            if d != 0 { g.order_move(v.ship, g.ents[d].x + 2.0, g.ents[d].y + 2.0) }
+            continue
+        }
+        if s.st == IDLE {
+            // No room on that piece of shore: somewhere else on the same island.
+            v.stage += 1
+            if v.stage > 8 {
+                let _ = g.unload(v.ship)
+                continue
+            }
+            let (bx, by) = g.beach(o, v.isle, s.x + (v.stage * 3).to_f32(), s.y - (v.stage * 2).to_f32(), false)
+            if bx >= 0 { g.order_land(v.ship, middle(bx), middle(by), v.gx, v.gy, v.war) }
+        }
+        keep.push(v)
+    }
+    g.voyages = move keep
+}
+
+/// The small island most worth going to: gold left on it, close by, and nobody there to object.
+fn Game.next_islet(g: Game, o: u32, from: u8) -> (u8, u64) {
+    let hx = g.ais[o].hx
+    let hy = g.ais[o].hy
+    let best: u64 = 0
+    let bd: f32 = 9999.0
+    for id in g.res {
+        let e = g.ents[id]
+        if e.kind != GOLD || !e.alive { continue }
+        let i = g.land_at(e.tx, e.ty)
+        if i <= 2 || i == from { continue }
+        let d = dist(e.x, e.y, hx, hy)
+        if d >= bd { continue }
+        let taken = false
+        for v in g.voyages { if v.owner == o && !v.war && v.isle == i { taken = true } }
+        for t in g.live {
+            let u = g.ents[t]
+            if !u.alive || u.hold != 0 || u.size == 0 && !is_army(u.kind) && u.kind != VILLAGER { continue }
+            if g.land_at(tile(u.x), tile(u.y)) != i { continue }
+            if u.owner == o && u.kind == VILLAGER { taken = true }
+            if u.owner == 1 - o && (is_building(u.kind) || is_army(u.kind)) { taken = true }
+        }
+        if taken { continue }
+        bd = d
+        best = id
+    }
+    if best == 0 { (0, 0) } else { (g.land_at(g.ents[best].tx, g.ents[best].ty), best) }
+}
+
+/// Once a second on Islands: docks, ships, fishing, and the gold on the small islands.
+/// True while wood has to be put by for the next ship.
+fn Game.go_to_sea(mut g: Game, o: u32, vills: i32, barracks: i32, army: i32, saving: bool) -> bool {
+    let hx = g.ais[o].hx
+    let hy = g.ais[o].hy
+    let home = g.land_at(tile(hx), tile(hy))
+    let p = g.players[o]
+    let level = g.ais[o].level
+    let (boats, guns, holds) = if g.ais[o].easy { fleet(level) } else { fleet(HARD) }
+    g.run_voyages(o)
+    if g.count(o, DOCK, false) == 0 {
+        if vills < 9 { return false }
+        if g.short_of(o, DOCK) == 0 { g.lay_dock(o) }
+        return true
+    }
+    let dock = g.first(o, DOCK)
+    let port = g.idle_ferries(o)
+
+    // Those already out there: a mining camp first, and once the gold is gone, on to the next island or home.
+    let held: i32 = 0
+    let broke = false
+    for i in 3u8..13 {
+        let crew: Vec<u64> = []
+        let any: u64 = 0
+        for id in g.live {
+            let e = g.ents[id]
+            if e.owner != o || e.kind != VILLAGER || !e.alive || e.hold != 0 || g.land_at(tile(e.x), tile(e.y)) != i { continue }
+            if e.st != GARRISON { crew.push(id) }
+            any = id
+        }
+        if any == 0 { continue }
+        held += 1
+        if crew.len() == 0 { continue }
+        let x = g.ents[crew[0]].x
+        let y = g.ents[crew[0]].y
+        let t = g.find_resource(GOLD, x, y, 20.0, o)
+        if t != 0 {
+            if g.count_on(o, MINING, i, false) > 0 { continue }
+            if g.short_of(o, MINING) != 0 { broke = true } else {
+                let (sx, sy) = g.find_site(o, MINING, g.ents[t].tx, g.ents[t].ty, 1, 7, 0)
+                if sx >= 0 {
+                    let b = g.found(MINING, o, sx, sy)
+                    for v in crew { g.order_build(v, b) }
+                }
+            }
+            continue
+        }
+        // Full hands first.
+        let ready = true
+        for v in crew { if g.ents[v].st != IDLE { ready = false } }
+        if !ready || port.len() == 0 { continue }
+        let (to, gold) = g.next_islet(o, i)
+        let _ = if to != 0 { g.embark(o, port[0], crew, to, g.ents[gold].x, g.ents[gold].y, false) } else { g.embark(o, port[0], crew, home, hx, hy, false) }
+        return false
+    }
+    for v in g.voyages {
+        if v.owner == o && !v.war && v.isle > 2 {
+            held += 1
+            if g.short_of(o, MINING) != 0 { broke = true }
+        }
+    }
+    // A camp for those on their way comes before more ships.
+    if broke { return true }
+
+    // A new crew. The gentler the rival, the later it thinks of it.
+    let (to, gold) = g.next_islet(o, 0)
+    let early: i32 = 9600 - std.num.min(level, HARD).to_i32() * 1200
+    let eager = to != 0 && held < holds && vills >= 12 && barracks > 0 && g.tick > early && g.tick >= g.ais[o].next_sail
+    if eager && port.len() > 0 && p.wood >= stats(MINING).wood {
+        let crew: Vec<u64> = []
+        while crew.len() < SETTLERS {
+            let best: u64 = 0
+            let bd: f32 = 9999.0
+            for id in g.live {
+                let e = g.ents[id]
+                if e.owner != o || e.kind != VILLAGER || !e.alive || e.st == BUILD || e.st == GARRISON || g.land_at(tile(e.x), tile(e.y)) != home || crew.contains(id) { continue }
+                // Miners by choice, and nobody with full hands.
+                let d = dist(e.x, e.y, g.ents[port[0]].x, g.ents[port[0]].y) + (if e.ckind == R_GOLD { 0.0 } else { 8.0 }) + e.carry.to_f32()
+                if d < bd {
+                    bd = d
+                    best = id
+                }
+            }
+            if best == 0 { break }
+            crew.push(best)
+        }
+        if g.embark(o, port[0], crew, to, g.ents[gold].x, g.ents[gold].y, false) { g.ais[o].next_sail = g.tick + 2400 }
+    }
+
+    // War galleys: after enemy ships close to home, along with the raiders, or out hunting.
+    let galleys = g.count(o, GALLEY, false)
+    if g.at_war() && galleys > 0 {
+        let prey: u64 = 0
+        let bd: f32 = if galleys >= 3 && level >= STERN { 99.0 } else { 20.0 }
+        let cx = if dock != 0 { g.ents[dock].x } else { hx }
+        let cy = if dock != 0 { g.ents[dock].y } else { hy }
+        for id in g.live {
+            let e = g.ents[id]
+            if e.owner != 1 - o || !e.alive || !(is_ship(e.kind) || e.kind == DOCK) { continue }
+            let d = dist(e.x, e.y, cx, cy)
+            if d < bd {
+                bd = d
+                prey = id
+            }
+        }
+        let raid = false
+        let rx: f32 = 0.0
+        let ry: f32 = 0.0
+        for v in g.voyages { if v.owner == o && v.war && v.stage > 0 {
+            raid = true
+            rx = v.x
+            ry = v.y
+        } }
+        for id in g.live.clone() {
+            let e = g.ents[id]
+            if e.owner != o || e.kind != GALLEY || !e.alive || e.st != IDLE { continue }
+            if raid {
+                if dist(e.x, e.y, rx, ry) > 6.0 { g.order_attack_move(id, rx, ry) }
+            } else if prey != 0 {
+                if dist(e.x, e.y, g.ents[prey].x, g.ents[prey].y) > 5.0 { g.order_attack_move(id, g.ents[prey].x, g.ents[prey].y) }
+            } else if dist(e.x, e.y, cx, cy) > 8.0 { g.order_attack_move(id, cx, cy) }
+        }
+    }
+
+    // Fishing ships out of work look for the next shoal.
+    let fishers: i32 = 0
+    for id in g.live.clone() {
+        let e = g.ents[id]
+        if e.owner != o || e.kind != FISHER || !e.alive { continue }
+        fishers += 1
+        if e.st != IDLE || g.tick % 100 >= 20 { continue }
+        let t = g.find_resource(FISH, e.x, e.y, 60.0, o)
+        if t != 0 { g.order_gather(id, t) }
+    }
+
+    // One ship at a time.
+    if dock == 0 || g.queues[dock].len() > 0 { return false }
+    let ferries = g.count(o, FERRY, false)
+    let raiders = if g.ais[o].easy { g.ais[o].wave } else { army }
+    let lifts = if army >= 3 && g.tick > g.ais[o].next_wave - 2400 { std.num.min((raiders + FERRY_ROOM - 1) / FERRY_ROOM, 3) } else { 0 }
+    let want = std.num.max(lifts, if eager || held > 0 { 1 } else { 0 })
+    // While raiders are out someone still has to look after the miners.
+    if held > 0 && lifts > 0 { want += 1 }
+    // The first two fishing ships and the transports are worth waiting for. The rest come as the wood allows.
+    if fishers < 2 { return g.enqueue(dock, FISHER) != 0 }
+    if ferries < want { return g.enqueue(dock, FERRY) != 0 }
+    if saving { return false }
+    if fishers < boats && g.find_resource(FISH, g.ents[dock].x, g.ents[dock].y, 34.0, o) != 0 {
+        let _ = g.enqueue(dock, FISHER)
+    } else if p.feudal && galleys < guns && p.wood >= 220 { let _ = g.enqueue(dock, GALLEY) }
+    false
+}
