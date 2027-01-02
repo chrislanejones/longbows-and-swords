@@ -59,7 +59,7 @@ fn Game.craft(g: Game, owner: u32, line: u32) -> i32 { (if g.knows(owner, line) 
 
 /// What the blacksmith has added to a weapon.
 pub fn Game.edge(g: Game, owner: u32, kind: u32) -> i32 {
-    if is_bow(kind) || kind == TOWN || kind == TOWER || kind == CASTLE || kind == GALLEY { g.craft(owner, ARROWS) } else if is_army(kind) && !is_siege(kind) { g.craft(owner, BLADES) } else { 0 }
+    if is_bow(kind) || kind == TOWN || kind == TOWER || kind == CASTLE || kind == GALLEY { g.craft(owner, ARROWS) } else if is_army(kind) && !is_siege(kind) && kind != GUNSHIP { g.craft(owner, BLADES) } else { 0 }
 }
 
 /// What he has added to a soldier's armour, against arrows and stones or against blades.
@@ -68,7 +68,7 @@ pub fn Game.guard(g: Game, owner: u32, kind: u32, far: bool) -> i32 {
 }
 
 /// The blow of a siege machine whose builders know their trade.
-fn Game.heavier(g: Game, owner: u32, kind: u32, dmg: i32) -> i32 { if is_siege(kind) && g.knows(owner, ENGINEERS) { dmg * 5 / 4 } else { dmg } }
+fn Game.heavier(g: Game, owner: u32, kind: u32, dmg: i32) -> i32 { if (is_siege(kind) || kind == GUNSHIP) && g.knows(owner, ENGINEERS) { dmg * 5 / 4 } else { dmg } }
 
 /// Damage of one blow or shot between two on the field.
 fn Game.blow_of(g: Game, id: u64, t: u64) -> i32 {
@@ -505,7 +505,7 @@ pub fn Game.send_home(mut g: Game, id: u64) {
         let b = g.live[k]
         k += 1
         let o = g.ents[b]
-        if o.owner != e.owner || !o.alive || !o.built || !(if is_ship(e.kind) { o.kind == DOCK } else { accepts(o.kind, e.ckind) && g.same_land(tile(e.x), tile(e.y), tile(o.x), tile(o.y)) }) { continue }
+        if o.owner != e.owner || !o.alive || !o.built || !(if is_ship(e.kind) { o.kind == DOCK } else { accepts(o.kind, e.ckind) && g.land_at(tile(e.x), tile(e.y)) == g.isle_of(b) }) { continue }
         let d = g.gap(e.x, e.y, b)
         if d < bd {
             bd = d
@@ -707,7 +707,7 @@ pub fn Game.find_resource(g: Game, kind: u32, x: f32, y: f32, r: f32, owner: u32
         let id = g.res[k]
         k += 1
         let e = g.ents[id]
-        if e.kind != kind || !e.alive { continue }
+        if same_work(e.kind) != kind || !e.alive { continue }
         let d = dist(x, y, e.x, e.y)
         // One that is down already comes first.
         if d < r && e.down > 0 { d -= 1.5 }
@@ -1075,13 +1075,13 @@ fn Game.strike(mut g: Game, id: u64, t: u64) {
     g.ents[id].run = 0
     let dmg = g.blow_of(id, t) + (if e.fork && e.kind == VILLAGER { FORK_HIT } else { 0 }) + (if charge { CHARGE } else { 0 })
     if o.up { dmg = std.num.max(dmg - WALL_COVER, 1) }
-    if is_siege(e.kind) && e.kind != RAM {
+    if is_heavy(e.kind) {
         // A heavy stone, thrown high: slow enough to run from.
         let d = dist(e.x, e.y, o.x, o.y)
         // A cannon ball hardly gives anyone the time.
-        let dur = if e.kind == CANNON { 3 + (d * 0.8).to_i32() } else { 10 + (d * 3.0).to_i32() }
+        let dur = if is_cannon(e.kind) { 3 + (d * 0.8).to_i32() } else { 10 + (d * 3.0).to_i32() }
         g.shots.push(Shot { sx: e.x, sy: e.y, tx: o.x, ty: o.y, tgt: t, src: id, dmg, dur, rock: true, engine: e.kind })
-        g.emit(EV_ARROW, dur + STONE + BOULDER + (if e.kind == CANNON { GUNSHOT } else { 0 }), e.x, e.y)
+        g.emit(EV_ARROW, dur + STONE + BOULDER + (if is_cannon(e.kind) { GUNSHOT } else { 0 }), e.x, e.y)
     } else if stats(e.kind).range > 0.0 {
         let d = dist(e.x, e.y, o.x, o.y)
         let dur = std.num.max((d * 1.7).to_i32(), 3)
@@ -1355,12 +1355,12 @@ fn Game.convert(mut g: Game, t: u64, o: u32) {
 fn Game.crash(mut g: Game, s: Shot) {
     let o = g.ents[s.src].owner
     let wall = g.alive(s.tgt) && g.ents[s.tgt].size > 0
-    g.emit(EV_LAND, STONE + BOULDER + (if s.engine == CANNON { GUNSHOT } else { 0 }) + (if wall { ON_WALL } else { 0 }), s.tx, s.ty)
+    g.emit(EV_LAND, STONE + BOULDER + (if is_cannon(s.engine) { GUNSHOT } else { 0 }) + (if wall { ON_WALL } else { 0 }), s.tx, s.ty)
     if wall { g.hurt(s.tgt, s.dmg, s.src) }
     for t in g.live.clone() {
         let e = g.ents[t]
         if !e.alive || e.owner == o || e.size > 0 || e.hold != 0 || e.kind == BALLOON || dist(e.x, e.y, s.tx, s.ty) > stats(s.engine).burst { continue }
-        let gun = if s.engine == CANNON { CANNON } else { CATAPULT }
+        let gun = if is_cannon(s.engine) { CANNON } else { CATAPULT }
         g.hurt(t, g.heavier(o, gun, blow(gun, e.kind, o, 0, g.guard(e.owner, e.kind, true))), s.src)
     }
 }
@@ -1666,7 +1666,7 @@ fn Game.gather(mut g: Game, id: u64) {
     if !near {
         // No room left round this one: try the next.
         if e.stuck > 9 && o.kind != FARM && g.gap(e.x, e.y, e.tgt) < 2.5 {
-            let other = g.find_resource(o.kind, e.x, e.y, 9.0, e.owner)
+            let other = g.find_resource(same_work(o.kind), e.x, e.y, 9.0, e.owner)
             if other != 0 && other != e.tgt {
                 g.order_gather(id, other)
                 return
@@ -1699,11 +1699,13 @@ fn Game.gather(mut g: Game, id: u64) {
             g.fell(e.tgt)
         }
         if o.kind == GOLD || o.kind == QUARRY { g.emit(EV_MINE, 0, e.x, e.y) }
+        // Breaking up old planks.
+        if o.kind == WRECK { g.emit(EV_CHOP, 0, e.x, e.y) }
     }
     if o.down > 0 { g.along_trunk(id) }
     // Ticks for each one picked up, a quarter fewer with the right tool.
-    let pace: i32 = if o.kind == FARM { 32 } else if o.kind == FISH { 22 } else if o.kind == BERRIES || o.kind == DEER { 25 } else { 28 }
-    let tool = if o.kind == TREE { AXES } else if o.kind == GOLD || o.kind == QUARRY { PICKS } else { SICKLES }
+    let pace: i32 = if o.kind == FARM { 32 } else if o.kind == FISH { 22 } else if o.kind == BERRIES || o.kind == DEER || o.kind == SHELLFISH { 25 } else { 28 }
+    let tool = if o.kind == TREE { AXES } else if o.kind == GOLD || o.kind == QUARRY || o.kind == WRECK { PICKS } else { SICKLES }
     if g.knows(e.owner, tool) { pace = pace * 3 / 4 }
     if g.ents[id].timer % pace != 0 { return }
     g.ents[id].carry += 1
@@ -2242,7 +2244,7 @@ pub fn Game.enqueue(mut g: Game, b: u64, kind: u32) -> i32 {
         if !g.players[e.owner].feudal { return 6 }
     }
     if (kind == TREBUCHET || kind == LANCER) && !g.players[e.owner].third { return 6 }
-    if kind == CANNON && !g.players[e.owner].fourth { return 6 }
+    if is_cannon(kind) && !g.players[e.owner].fourth { return 6 }
     if (kind == AXEMAN || kind == SLINGER || kind == RIDER) && g.players[e.owner].feudal { return 9 }
     let study = is_age(kind) || is_tech(kind)
     if (kind == THIRD_AGE || is_craft(kind)) && !g.players[e.owner].feudal { return 6 }

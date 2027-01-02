@@ -170,9 +170,9 @@ const Art = (() => {
   const haze = () => sprite('haze', 64, 64, 32, 32, g => { const q = g.createRadialGradient(0, 0, 2, 0, 0, 32); q.addColorStop(0, '#b9ab90e0'); q.addColorStop(.5, '#b0a28a70'); q.addColorStop(1, '#a89a8200'); g.fillStyle = q; g.fillRect(-32, -32, 64, 64); });
   function frameOf(name, n, scale) {
     const key = name + n, s = need('people/' + name); let f = figures.get(key); if (f) return f;
-    if (/^s(3\d|4[2348])/.test(name)) scale = 2.5; // siege machines and ships are big, and rendered a little coarser
+    if (/^s(3\d|4[23489])/.test(name)) scale = 2.5; // siege machines and ships are big, and rendered a little coarser
     const [x, y, w, h, ox, oy] = PEOPLE.sheets[name].slice(n * 6, n * 6 + 6);
-    f = { img: s, x, y, pw: w, ph: h, w: w / scale, h: h / scale, ox: ox / scale, oy: oy / scale, bare: /^s(2\d|3\d|4[234578])/.test(name) }; figures.set(key, f); return f;
+    f = { img: s, x, y, pw: w, ph: h, w: w / scale, h: h / scale, ox: ox / scale, oy: oy / scale, bare: /^s(2\d|3\d|4[2345789])/.test(name) }; figures.set(key, f); return f;
   }
   // The French have four of the eight villagers, so that each side needs fewer pictures.
   const setOf = (kind, civ, look) => kind === 1 ? `v${civ ? 4 + look % 4 : look % 6}${civ ? 'f' : 'b'}` : `s${kind}${civ ? 'f' : 'b'}`;
@@ -204,7 +204,9 @@ const Art = (() => {
     const a = balloon(o, f), b = balloon(o, f + 1), was = g.globalAlpha; put(g, a, 0, 0); if (here(a) && here(b)) { g.globalAlpha = was * Math.max(0, (f % 1 - .8) / .2); if (g.globalAlpha) put(g, b, 0, 0); g.globalAlpha = was; }
     if (here(a)) fire(g, 0, -45, 9, clock, 0);
   }
+  // What lies on the beach of the Islands map.
+  const SHELLS = ['crabs', 'lobsters', 'mussels'], shell = (v, f) => beast(SHELLS[v % 3], (f | 0) & 7), wreck = () => beast('wreck', 0);
   const goatMill = f => beast('goatmill', f & 127); // once round in 128 steps
 
-  return { ready: Promise.all([Ground.load(), ...first.map(n => { const s = need(n); wake(s); return s.done; })]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const s of ['bt1', 'ft1']) wake(need('buildings/' + s)); for (const n of ['logs', 'logshadows', 'dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat', 'balloonb', 'balloonf']) need('nature/' + n); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, flight, portrait, building, town, townTop, townHere, fort, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, stone, bush, thing, bird, deer, pet, goatMill, log, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready: Promise.all([Ground.load(), ...first.map(n => { const s = need(n); wake(s); return s.done; })]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const s of ['bt1', 'ft1']) wake(need('buildings/' + s)); for (const n of ['logs', 'logshadows', 'dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat', 'balloonb', 'balloonf', 'wreck', 'crabs', 'lobsters', 'mussels']) need('nature/' + n); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, flight, portrait, building, town, townTop, townHere, fort, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, stone, bush, thing, bird, deer, pet, shell, wreck, SHELLS, goatMill, log, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();

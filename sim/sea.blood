@@ -246,6 +246,74 @@ fn Game.stock_sea(mut g: Game, lay: u32) {
     }
 }
 
+/// Whether something can lie here on the beach: dry sand at the water's edge, with nothing beside it and room to get at it.
+fn Game.tideline(g: Game, x: i32, y: i32) -> bool {
+    if x < 3 || y < 3 || x > N - 4 || y > N - 4 || g.coast[at(x, y)] > 2 { return false }
+    let wet: i32 = 0
+    for oy in -1..2i32 {
+        for ox in -1..2i32 {
+            let t = at(x + ox, y + oy)
+            if g.terrain[t] == T_WATER { wet += 1 } else if g.occ[t] != 0 { return false }
+        }
+    }
+    g.terrain[at(x, y)] != T_WATER && g.occ[at(x, y)] == 0 && wet > 0 && wet < 5
+}
+
+/// What the sea has thrown up: shellfish along every shore, and on each home island one shipwreck, out of sight of the town.
+fn Game.stock_shore(mut g: Game, lay: u32) {
+    let hx: f32 = 20.5
+    let hy = N.to_f32() - 20.5
+    // Towards the other islands, where there is most beach to choose from.
+    let spot: u64 = 0
+    let best: f32 = -1.0
+    for t in 0..CELLS {
+        let x = (t % N.to_u64()).to_i32()
+        let y = (t / N.to_u64()).to_i32()
+        if g.isle[t] != 1 || !g.tideline(x, y) { continue }
+        let d = dist(middle(x), middle(y), hx, hy)
+        if d < 12.0 { continue }
+        let v = hash2(x, y + 200, lay)
+        if v > best {
+            best = v
+            spot = t
+        }
+    }
+    if spot != 0 {
+        let x = (spot % N.to_u64()).to_i32()
+        let y = (spot / N.to_u64()).to_i32()
+        let _ = g.place(WRECK, GAIA, x, y)
+        let _ = g.place(WRECK, GAIA, N - 1 - x, N - 1 - y)
+    }
+    // Small beds of three, half a dozen of them round each home and a few out on the islands.
+    let near: i32 = 0
+    let out: i32 = 0
+    for k in 0..2000i32 {
+        let x = (hash2(k, 61, lay) * N.to_f32()).to_i32()
+        let y = (hash2(k, 62, lay) * N.to_f32()).to_i32()
+        if !inside(x, y) || !g.tideline(x, y) { continue }
+        let i = g.isle[at(x, y)]
+        if i == 2 || (if i == 1 { near >= 5 } else { out >= 4 }) { continue }
+        let clear = true
+        for id in g.res {
+            let e = g.ents[id]
+            if (e.kind == SHELLFISH || e.kind == WRECK) && dist(e.x, e.y, middle(x), middle(y)) < 7.0 { clear = false }
+        }
+        if !clear { continue }
+        let left: i32 = 3
+        for oy in -2..3i32 {
+            for ox in -2..3i32 {
+                let a = x + ox
+                let b = y + oy
+                if left == 0 || !inside(a, b) || g.isle[at(a, b)] != i || !g.tideline(a, b) || g.occ[at(N - 1 - a, N - 1 - b)] != 0 { continue }
+                let _ = g.place(SHELLFISH, GAIA, a, b)
+                let _ = g.place(SHELLFISH, GAIA, N - 1 - a, N - 1 - b)
+                left -= 1
+            }
+        }
+        if i == 1 { near += 1 } else { out += 1 }
+    }
+}
+
 // ---- getting on and off --------------------------------------------------------------------
 
 /// Bring an idle transport in to the piece of shore someone is walking to.
@@ -648,11 +716,12 @@ fn Game.go_to_sea(mut g: Game, o: u32, vills: i32, barracks: i32, army: i32, sav
         if g.embark(o, port[0], crew, to, g.ents[gold].x, g.ents[gold].y, false) { g.ais[o].next_sail = g.tick + 2400 }
     }
 
-    // War galleys: after enemy ships close to home, along with the raiders, or out hunting.
+    // War galleys and cannon galleons: after enemy ships close to home, along with the raiders, or out hunting.
     let galleys = g.count(o, GALLEY, false)
-    if g.at_war() && galleys > 0 {
+    let gunships = g.count(o, GUNSHIP, false)
+    if g.at_war() && galleys + gunships > 0 {
         let prey: u64 = 0
-        let bd: f32 = if galleys >= 3 && level >= STERN { 99.0 } else { 20.0 }
+        let bd: f32 = if galleys + gunships >= 3 && level >= STERN { 99.0 } else { 20.0 }
         let cx = if dock != 0 { g.ents[dock].x } else { hx }
         let cy = if dock != 0 { g.ents[dock].y } else { hy }
         for id in g.live {
@@ -674,7 +743,7 @@ fn Game.go_to_sea(mut g: Game, o: u32, vills: i32, barracks: i32, army: i32, sav
         } }
         for id in g.live.clone() {
             let e = g.ents[id]
-            if e.owner != o || e.kind != GALLEY || !e.alive || e.st != IDLE { continue }
+            if e.owner != o || !(e.kind == GALLEY || e.kind == GUNSHIP) || !e.alive || e.st != IDLE { continue }
             if raid {
                 if dist(e.x, e.y, rx, ry) > 6.0 { g.order_attack_move(id, rx, ry) }
             } else if prey != 0 {
@@ -709,5 +778,7 @@ fn Game.go_to_sea(mut g: Game, o: u32, vills: i32, barracks: i32, army: i32, sav
     if fishers < boats && g.find_resource(FISH, g.ents[dock].x, g.ents[dock].y, 34.0, o) != 0 {
         let _ = g.enqueue(dock, FISHER)
     } else if p.feudal && galleys < guns && p.wood >= 220 { let _ = g.enqueue(dock, GALLEY) }
+    // One great gun for every two galleys it may have, once the last Age has come and there is plenty to spare.
+    else if p.fourth && galleys > 0 && gunships < guns / 2 && p.wood >= 400 && p.gold >= 300 { let _ = g.enqueue(dock, GUNSHIP) }
     false
 }

@@ -620,7 +620,10 @@ pub fn Game.new_on(seed: u32, autoplay: bool, me: u32, map: u32) -> Game {
             if v + edge > (if g.land[corner(x, y)] > 12 { bare + 0.08 } else { bare }) && g.rand(100) < 90 { g.twin(TREE, x, y) }
         }
     }
-    if wet { g.stock_sea(lay) }
+    if wet {
+        g.stock_sea(lay)
+        g.stock_shore(lay)
+    }
     g.update_fog()
     g
 }

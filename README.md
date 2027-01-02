@@ -27,10 +27,12 @@ Open `web/index.html` in a browser. No server needed.
   rivers, fords, lakes, hills, woods, the road, gold, stone and berries all move. **Restart** keeps the same land.
 - Start with five villagers, a slinger to scout with, and no buildings. Build the Town Centre first, then houses for population.
   Your settlers can see all the land round their camp until the Town Centre stands. It stays on the map after that.
-- Only Islands has the **Dock** (150 wood). It stands in the water against the shore, and looks much the same for both sides. It builds three ships.
+- The beaches of Islands have crabs, lobsters and mussels for villagers to gather on foot; a dock takes them in, as a mill or the town does.
+  Each home island also has one shipwreck on its shore, with 500 gold in it. Send a villager to salvage it, and put a mining camp close by.
+- Only Islands has the **Dock** (150 wood). It stands in the water against the shore, and looks much the same for both sides. It builds four ships.
   The **Fishing Ship** (75 wood) nets shoals and brings the catch to the dock. The **Transport Ship** (125 wood) carries ten people, horses
   or machines: right-click it to board, then right-click the far shore to land. The **Galley** (100 wood, 30 gold, Second Age) shoots arrows at ships
-  and at whoever stands near the shore. Only arrows and stones can hit a ship, villagers mend them, and everyone aboard a sunken transport is lost.
+  and at whoever stands near the shore. The **Cannon Galleon** (200 wood, 150 gold, Fourth Age) has a great gun that outranges towers and castles. Only arrows and stones can hit a ship, villagers mend them, and everyone aboard a sunken transport is lost.
   The computer fishes too, settles the gold islands, and lands its raiders on your beaches.
 - Food comes from berries, deer, fish and farms; wood from trees; gold from mines; stone from
   the pale rocks near each town. A mining camp takes both gold and stone.

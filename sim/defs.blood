@@ -107,6 +107,12 @@ pub const CHARGE: i32 = 14
 pub const CANNON: u32 = 48
 /// What the ball does to people, which is less than it does to a wall.
 pub const BALL: i32 = 28
+/// Fourth Age: a ship with a great gun in the bow. Outranges towers and castles, and breaks whatever stands near the shore.
+pub const GUNSHIP: u32 = 49
+/// Crabs, lobsters and mussels on the beach. Villagers gather them on foot, and a dock takes them in as well.
+pub const SHELLFISH: u32 = 50
+/// A ship that was driven ashore, with gold still in the hold.
+pub const WRECK: u32 = 51
 /// How near a ship comes to a shoal or a dock to work, and how near the shore it has to lie for people to get on and off.
 pub const SHIP_SIDE: f32 = 1.3
 pub const GANGWAY: f32 = 2.3
@@ -300,6 +306,9 @@ pub fn stats(kind: u32) -> Stats {
         46 => Stats { hp: 42, atk: 4, pierce: 3, range: 3.6, speed: 1.55, cd: 36, los: 8.0, food: 35, wood: 35, time: 280 },
         47 => Stats { hp: 92, atk: 9, melee: 1, pierce: 1, speed: 2.25, cd: 38, los: 8.0, food: 90, gold: 65, time: 440 },
         48 => Stats { hp: 90, atk: 58, pierce: 5, range: 9.0, speed: 0.8, cd: 140, los: 11.0, burst: 0.7, wood: 150, gold: 200, time: 760 },
+        49 => Stats { hp: 150, atk: 52, pierce: 2, range: 9.5, speed: 1.5, cd: 140, los: 11.0, burst: 0.7, wood: 200, gold: 150, time: 680 },
+        50 => Stats { hp: 150, size: 1 },
+        51 => Stats { hp: 500, size: 1 },
         100 => Stats { hp: 0, food: 500, time: 900 },
         105 => Stats { hp: 0, food: 800, gold: 150, time: 1200 },
         101 => Stats { hp: 0, food: 100, wood: 50, time: 400 },
@@ -328,8 +337,8 @@ pub fn stats(kind: u32) -> Stats {
 pub fn is_mounted(k: u32) -> bool { (k >= RIDER && k <= HORSEMAN) || k == LANCER }
 pub fn is_siege(k: u32) -> bool { (k >= RAM && k <= TREBUCHET) || k == CANNON }
 pub fn is_unit(k: u32) -> bool { (k >= 1 && k <= 9) || k == JAVELIN || is_mounted(k) || is_siege(k) || is_ship(k) }
-pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT || k == JAVELIN || is_mounted(k) || is_siege(k) || k == GALLEY }
-pub fn is_ship(k: u32) -> bool { k >= FISHER && k <= GALLEY }
+pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT || k == JAVELIN || is_mounted(k) || is_siege(k) || k == GALLEY || k == GUNSHIP }
+pub fn is_ship(k: u32) -> bool { (k >= FISHER && k <= GALLEY) || k == GUNSHIP }
 /// Marches with the army but never strikes a blow.
 pub fn is_support(k: u32) -> bool { k == DRUMMER || k == MONK }
 pub fn is_building(k: u32) -> bool { (k >= 10 && k <= 19) || is_rampart(k) || is_public(k) || k == MONASTERY || k == CASTLE || k == SMITHY || k == WORKSHOP || k == WONDER || k == DOCK }
@@ -347,11 +356,17 @@ pub const LADDER_WOOD: i32 = 5
 pub const WALL_REACH: f32 = 1.0
 pub const WALL_COVER: i32 = 2
 pub const WALL_FALL: i32 = 12
-pub fn is_resource(k: u32) -> bool { (k >= 20 && k <= 23) || k == QUARRY || k == FISH }
+pub fn is_resource(k: u32) -> bool { (k >= 20 && k <= 23) || k == QUARRY || k == FISH || k == SHELLFISH || k == WRECK }
+/// What a search for one thing also turns up: whoever wants berries takes shellfish, and a wreck is as good as a gold mine.
+pub fn same_work(k: u32) -> u32 { if k == SHELLFISH { BERRIES } else if k == WRECK { GOLD } else { k } }
 pub fn is_blade(k: u32) -> bool { k == SWORDSMAN || k == AXEMAN || k == KNIGHT }
 pub fn is_bow(k: u32) -> bool { k == SLINGER || k == ARCHER || k == HORSE_ARCHER || k == JAVELIN }
 /// The machines that throw at people as well as at buildings, and cannot aim at anyone right beside them.
-pub fn is_gun(k: u32) -> bool { k == CATAPULT || k == CANNON }
+pub fn is_gun(k: u32) -> bool { k == CATAPULT || is_cannon(k) }
+/// Fires an iron ball, on wheels or from a ship.
+pub fn is_cannon(k: u32) -> bool { k == CANNON || k == GUNSHIP }
+/// Whatever throws a heavy stone or ball that comes down where it was aimed.
+pub fn is_heavy(k: u32) -> bool { is_gun(k) || k == TREBUCHET }
 
 /// Balloons a side may launch in one match. Losing one does not earn another.
 pub const BALLOONS: i32 = 2
@@ -389,10 +404,11 @@ pub const REST: i32 = 600
 pub fn can_convert(k: u32) -> bool { is_unit(k) && k != MONK && k != BALLOON && !is_siege(k) && !is_ship(k) }
 
 /// Blades, daggers and pitchforks cannot touch a balloon. Drummers and monks touch nobody.
-/// Nor can they reach a ship, and only a war galley strikes from one.
+/// Nor can they reach a ship, and only a war galley or a cannon galleon strikes from one.
 /// Rams and trebuchets are good for buildings and nothing else, and no siege machine can aim at the sky.
 pub fn can_hit(att: u32, def: u32) -> bool {
     if is_siege(att) { return is_building(def) || (is_gun(att) && def != BALLOON) }
+    if att == GUNSHIP { return def != BALLOON }
     !is_support(att) && att != FISHER && att != FERRY && ((def != BALLOON && !is_ship(def)) || stats(att).range > 0.0)
 }
 
@@ -506,12 +522,12 @@ pub fn upgraded(k: u32) -> u32 {
 
 /// Which stockpile a gather target feeds.
 pub fn yields(k: u32) -> u32 {
-    if k == TREE { R_WOOD } else if k == GOLD { R_GOLD } else if k == QUARRY { R_STONE } else { R_FOOD }
+    if k == TREE { R_WOOD } else if k == GOLD || k == WRECK { R_GOLD } else if k == QUARRY { R_STONE } else { R_FOOD }
 }
 
 /// Whether a finished building takes deliveries of this resource.
 pub fn accepts(k: u32, res: u32) -> bool {
-    k == TOWN || (k == MILL && res == R_FOOD) || (k == LUMBER && res == R_WOOD) || (k == MINING && (res == R_GOLD || res == R_STONE))
+    k == TOWN || ((k == MILL || k == DOCK) && res == R_FOOD) || (k == LUMBER && res == R_WOOD) || (k == MINING && (res == R_GOLD || res == R_STONE))
 }
 
 /// What a finished building or a person counts for when judging how much of a side is left: its price in tens.
@@ -542,8 +558,8 @@ pub fn damage(att: u32, def: u32, owner: u32) -> i32 { blow(att, def, owner, 0, 
 pub fn blow(att: u32, def: u32, owner: u32, edge: i32, guard: i32) -> i32 {
     let a = stats(att)
     let d = stats(def)
-    if is_siege(att) && is_building(def) { return if att == CATAPULT { CATAPULT_WALL } else { a.atk } }
-    let hit = (if att == CANNON { BALL } else { a.atk }) + edge - guard
+    if (is_siege(att) || att == GUNSHIP) && is_building(def) { return if att == CATAPULT { CATAPULT_WALL } else { a.atk } }
+    let hit = (if is_cannon(att) { BALL } else { a.atk }) + edge - guard
     if a.range > 0.0 {
         if is_building(def) { return if att == GALLEY { 3 } else { 1 } }
         if att == ARCHER && owner == FRENCH { hit += 1 }

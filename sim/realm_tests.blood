@@ -2136,3 +2136,122 @@ test "a cannon waits for the Fourth Age, breaks walls from afar and hurts a crow
     g.fly_shots()
     assert g.ents[a].maxhp - g.ents[a].hp >= BALL && g.ents[pal].hp == g.ents[pal].maxhp
 }
+
+test "a cannon galleon waits for the Fourth Age, outranges a castle and sinks ships, but shoots at no balloon" {
+    let g = Game.new_on(9, false, BRITISH, ISLANDS)
+    let d = harbour(mut g)
+    g.ais[1].on = false
+    g.tick = 20000
+    g.players[0].wood = 900
+    g.players[0].gold = 900
+    g.players[0].feudal = true
+    g.players[0].third = true
+    assert g.enqueue(d, GUNSHIP) == 6
+    g.players[0].fourth = true
+    assert g.enqueue(d, GUNSHIP) == 0
+    assert is_ship(GUNSHIP) && is_army(GUNSHIP) && !is_siege(GUNSHIP) && stats(GUNSHIP).range > stats(CASTLE).range
+    assert can_hit(GUNSHIP, CASTLE) && can_hit(GUNSHIP, GALLEY) && can_hit(GUNSHIP, AXEMAN) && !can_hit(GUNSHIP, BALLOON) && !can_hit(SWORDSMAN, GUNSHIP)
+    // A blacksmith's blades do nothing for a gun. Engineers do.
+    g.players[1].feudal = true
+    assert g.edge(FRENCH, GUNSHIP) == 0
+    g.kill(g.first(BRITISH, TOWN))
+    let (wx, wy) = g.nearest(g.ents[d].tx - 1, g.ents[d].ty - 1, true)
+    let ship = g.spawn(GUNSHIP, FRENCH, wx.to_f32() + 0.5, wy.to_f32() + 0.5)
+    let boat = g.spawn(FISHER, BRITISH, wx.to_f32() + 4.5, wy.to_f32() + 0.5)
+    let was = g.ents[d].hp
+    for _i in 0..2400 { if g.alive(boat) || g.ents[d].hp == was { g.step() } }
+    assert !g.alive(boat) && g.alive(ship)
+    assert was - g.ents[d].hp >= 52 && g.floats(tile(g.ents[ship].x), tile(g.ents[ship].y))
+}
+
+test "a rival in the Fourth Age launches a cannon galleon or two, keeps them on the water, and uses them" {
+    let g = Game.new_on(7, false, BRITISH, ISLANDS)
+    g.ais[1].level = HARD
+    g.ais[1].easy = true
+    let _ = harbour(mut g)
+    let fired = false
+    let most: i32 = 0
+    for i in 0..700 {
+        g.players[1].food = 3000
+        g.players[1].wood = 3000
+        g.players[1].gold = 3000
+        g.players[1].stone = 2000
+        if i > 300 {
+            g.players[1].feudal = true
+            g.players[1].third = true
+            g.players[1].fourth = true
+        }
+        // The player holds out, so that the match goes on.
+        for id in g.live.clone() { if g.ents[id].owner == BRITISH && g.ents[id].size > 0 { g.ents[id].hp = g.ents[id].maxhp } }
+        pass(mut g, 50)
+        let n: i32 = 0
+        for id in g.live {
+            let e = g.ents[id]
+            if e.kind != GUNSHIP || !e.alive { continue }
+            n += 1
+            assert e.owner == FRENCH && g.floats(tile(e.x), tile(e.y))
+        }
+        for s in g.shots { if s.engine == GUNSHIP { fired = true } }
+        most = std.num.max(most, n)
+    }
+    assert most >= 1 && most <= 2
+    assert fired
+}
+
+test "each home island has one shipwreck with gold in it and seafood on the beach, the same for both sides" {
+    for seed in 1u32..13 {
+        let g = Game.new_on(seed, false, BRITISH, ISLANDS)
+        let wrecks: [i32; 3] = [0, 0, 0]
+        let beds: [i32; 3] = [0, 0, 0]
+        for id in g.res {
+            let e = g.ents[id]
+            if e.kind != WRECK && e.kind != SHELLFISH { continue }
+            let i = std.num.min(g.land_at(e.tx, e.ty), 3u8).to_u64()
+            assert i > 0 && g.coast[at(e.tx, e.ty)] <= 2
+            if i > 2 { continue }
+            if e.kind == WRECK {
+                wrecks[i] += 1
+                assert e.amount == 500
+            } else { beds[i] += 1 }
+        }
+        assert wrecks[1] == 1 && wrecks[2] == 1
+        assert beds[1] >= 6 && beds[1] == beds[2]
+    }
+    let r = Game.new_on(5, false, BRITISH, GREAT_RIVER)
+    for id in r.res { assert r.ents[id].kind != WRECK && r.ents[id].kind != SHELLFISH }
+}
+
+test "villagers strip a wreck of its gold, and a dock takes the seafood they gather" {
+    let g = Game.new_on(9, false, BRITISH, ISLANDS)
+    let d = harbour(mut g)
+    g.ais[1].on = false
+    let crew: Vec<u64> = []
+    for id in g.live { if g.ents[id].kind == VILLAGER && g.ents[id].owner == BRITISH { crew.push(id) } }
+    // A search for gold finds the wreck too, and one for berries the shellfish.
+    let wreck: u64 = 0
+    let bed: u64 = 0
+    let bd: f32 = 999.0
+    for id in g.res {
+        let e = g.ents[id]
+        if g.land_at(e.tx, e.ty) != 1 { continue }
+        if e.kind == WRECK { wreck = id }
+        let away = dist(e.x, e.y, g.ents[d].x, g.ents[d].y)
+        if e.kind == SHELLFISH && away < bd {
+            bd = away
+            bed = id
+        }
+    }
+    assert g.find_resource(GOLD, g.ents[wreck].x, g.ents[wreck].y, 2.0, BRITISH) == wreck
+    assert g.find_resource(BERRIES, g.ents[bed].x, g.ents[bed].y, 0.5, BRITISH) == bed
+    let gold = g.players[0].gold
+    g.order_gather(crew[0], wreck)
+    pass(mut g, 2400)
+    assert g.players[0].gold > gold && g.ents[wreck].amount < 500
+    // Without a town or a mill the dock is where it goes.
+    g.kill(g.first(BRITISH, TOWN))
+    for id in g.live.clone() { if g.ents[id].kind == MILL && g.ents[id].owner == BRITISH { g.kill(id) } }
+    let food = g.players[0].food
+    g.order_gather(crew[1], bed)
+    pass(mut g, 2400)
+    assert g.players[0].food > food
+}
