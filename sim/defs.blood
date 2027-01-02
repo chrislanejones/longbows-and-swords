@@ -96,6 +96,17 @@ pub const FERRY_ROOM: i32 = 10
 pub const GALLEY: u32 = 44
 /// A shoal of fish.
 pub const FISH: u32 = 45
+/// Second Age, on foot: a handful of javelins and a small shield. Costs no gold, shrugs off arrows and hunts whoever shoots them.
+pub const JAVELIN: u32 = 46
+pub const HUNTS_BOWS: i32 = 6
+/// Third Age: rides at the enemy with a long lance. The first blow after a run hits much harder.
+pub const LANCER: u32 = 47
+pub const RUN_UP: i32 = 24
+pub const CHARGE: i32 = 14
+/// Fourth Age: an iron barrel on two wheels. Breaks walls from afar, and its ball flies too fast to run from.
+pub const CANNON: u32 = 48
+/// What the ball does to people, which is less than it does to a wall.
+pub const BALL: i32 = 28
 /// How near a ship comes to a shoal or a dock to work, and how near the shore it has to lie for people to get on and off.
 pub const SHIP_SIDE: f32 = 1.3
 pub const GANGWAY: f32 = 2.3
@@ -199,6 +210,11 @@ pub const ON_WALL: i32 = 64
 pub const STONE: i32 = 128
 /// And it is one from a siege machine.
 pub const BOULDER: i32 = 256
+/// From a cannon; and a javelin.
+pub const GUNSHOT: i32 = 512
+pub const DART: i32 = 1024
+/// A blow that came at the end of a charge.
+pub const CHARGED: i32 = 256
 
 /// Ground types past the walkable ones, and the grid mark that keeps feet and foundations off water.
 pub const T_ROAD: u8 = 3
@@ -281,6 +297,9 @@ pub fn stats(kind: u32) -> Stats {
         43 => Stats { hp: 160, pierce: 2, speed: 1.8, los: 7.0, wood: 125, time: 360 },
         44 => Stats { hp: 130, atk: 6, pierce: 2, range: 6.0, speed: 1.8, cd: 44, los: 9.0, wood: 100, gold: 30, time: 420 },
         45 => Stats { hp: 300, size: 1 },
+        46 => Stats { hp: 42, atk: 4, pierce: 3, range: 3.6, speed: 1.55, cd: 36, los: 8.0, food: 35, wood: 35, time: 280 },
+        47 => Stats { hp: 92, atk: 9, melee: 1, pierce: 1, speed: 2.25, cd: 38, los: 8.0, food: 90, gold: 65, time: 440 },
+        48 => Stats { hp: 90, atk: 58, pierce: 5, range: 9.0, speed: 0.8, cd: 140, los: 11.0, burst: 0.7, wood: 150, gold: 200, time: 760 },
         100 => Stats { hp: 0, food: 500, time: 900 },
         105 => Stats { hp: 0, food: 800, gold: 150, time: 1200 },
         101 => Stats { hp: 0, food: 100, wood: 50, time: 400 },
@@ -306,10 +325,10 @@ pub fn stats(kind: u32) -> Stats {
     }
 }
 
-pub fn is_mounted(k: u32) -> bool { k >= RIDER && k <= HORSEMAN }
-pub fn is_siege(k: u32) -> bool { k >= RAM && k <= TREBUCHET }
-pub fn is_unit(k: u32) -> bool { (k >= 1 && k <= 9) || is_mounted(k) || is_siege(k) || is_ship(k) }
-pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT || is_mounted(k) || is_siege(k) || k == GALLEY }
+pub fn is_mounted(k: u32) -> bool { (k >= RIDER && k <= HORSEMAN) || k == LANCER }
+pub fn is_siege(k: u32) -> bool { (k >= RAM && k <= TREBUCHET) || k == CANNON }
+pub fn is_unit(k: u32) -> bool { (k >= 1 && k <= 9) || k == JAVELIN || is_mounted(k) || is_siege(k) || is_ship(k) }
+pub fn is_army(k: u32) -> bool { (k >= 2 && k <= 5) || k == KNIGHT || k == JAVELIN || is_mounted(k) || is_siege(k) || k == GALLEY }
 pub fn is_ship(k: u32) -> bool { k >= FISHER && k <= GALLEY }
 /// Marches with the army but never strikes a blow.
 pub fn is_support(k: u32) -> bool { k == DRUMMER || k == MONK }
@@ -320,7 +339,7 @@ pub fn is_home(k: u32) -> bool { k == HOUSE || k == APARTMENT || is_public(k) }
 /// What a side can walk along the top of.
 pub fn is_rampart(k: u32) -> bool { k >= WALL && k <= TOWER }
 /// People on foot, who can use a ladder.
-pub fn can_climb(k: u32) -> bool { k >= 1 && k <= 9 && k != BALLOON }
+pub fn can_climb(k: u32) -> bool { (k >= 1 && k <= 9 && k != BALLOON) || k == JAVELIN }
 /// Pieces of wall laid out with one order, and what another ladder costs in wood.
 pub const LINE_MAX: i32 = 60
 pub const LADDER_WOOD: i32 = 5
@@ -330,7 +349,9 @@ pub const WALL_COVER: i32 = 2
 pub const WALL_FALL: i32 = 12
 pub fn is_resource(k: u32) -> bool { (k >= 20 && k <= 23) || k == QUARRY || k == FISH }
 pub fn is_blade(k: u32) -> bool { k == SWORDSMAN || k == AXEMAN || k == KNIGHT }
-pub fn is_bow(k: u32) -> bool { k == SLINGER || k == ARCHER || k == HORSE_ARCHER }
+pub fn is_bow(k: u32) -> bool { k == SLINGER || k == ARCHER || k == HORSE_ARCHER || k == JAVELIN }
+/// The machines that throw at people as well as at buildings, and cannot aim at anyone right beside them.
+pub fn is_gun(k: u32) -> bool { k == CATAPULT || k == CANNON }
 
 /// Balloons a side may launch in one match. Losing one does not earn another.
 pub const BALLOONS: i32 = 2
@@ -371,11 +392,11 @@ pub fn can_convert(k: u32) -> bool { is_unit(k) && k != MONK && k != BALLOON && 
 /// Nor can they reach a ship, and only a war galley strikes from one.
 /// Rams and trebuchets are good for buildings and nothing else, and no siege machine can aim at the sky.
 pub fn can_hit(att: u32, def: u32) -> bool {
-    if is_siege(att) { return is_building(def) || (att == CATAPULT && def != BALLOON) }
+    if is_siege(att) { return is_building(def) || (is_gun(att) && def != BALLOON) }
     !is_support(att) && att != FISHER && att != FERRY && ((def != BALLOON && !is_ship(def)) || stats(att).range > 0.0)
 }
 
-/// A catapult cannot drop a stone on people closer than this.
+/// A catapult or a cannon cannot drop a stone on people closer than this.
 pub const TOO_NEAR: f32 = 2.0
 /// Machines are long: how near someone has to come to strike one, or to mend it.
 pub const SIEGE_SIDE: f32 = 1.15
@@ -522,11 +543,12 @@ pub fn blow(att: u32, def: u32, owner: u32, edge: i32, guard: i32) -> i32 {
     let a = stats(att)
     let d = stats(def)
     if is_siege(att) && is_building(def) { return if att == CATAPULT { CATAPULT_WALL } else { a.atk } }
-    let hit = a.atk + edge - guard
+    let hit = (if att == CANNON { BALL } else { a.atk }) + edge - guard
     if a.range > 0.0 {
         if is_building(def) { return if att == GALLEY { 3 } else { 1 } }
         if att == ARCHER && owner == FRENCH { hit += 1 }
         hit -= d.pierce
+        if att == JAVELIN && is_bow(def) && def != JAVELIN { hit += HUNTS_BOWS }
         // One good arrow through patched cloth does a lot of harm.
         if def == BALLOON && is_bow(att) { hit = hit * 2 }
     } else {
@@ -621,6 +643,8 @@ pub struct Ent {
     pub era: i32 = 0
     /// A transport on its way to put people ashore at (ax, ay): 1 they walk on to (rx, ry), 2 they fight their way there.
     pub ashore: u32 = 0
+    /// How long a lancer has been riding without a stop, in ticks, as far as it matters for a charge.
+    pub run: i32 = 0
     /// This piece of wall has a ladder.
     pub ladder: bool = false
 }

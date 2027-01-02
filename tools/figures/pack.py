@@ -33,7 +33,7 @@ def one(s):
     for group, anims in ({'base': [0, 1], 'work': [*range(2, 9), 15, 16], 'load': range(9, 14), 'stone': [18], 'fall': [17]} if s[0] == 'v' else {'base': [0, 1, 14], 'fall': [17]}).items():
         if not all(os.path.exists(f'{raw}/{s}.{a}.raw') for a in anims): continue  # not rendered this time: the sheet stays as it is
         items = [((a, f, d), im) for a in anims for _, f, d, im in frames(f'{raw}/{s}.{a}.raw')]
-        out[f'{s}-{group}'] = sheet(f'{s}-{group}', items, 1536 if re.match(r's\d[bf]|s2', s) else 2048, SCALE)
+        out[f'{s}-{group}'] = sheet(f'{s}-{group}', items, 1536 if re.match(r's\d[bf]|s2|s46|s47', s) else 2048, SCALE)
     return out
 def beasts(s): # stag and doe in eight facings, with their own shadows; the goat's mill and the balloon in 128 steps
     if s in ('goatmill', 'balloonb', 'balloonf'): return {s: sheet(s, [((f,), im) for _, f, _, im in frames(f'{raw}/{s}.0.raw')], 2048, SCALE, 'nature')}

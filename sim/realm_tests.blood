@@ -2068,3 +2068,71 @@ test "a galley shoots at ships and at the shore, and swords cannot reach it" {
     assert g.alive(ship)
     assert g.alive(man) && g.ents[man].st != ATTACK
 }
+
+test "a javelin thrower waits for the Second Age, costs no gold and beats an archer, but not a swordsman" {
+    let g = field()
+    let _ = g.place(HOUSE, BRITISH, 4, 66)
+    let _ = g.place(TOWN, BRITISH, 20, 20)
+    let yard = g.place(RANGE, BRITISH, 30, 20)
+    g.players[0].food = 500
+    g.players[0].wood = 500
+    g.players[0].gold = 0
+    assert g.enqueue(yard, JAVELIN) == 6
+    g.players[0].feudal = true
+    assert g.enqueue(yard, JAVELIN) == 0 && g.enqueue(yard, ARCHER) == 3
+    assert can_climb(JAVELIN) && may_enter(JAVELIN, TOWER) && can_hit(JAVELIN, BALLOON) && can_convert(JAVELIN) && is_army(JAVELIN)
+    assert damage(JAVELIN, ARCHER, BRITISH) > damage(ARCHER, JAVELIN, BRITISH) * 2 && damage(JAVELIN, SWORDSMAN, BRITISH) < 4
+    let a = g.spawn(JAVELIN, BRITISH, 40.5, 40.5)
+    let b = g.spawn(ARCHER, FRENCH, 46.5, 40.5)
+    g.order_attack(a, b)
+    for _i in 0..900 { if g.alive(a) && g.alive(b) { g.step() } }
+    assert g.alive(a) && !g.alive(b)
+}
+
+test "a lancer waits for the Third Age, and hits harder after a run" {
+    let g = field()
+    let _ = g.place(HOUSE, BRITISH, 4, 66)
+    let _ = g.place(TOWN, BRITISH, 20, 20)
+    let yard = g.place(STABLE, BRITISH, 30, 20)
+    g.players[0].food = 500
+    g.players[0].gold = 500
+    g.players[0].feudal = true
+    assert g.enqueue(yard, LANCER) == 6
+    g.players[0].third = true
+    assert g.enqueue(yard, LANCER) == 0
+    g.ais[1].on = false
+    let man = g.spawn(LANCER, BRITISH, 40.5, 50.5)
+    let foe = g.spawn(KNIGHT, FRENCH, 50.5, 50.5)
+    g.order_attack(man, foe)
+    for _i in 0..300 { if g.ents[foe].hp == g.ents[foe].maxhp { g.step() } }
+    let first = g.ents[foe].maxhp - g.ents[foe].hp
+    assert first == damage(LANCER, KNIGHT, BRITISH) + CHARGE
+    let was = g.ents[foe].hp
+    for _i in 0..60 { if g.ents[foe].hp == was { g.step() } }
+    assert was - g.ents[foe].hp == damage(LANCER, KNIGHT, BRITISH)
+}
+
+test "a cannon waits for the Fourth Age, breaks walls from afar and hurts a crowd, but not its own" {
+    let g = field()
+    let _ = g.place(HOUSE, BRITISH, 4, 66)
+    let _ = g.place(TOWN, BRITISH, 20, 20)
+    let shop = g.place(WORKSHOP, BRITISH, 30, 20)
+    g.players[0].wood = 500
+    g.players[0].gold = 500
+    g.players[0].feudal = true
+    g.players[0].third = true
+    assert g.enqueue(shop, CANNON) == 6
+    g.players[0].fourth = true
+    assert g.enqueue(shop, CANNON) == 0
+    let gun = g.spawn(CANNON, BRITISH, 40.5, 40.5)
+    let tower = g.place(TOWER, FRENCH, 50, 40)
+    g.order_attack(gun, tower)
+    for _i in 0..200 { g.step() }
+    assert g.ents[tower].hp < g.ents[tower].maxhp && g.ents[gun].hp == g.ents[gun].maxhp
+    assert can_hit(CANNON, AXEMAN) && !can_hit(CANNON, BALLOON) && !can_convert(CANNON) && is_siege(CANNON)
+    let a = g.spawn(AXEMAN, FRENCH, 46.0, 30.5)
+    let pal = g.spawn(AXEMAN, BRITISH, 46.3, 30.5)
+    g.shots.push(Shot { sx: 40.5, sy: 30.5, tx: 46.0, ty: 30.5, tgt: a, src: gun, dmg: 1, dur: 1, rock: true, engine: CANNON })
+    g.fly_shots()
+    assert g.ents[a].maxhp - g.ents[a].hp >= BALL && g.ents[pal].hp == g.ents[pal].maxhp
+}

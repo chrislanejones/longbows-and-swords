@@ -44,7 +44,9 @@ const Menu = (() => {
     scores: ['Show scores on the battlefield', v => { Scores.show(v); $('scores').setAttribute('aria-pressed', v); }],
   };
   // ---- the game's own save: every two minutes, and whenever the page is left ----
-  const EVERY = 120000; let lastAt = 0, lastTick = 0, putting = false, trouble = false, battle = 0, ended = 0;
+  const EVERY = 120000; let lastAt = 0, lastTick = 0, putting = false, trouble = false, battle = 0, ended = 0, home = null, kept = 0;
+  // Each battle has a place of its own among the last three: an empty one, or else the oldest, or the one it was taken up from.
+  async function settle(old) { if (old && !(old.slot > 0 && old.slot < 4)) return old.slot; const own = (await Saves.list()).filter(s => s.auto).sort((a, b) => !!a.line - !!b.line || b.stale - a.stale || a.when - b.when); return own[0].slot; }
   function tellAuto() {
     const ago = Math.floor((Date.now() - lastAt) / 60000);
     $('autonote').textContent = !set.auto ? 'Off. Closing the tab loses the battle unless you press Save.' : trouble ? 'The last try did not work. The browser may be out of space, or this is a private window.' : lastTick ? `Last saved ${ago ? `${ago} minute${ago > 1 ? 's' : ''} ago` : 'just now'}.` : 'Nothing saved yet in this battle.';
@@ -52,11 +54,11 @@ const Menu = (() => {
   // As the page goes, the battle is first put away as it is, which is quick, and then packed if there is still time.
   async function autosave(leaving) {
     const tick = match.on ? match.info[0] : 0, mine = battle; if (!set.auto || putting || tick < 600 || Math.abs(tick - lastTick) < 100) return; putting = true;
-    try { const game = match.save(); if (leaving) await Saves.put(0, game, true); await Saves.put(0, game); if (ended === mine) await Saves.drop(0); if (battle === mine) lastTick = tick; trouble = false; } catch (e) { console.error(e); trouble = true; }
+    try { const slot = await home, game = match.save(); if (battle !== mine) { putting = false; return; } if (leaving) await Saves.put(slot, game, true); await Saves.put(slot, game); if (ended === mine) await Saves.drop(slot); if (battle === mine) lastTick = tick; trouble = false; } catch (e) { console.error(e); trouble = true; }
     lastAt = Date.now(); putting = false; if (M.shown) tellAuto();
   }
-  M.began = old => { if (old) { set.level = match.info[41]; levels(); } else match.order(21, set.level); battle++; lastAt = Date.now(); lastTick = 0; };
-  M.ended = () => { ended = battle; Saves.drop(0).catch(() => {}); };
+  M.began = old => { if (old) { set.level = match.info[41]; levels(); } else match.order(21, set.level); battle++; lastAt = Date.now(); lastTick = 0; kept = old && old.slot > 0 && old.slot < 4 ? old.slot : 0; home = settle(old); home.catch(() => {}); };
+  M.ended = () => { ended = battle; home.then(Saves.drop).catch(() => {}); };
   setInterval(() => { if (!document.hidden && Date.now() - lastAt > EVERY) autosave(false); }, 5000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(true); }); addEventListener('pagehide', () => autosave(true));
   const hush = () => Snd.hush(document.hidden && set.hush); document.addEventListener('visibilitychange', hush);
@@ -122,26 +124,36 @@ const Menu = (() => {
     if (q) { $('askh').textContent = q[0]; $('askp').textContent = q[1]; $('askyes').textContent = q[2]; $('askno').focus(); }
   }
   const back = () => { const b = box.querySelector(`.tile[data-do="${page}"]`); turnTo('settings'); if (b) b.focus(); };
-  all('.tile').forEach(b => { b.onclick = () => { const d = b.dataset.do; if (d === 'models') Turn.open('townb'); else if (d === page) back(); else turnTo(d); }; });
+  all('.tile').forEach(b => { b.onclick = () => { const d = b.dataset.do; if (d === 'models') Turn.open('town1b'); else if (d === page) back(); else turnTo(d); }; });
   $('askyes').onclick = () => { const go = ASK[page][3]; M.close(); go(); }; $('askno').onclick = $('savesback').onclick = back;
 
   const day = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   let busy = false;
   async function slots(word = '') {
     const saving = page === 'save'; $('savesh').textContent = saving ? 'Save this battle' : 'Load a battle'; $('savesnote').textContent = word || 'Saves are kept in this browser, on this device.';
-    let list; try { list = (await Saves.list()).filter(s => s.slot || !saving && s.line); } catch { $('slots').replaceChildren(); $('savesnote').textContent = 'This browser will not let the game keep saves. A private window can be the cause.'; return; }
+    let list; try { list = (await Saves.list()).filter(s => !s.auto || !saving && s.line); } catch { $('slots').replaceChildren(); $('savesnote').textContent = 'This browser will not let the game keep saves. A private window can be the cause.'; return; }
     $('slots').replaceChildren(...list.map(s => {
-      const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'); t.innerHTML = '<b></b><small></small>'; t.firstChild.textContent = s.line || 'Empty'; t.lastChild.textContent = !s.line ? `Slot ${s.slot}` : s.stale ? 'From an older version of the game: cannot be opened' : (s.slot ? '' : 'Saved by itself, ') + day(s.when);
+      const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'); t.innerHTML = '<b></b><small></small>'; t.firstChild.textContent = s.line || 'Empty'; t.lastChild.textContent = !s.line ? `Slot ${s.slot}` : s.stale ? 'From an older version of the game: cannot be opened' : (s.auto ? 'Saved by itself, ' : '') + day(s.when);
       b.className = 'bevel'; b.textContent = saving ? 'Save' : 'Load'; b.disabled = !saving && (!s.line || s.stale); let sure = !saving || !s.line;
-      b.onclick = async () => { if (busy) return; if (!sure) { sure = true; b.textContent = 'Replace?'; return; } busy = true; try { if (saving) { await Saves.put(s.slot, match.save()); await slots('Saved.'); $('slots').children[s.slot - 1].querySelector('button').focus(); } else { const old = await Saves.get(s.slot); M.close(); match.load(old); } } catch (e) { console.error(e); $('savesnote').textContent = saving ? 'That did not work. The browser may be out of space.' : 'That save could not be opened.'; } busy = false; };
+      b.onclick = async () => { if (busy) return; if (!sure) { sure = true; b.textContent = 'Replace?'; return; } busy = true; try { if (saving) { await Saves.put(s.slot, match.save()); kept = s.slot; await slots('Saved.'); $('slots').children[s.slot - 1].querySelector('button').focus(); } else { const old = await Saves.get(s.slot); M.close(); match.load({ ...old, slot: s.slot }); } } catch (e) { console.error(e); $('savesnote').textContent = saving ? 'That did not work. The browser may be out of space.' : 'That save could not be opened.'; } busy = false; };
       li.append(t, b); return li;
     }));
   }
   // The start screen offers what was saved, so that a battle can be taken up after closing the page.
+  const DISC = $('quicksave').innerHTML, GLASS = $('timebox').firstElementChild.outerHTML.replace('<svg', '<svg class="glass"');
   async function carry() {
     let list = []; try { list = (await Saves.list()).filter(s => s.line && !s.stale); } catch {} $('carry').hidden = !list.length;
-    $('carryrow').replaceChildren(...list.map(s => { const b = document.createElement('button'); b.className = 'quiet bevel'; b.innerHTML = '<b></b><small></small>'; b.firstChild.textContent = s.line; b.lastChild.textContent = (s.slot ? '' : 'Saved by itself, ') + day(s.when); b.onclick = async () => { if (busy) return; busy = true; try { match.load(await Saves.get(s.slot)); } catch (e) { console.error(e); b.textContent = 'Could not be opened'; b.disabled = true; } busy = false; }; return b; }));
+    for (const [id, auto] of [['last', true], ['kept', false]]) {
+      const own = list.filter(s => s.auto === auto).sort((a, b) => b.when - a.when); $(id + 'box').hidden = !own.length;
+      $(id + 'row').replaceChildren(...own.map(s => { const b = document.createElement('button'); b.className = 'quiet bevel'; b.innerHTML = (auto ? GLASS : DISC) + '<span><b></b><small></small></span>'; b.querySelector('b').textContent = s.line; b.querySelector('small').textContent = day(s.when); b.onclick = async () => { if (busy) return; busy = true; try { match.load({ ...await Saves.get(s.slot), slot: s.slot }); } catch (e) { console.error(e); b.textContent = 'Could not be opened'; b.disabled = true; } busy = false; }; return b; }), ...Array.from({ length: 3 - own.length }, () => Object.assign(document.createElement('i'), { textContent: 'Empty' })));
+    }
   }
+  // The little disc in the top bar: one click saves into this battle's own place, or the first empty one. With all three taken
+  // by other battles, the menu asks which to replace.
+  $('quicksave').onclick = async e => {
+    e.currentTarget.blur(); if (busy || !match.on || M.shown) return; busy = true;
+    try { let slot = kept; if (!slot) { const free = (await Saves.list()).find(s => !s.auto && !s.line); slot = free ? free.slot : 0; } if (slot) { await Saves.put(slot, match.save()); kept = slot; match.say('Battle saved. Open it again from the first screen, or under Load.'); } else { M.open(); turnTo('save'); $('savesnote').textContent = 'All three places are taken. Pick one to replace.'; } } catch (x) { console.error(x); match.say('That did not save. The browser may be out of space.', true); } busy = false;
+  };
   M.carry = carry;
 
   // ---- diplomacy ----

@@ -27,7 +27,7 @@ def sheet(job):
     big.save(f'{out}/{name}.webp', quality=86, alpha_quality=92, method=5); return name, at, info, shadows
 
 if __name__ == '__main__':
-    jobs = [(f'{c}{s}', [(n, c, s) for n in NAMES]) for c in 'bf' for s in range(7)] + [('farm', [('farm', 'b', s) for s in range(5)]), ('flags', [('flag', c, s) for c in 'bf' for s in range(16)])]
+    jobs = [(f'{c}{s}', [(n, c, s) for n in NAMES]) for c in 'bf' for s in range(7)] + [(f'{c}t{t}', [(f'town{t}', c, s) for s in range(7)]) for c in 'bf' for t in (1, 2, 4)] + [('farm', [('farm', 'b', s) for s in range(5)]), ('flags', [('flag', c, s) for c in 'bf' for s in range(16)])]
     meta, shadows = {'scale': SCALE, 'at': {}}, []
     with Pool(4) as pool: done = pool.map(sheet, jobs)
     for *_, sh in done: shadows += [s for s in sh if s[0][0] != 'flag']

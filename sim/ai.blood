@@ -134,9 +134,9 @@ pub fn Game.think(mut g: Game, o: u32) {
     let hy = g.ais[o].hy
     let feudal = g.players[o].feudal
     let vills = g.count(o, VILLAGER, false)
-    let riders = g.count(o, RIDER, false) + g.count(o, HORSE_ARCHER, false) + g.count(o, HORSEMAN, false)
-    let engines = g.count(o, RAM, false) + g.count(o, CATAPULT, false) + g.count(o, TREBUCHET, false)
-    let army = riders + engines + g.count(o, KNIGHT, false) + g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false)
+    let riders = g.count(o, RIDER, false) + g.count(o, HORSE_ARCHER, false) + g.count(o, HORSEMAN, false) + g.count(o, LANCER, false)
+    let engines = g.count(o, RAM, false) + g.count(o, CATAPULT, false) + g.count(o, TREBUCHET, false) + g.count(o, CANNON, false)
+    let army = riders + engines + g.count(o, KNIGHT, false) + g.count(o, SWORDSMAN, false) + g.count(o, AXEMAN, false) + g.count(o, ARCHER, false) + g.count(o, SLINGER, false) + g.count(o, JAVELIN, false)
     let barracks = g.count(o, BARRACKS, true)
     let town = g.first(o, TOWN)
     let ageing = town != 0 && g.ents[town].era > 0 && is_age(g.ents[town].study)
@@ -276,17 +276,22 @@ pub fn Game.think(mut g: Game, o: u32) {
             // Too dear just now? The usual soldier will do, unless the gold for a knight is nearly there.
             if g.enqueue(b, kind) != 0 && (kind != KNIGHT || g.players[o].gold < 40) { let _ = g.enqueue(b, if feudal { SWORDSMAN } else { AXEMAN }) }
         }
-        if e.kind == RANGE && !saving && !enough { let _ = g.enqueue(b, if feudal { ARCHER } else { SLINGER }) }
+        // One in four throws javelins, and all of them do when there is no gold for bows.
+        if e.kind == RANGE && !saving && !enough {
+            let bows = g.count(o, ARCHER, false)
+            let kind = if !feudal { SLINGER } else if g.count(o, JAVELIN, false) * 3 < bows { JAVELIN } else { ARCHER }
+            if g.enqueue(b, kind) != 0 && feudal && g.players[o].gold < 40 { let _ = g.enqueue(b, JAVELIN) }
+        }
         // One soldier in three rides, and in the Second Age every other rider carries a bow.
         if e.kind == STABLE && !saving && !enough && riders * 3 < army {
-            let _ = g.enqueue(b, if !feudal { RIDER } else if g.count(o, HORSE_ARCHER, false) < g.count(o, HORSEMAN, false) { HORSE_ARCHER } else { HORSEMAN })
+            let _ = g.enqueue(b, if !feudal { RIDER } else if third && g.count(o, LANCER, false) * 3 < riders { LANCER } else if g.count(o, HORSE_ARCHER, false) < g.count(o, HORSEMAN, false) { HORSE_ARCHER } else { HORSEMAN })
         }
     }
 
     // A few machines to go with the army, and for a gentler rival a single ram.
     let shop = g.first(o, WORKSHOP)
     if shop != 0 && !saving && !thrift && !enough && g.queues[shop].len() == 0 && engines < std.num.min(army / 6, if easy { mood.engines } else { 4 }) {
-        let kind = if !keen || g.count(o, RAM, false) == 0 { RAM } else if third && g.count(o, TREBUCHET, false) == 0 { TREBUCHET } else { CATAPULT }
+        let kind = if !keen || g.count(o, RAM, false) == 0 { RAM } else if g.players[o].fourth && g.count(o, CANNON, false) < 2 { CANNON } else if third && g.count(o, TREBUCHET, false) == 0 { TREBUCHET } else { CATAPULT }
         let _ = g.enqueue(shop, kind)
     }
 

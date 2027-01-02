@@ -116,6 +116,8 @@ const Art = (() => {
   // Until its own sheet has arrived a building is shown finished.
   const settled = (name, civ, stage) => { const f = structure(name, civ, stage); return here(f) ? f : structure(name, civ, 2); };
   const building = (kind, civ, stage = 2) => settled(NAMES[kind], civ, stage);
+  // A Town Centre looks its people's age, 0 to 3. Until that look has arrived, the plain sheets stand in: they are always here.
+  const TOWNS = ['town1', 'town2', 'town', 'town4'], town = (age, civ, stage = 2) => { for (const n of [stage, 2]) { const f = structure(TOWNS[age], civ, n); if (here(f)) return f; } return settled('town', civ, stage); }, townHere = (age, civ) => here(structure(TOWNS[age], civ, 2)), townTop = age => structure(TOWNS[age], 0, 2).oy;
   const house = (v, civ, stage = 2) => settled(v === 'tall' ? 'h6' : typeof v === 'string' ? v : 'h' + v % 6, civ, stage);
   const fort = (name, civ, stage = 2) => settled(name, Math.min(1, civ), stage);
   const farm = stage => settled('farm', 0, stage);
@@ -168,9 +170,9 @@ const Art = (() => {
   const haze = () => sprite('haze', 64, 64, 32, 32, g => { const q = g.createRadialGradient(0, 0, 2, 0, 0, 32); q.addColorStop(0, '#b9ab90e0'); q.addColorStop(.5, '#b0a28a70'); q.addColorStop(1, '#a89a8200'); g.fillStyle = q; g.fillRect(-32, -32, 64, 64); });
   function frameOf(name, n, scale) {
     const key = name + n, s = need('people/' + name); let f = figures.get(key); if (f) return f;
-    if (/^s[34]\d/.test(name)) scale = 2.5; // siege machines and ships are big, and rendered a little coarser
+    if (/^s(3\d|4[2348])/.test(name)) scale = 2.5; // siege machines and ships are big, and rendered a little coarser
     const [x, y, w, h, ox, oy] = PEOPLE.sheets[name].slice(n * 6, n * 6 + 6);
-    f = { img: s, x, y, pw: w, ph: h, w: w / scale, h: h / scale, ox: ox / scale, oy: oy / scale, bare: /^s[234]\d/.test(name) }; figures.set(key, f); return f;
+    f = { img: s, x, y, pw: w, ph: h, w: w / scale, h: h / scale, ox: ox / scale, oy: oy / scale, bare: /^s(2\d|3\d|4[234578])/.test(name) }; figures.set(key, f); return f;
   }
   // The French have four of the eight villagers, so that each side needs fewer pictures.
   const setOf = (kind, civ, look) => kind === 1 ? `v${civ ? 4 + look % 4 : look % 6}${civ ? 'f' : 'b'}` : `s${kind}${civ ? 'f' : 'b'}`;
@@ -183,7 +185,7 @@ const Art = (() => {
   }
   // Struck down: eight frames from standing to lying still. Nothing until its sheet has loaded.
   function fallen(kind, civ, f, dir, look = 0) { const s = frameOf(setOf(kind, civ, look) + '-fall', f * 5 + dir, PEOPLE.scale); return here(s) ? s : null; }
-  const portrait = (kind, civ, look = 0) => frameOf('portraits', PEOPLE.sets.indexOf(setOf(kind, civ, look)), kind > 36 ? 4 : PEOPLE.big);
+  const portrait = (kind, civ, look = 0) => frameOf('portraits', PEOPLE.sets.indexOf(setOf(kind, civ, look)), kind > 36 && kind !== 46 && kind !== 47 ? 4 : PEOPLE.big);
   const first = ['portraits', ...[0, 1, 2, 3, 4, 5].map(v => `v${v}b-base`), 's3b-base', 's4b-base', 's3f-base'].map(n => 'people/' + n).concat('buildings/b2', 'buildings/f2', 'buildings/shadows', 'buildings/farm', 'buildings/flags', 'nature/trees', 'nature/shadows', 'nature/land', 'nature/shade', 'nature/birds', 'nature/stag', 'nature/doe', 'nature/goatmill', 'fire');
 
   // ---- animals: rendered like the people, in eight facings and with their own shadows ----
@@ -204,5 +206,5 @@ const Art = (() => {
   }
   const goatMill = f => beast('goatmill', f & 127); // once round in 128 steps
 
-  return { ready: Promise.all([Ground.load(), ...first.map(n => { const s = need(n); wake(s); return s.done; })]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const n of ['logs', 'logshadows', 'dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat', 'balloonb', 'balloonf']) need('nature/' + n); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, flight, portrait, building, fort, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, stone, bush, thing, bird, deer, pet, goatMill, log, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
+  return { ready: Promise.all([Ground.load(), ...first.map(n => { const s = need(n); wake(s); return s.done; })]), rest: () => { for (const s of ['b0', 'b1', 'b3', 'b4', 'b5', 'b6', 'f0', 'f1', 'f3', 'f4', 'f5', 'f6']) need('buildings/' + s); for (const s of ['bt1', 'ft1']) wake(need('buildings/' + s)); for (const n of ['logs', 'logshadows', 'dog', 'hen', 'gator', 'duck', 'boar', 'fox', 'hare', 'goat', 'balloonb', 'balloonf']) need('nature/' + n); for (const n in PEOPLE.sheets) need('people/' + n); }, SS, TEAM, put, part, here, get memory() { return { held, cutting, frames: frames.size }; }, person, fallen, haze, balloon, flight, portrait, building, town, townTop, townHere, fort, house, houseTop, lot, farm, fire, alive, tree, treeHeight, grows, gold, stone, bush, thing, bird, deer, pet, goatMill, log, stump, shield, fleur, blob, seg, poly, P, HEIGHT, sprite };
 })();
