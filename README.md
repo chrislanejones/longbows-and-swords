@@ -113,6 +113,7 @@ Open `web/index.html` in a browser. No server needed.
   They agree if they fear you or like you; gifts and trade make them like you. Break your word and they will not talk for three minutes.
   In peace nobody attacks, and you can **trade**: 100 of anything buys 60 of theirs, or 80 from a friend.
 - The **Town Centre** grows with the Ages: a plain timbered hall at first, then stone arches and a short tower, then the bell tower, and dressed stone with turrets in the Fourth Age.
+- When a battle is over, **Look over your land** puts the results away, so that you can wander about and take a picture.
 - **Save** and **Load**, in the menu: three slots, kept in your browser. The little disc beside the Menu button saves with one click, each battle in a slot of its own. A save only opens in the version of the rules that made it.
 - The game also saves by itself, every two minutes and when you leave the page, and offers that battle on the first screen. It can be
   turned off in the menu's settings. Saves are in the browser's IndexedDB; nothing leaves the device.

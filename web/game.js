@@ -81,7 +81,7 @@ function command(op, a, b, c, ids) {
 
 // ---- state mirrored from the sim ----
 let info = new Int32Array(29), gone = [], ents = new Map(), list = [], res = [], resVer = -1, resAt = new Map(), shots = [], spots = [], fells = new Set(), planN = 1, fog = new Uint8Array(N * N), terrain, ground;
-let sel = new Set(), groups = {}, placing = 0, aiming = false, playing = false, paused = false, speed = 1, over = false, acc = 0, seed = 1, cam = { x: 0, y: 0, z: 1 }, alarmAt = null, clock = 0, asking = false, asked = false, held = false, pace = 1, edges = true; // held: the menu is open
+let sel = new Set(), groups = {}, placing = 0, aiming = false, playing = false, paused = false, speed = 1, over = false, acc = 0, seed = 1, cam = { x: 0, y: 0, z: 1 }, alarmAt = null, clock = 0, asking = false, asked = false, held = false, touring = false, pace = 1, edges = true; // held: the menu is open
 let fx = [];
 const fogA = new Float32Array(N * N).fill(1);
 
@@ -201,7 +201,7 @@ const cv = $('view'), g = cv.getContext('2d'); let W = 0, Hh = 0, dpr = 1;
 const sx = (x, y) => (x - y) * 32, flat = (x, y) => (x + y) * 16, sy = (x, y) => (x + y) * 16 - ground.high(x, y); // hills lift what stands on them
 const toScreen = (x, y) => [(sx(x, y) - cam.x) * cam.z + W / 2, (sy(x, y) - cam.y) * cam.z + viewMid()];
 const toWorld = (px, py) => ground.under((px - W / 2) / cam.z + cam.x, (py - viewMid()) / cam.z + cam.y);
-let topH = 46, barH = 176; const viewMid = () => playing ? topH + (Hh - topH - barH) / 2 : Hh / 2;
+let topH = 46, barH = 176; const viewMid = () => playing && !touring ? topH + (Hh - topH - barH) / 2 : Hh / 2;
 const onScreen = (x, y) => { const p = toScreen(x, y); return p[0] > -60 && p[0] < W + 60 && p[1] > -40 && p[1] < Hh + 60; };
 const lookAt = (x, y) => { slide = null; cam.x = sx(x, y); cam.y = sy(x, y); clampCam(); };
 function clampCam() { let a = cam.x / 32, b = cam.y / 16, x = Math.min(N, Math.max(0, (a + b) / 2)), y = Math.min(N, Math.max(0, (b - a) / 2)); cam.x = sx(x, y); cam.y = flat(x, y); }
@@ -746,7 +746,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault()); mm.addEventListener
 cv.addEventListener('pointerdown', e => {
   if (!playing) return; e.preventDefault(); cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId); touchy = e.pointerType === 'touch'; slide = null; mouse = { x: e.clientX, y: e.clientY, in: true, on: true };
   if (touchy) { fingers.set(e.pointerId, [e.clientX, e.clientY]); drag = { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, pan: true, moved: fingers.size > 1 }; pinch = 0; return; }
-  if (e.button === 1) { drag = { pan: true, moved: true, x: e.clientX, y: e.clientY }; return; }
+  if (e.button === 1 || touring) { drag = { pan: true, moved: true, x: e.clientX, y: e.clientY }; return; }
   const second = e.button === 2 || (e.button === 0 && e.ctrlKey && /Mac/.test(navigator.platform)); // Control-click is a Mac's other button
   if (second) { if (wallFrom || rowFrom) { wallFrom = rowFrom = drag = null; return; } if (placing || aiming) { placing = 0; aiming = false; refresh(); return; } if (e.altKey) return garrison(pick(e.clientX, e.clientY, true)); if (!mine().length) { drag = { pan: true, go: true, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; return; } const [x, y] = toWorld(e.clientX, e.clientY); order(x, y, aimed(e.clientX, e.clientY)); return; }
   if (placing === K.WALL) { if (wallFrom) layWall(); else { wallFrom = spot().slice(0, 2); drag = { wall: true }; } return; }
@@ -765,7 +765,7 @@ cv.addEventListener('pointermove', e => {
   drag.x = e.clientX; drag.y = e.clientY;
 });
 function lift(e) {
-  fingers.delete(e.pointerId); const d = drag; if (fingers.size) return; drag = null; if (!d) return;
+  fingers.delete(e.pointerId); const d = drag; if (fingers.size) return; drag = null; if (!d || touring) return;
   if (d.rows) { if (rowFrom && placing === K.HOUSE) layRows(); rowFrom = null; return; }
   if (d.wall) { const [x, y] = spot(); if (wallFrom && (x !== wallFrom[0] || y !== wallFrom[1])) layWall(); return; } // or a click at each end
   if (d.pan) {
@@ -808,7 +808,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { keys[e.key] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.in = false; });
 function scroll(dt) {
-  if (!playing || over || asking || held) return; let x = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
+  if (!playing || over && !touring || asking || held) return; let x = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), y = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
   if (edges && mouse.in && !drag) { if (mouse.x < 8) x--; if (mouse.x > W - 9) x++; if (mouse.y < 5) y--; if (mouse.y > Hh - 5) y++; }
   if (slide) { // glide there, quickly at first
     if (x || y || drag) slide = null; else { const X = sx(...slide), Y = sy(...slide), k = 1 - Math.exp(-dt / 95), a = cam.x, b = cam.y; cam.x += (X - a) * k; cam.y += (Y - b) * k; clampCam(); if (Math.hypot(cam.x - a, cam.y - b) < .15) slide = null; }
@@ -1105,7 +1105,7 @@ function frame(now) {
       Pets.step(ms, list.filter(e => e.kind === K.TOWN && e.built), people, roam, cry); Wild.step(ms, people, cry);
     }
     Snd.frame(dt, !playing || still || over, playing && !over, !!info[6], !playing ? 'title' : !over ? '' : info[7] === me + 1 ? 'win' : 'lose'); scroll(dt); draw(dt); if (playing) { if (n % 6 === 0) refresh(); if (n % 8 === 0) minimap(); if (info[7] && !over) finish(); else if (!info[27]) asked = false; else if (!asked && !over) ask(); } if (++n === 3) cv.classList.add('lit');
-  } catch (err) { broken = true; console.error(err); $('endh').textContent = 'The game stopped'; $('endp').textContent = 'Something broke in the simulation. Start a new battle to carry on.'; $('tally').innerHTML = ''; $('end').hidden = false; }
+  } catch (err) { broken = true; console.error(err); $('endh').textContent = 'The game stopped'; $('endp').textContent = 'Something broke in the simulation. Start a new battle to carry on.'; $('tally').innerHTML = ''; $('tour').hidden = true; $('end').hidden = false; }
 }
 function demo() { me = 0; fresh(true); X.game_step(H, 6200); read(); X.game_events(H, buf, 6400); fogA.fill(0); cam.z = innerWidth < 760 ? .8 : 1.3; lookAt(HOME, N - HOME); }
 $('keys').innerHTML = $('keys2').innerHTML = (matchMedia('(pointer:coarse)').matches ? [['Tap', 'select, then tap a target'], ['Double-tap', 'all of one kind'], ['Drag', 'move the view'], ['Pinch', 'zoom']] : [['Drag', 'select a group'], ['Right-click', 'move, gather, build, attack'], ['Right-click, nobody selected', 'go to that spot; hold and drag to pull the map'], ['Arrow keys', 'move the view'], ['Wheel', 'zoom'], ['idle,army', 'idle villager, whole army'], ['Ctrl+1 to 9', 'make a group'], ['pause', 'pause'], ['Esc', 'menu']]).map(([a, b]) => `<li><b${/^(idle,army|pause)$/.test(a) ? ` data-keys="${a}"` : ''}>${a}</b> ${b}</li>`).join('');
@@ -1124,8 +1124,21 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !$('start').hidden 
 $('howto').onclick = () => { const open = $('help').hidden; $('help').hidden = !open; $('howto').setAttribute('aria-expanded', open); if (open) $('help').scrollIntoView({ block: 'nearest' }); };
 // Every battle starts with the same questions: which map, and which side?
 addEventListener('pointerdown', () => { if (!playing) Snd.start(); }); addEventListener('keydown', () => { if (!playing) Snd.start(); }); // a browser lets nothing sound before the first click
-function leave() { broken = playing = false; pause(false); $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = 'hidden'; demo(); $('start').hidden = false; deal(0); lands[land].focus(); }
+function leave() { broken = playing = touring = false; pause(false); $('end').hidden = true; $('top').style.visibility = $('bar').style.visibility = 'hidden'; demo(); $('start').hidden = false; deal(0); lands[land].focus(); }
 $('again').onclick = leave;
+// When the battle is over the land is still there to look at, without the panels: drag, the arrow keys and the wheel as ever.
+function tour(on) {
+  touring = on; drag = slide = null; sel.clear(); document.body.classList.toggle('touring', on); $('tourbar').hidden = !on; $('end').hidden = on; $('top').style.visibility = $('bar').style.visibility = on ? 'hidden' : ''; $(on ? 'snap' : 'tour').focus({ focusVisible: false });
+}
+$('tour').onclick = () => tour(true); $('results').onclick = () => tour(false); addEventListener('keydown', e => { if (touring && e.key === 'Escape') { e.preventDefault(); tour(false); } });
+// The picture is what the window shows, signed in the corner. A phone offers to share it, a computer saves it.
+$('snap').onclick = async () => {
+  const c = document.createElement('canvas'), q = c.getContext('2d'), k = dpr * (W < 760 ? .8 : 1); c.width = cv.width; c.height = cv.height; q.drawImage(cv, 0, 0); q.textAlign = 'right'; q.shadowColor = '#000'; q.shadowBlur = 6 * k; q.fillStyle = '#f6dc97'; q.font = `600 ${34 * k}px "Grenze Gotisch",serif`; q.fillText('Longbows & Swords', c.width - 20 * k, c.height - 42 * k); q.fillStyle = '#fbf0d6'; q.font = `700 ${17 * k}px Alegreya,Georgia,serif`; q.fillText('The ' + match.line, c.width - 20 * k, c.height - 19 * k);
+  $('shutter').classList.remove('go1'); void $('shutter').offsetWidth; $('shutter').classList.add('go1'); Snd.play('ok');
+  const blob = await new Promise(ok => c.toBlob(ok, 'image/png')); if (!blob) return; const file = new File([blob], 'longbows-and-swords.png', { type: 'image/png' });
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+};
 document.querySelectorAll('.arm').forEach(c => arms(c, +c.dataset.c)); $('top').style.visibility = $('bar').style.visibility = 'hidden';
 Promise.all([WebAssembly.compile(bytes), Art.ready]).then(([m]) => { Art.rest(); mod = m; resize(); Cursor.dress(); demo(); sides.forEach(b => b.disabled = false); requestAnimationFrame(frame); if (location.hash === '#test') window.T = { get ground() { return ground; }, get s() { return { info, ents, list, res, sel, cam, fog, commands, drawn, placing, hover, beasts, terrain }; }, aimed, pick, intent, cmd: command, step(k) { X.game_step(H, k); read(); events(); refresh(); }, toScreen, lookAt, begin, choose, refresh }; }).catch(err => {
   console.error(err);
